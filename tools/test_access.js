@@ -534,7 +534,7 @@ const cases = {
   },
   '價格頁新版 試用:老師試用 7 日每個帳號一次,寫在試用那一段,只寫一次': async () => {
     const rules = (PRICING_NEXT.match(/id="pricing-trial"[\s\S]*?<\/ul>/) || [''])[0];
-    const want = '<li>得免費試用老師方案7日，每一帳號以1次為限，自開始試用時起算，開始試用時選擇學生名額。</li>';
+    const want = '<li>得免費試用老師方案7日，每一帳號以1次為限，自開始試用時起算，始日不算入，至開始試用之日之次日起算第7日24時止；開始試用時選擇學生名額。已購買老師方案、曾受本站贈送老師方案、依第15點得免費使用老師方案，或經本站變更為非老師之帳號，不得試用。</li>';
     const checks = [rules.includes(want), PRICING_NEXT.split('得免費試用老師方案').length === 2, !/老師可以免費試用/.test(PRICING_NEXT)];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
   },

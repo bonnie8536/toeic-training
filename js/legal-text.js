@@ -85,7 +85,7 @@
     cancelEffect: '終止後，本站不再為使用者購買次期方案；終止後仍有扣款者，本站不開通該期方案，並於知悉之次日起15日內全額返還，使用者無須申請。當期得使用至屆滿。',
     contact: '退款及申訴：rushuplanguage@gmail.com',
     /* 使用本服務應具備之設備的瀏覽器種類及最低版本(購買視窗、價格頁;跟服務條款第六條同一組瀏覽器) */
-    device: 'Google Chrome、Microsoft Edge、Mozilla Firefox或Apple Safari於最近二年內發布之版本',
+    device: 'Google Chrome、Microsoft Edge、Mozilla Firefox或Apple Safari於最近2年內發布之版本',
     periodEnd, startDay, endDay, startText, endDate, pageName, deleteNote,
   });
 })();

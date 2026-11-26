@@ -370,7 +370,8 @@ const cases = {
     const expired = A.planInfo(Object.assign({}, base, { teacher_active: false, teacher_live: false, teacher_in_grace: false, seats: 0 }), { paidUi: true });
     const none = A.planInfo({ is_teacher: true, role: 'teacher', teacher_source: null, teacher_trial_available: true, server_now: NOW }, { paidUi: true });
     const offer = A.planInfo({ is_teacher: false, role: 'student', teacher_trial_available: true, server_now: NOW }, { paidUi: true });
-    const ok = grace.kind === 'grace' && grace.lines.join() === '方案已到期，10 月 14 日以前續約可以繼續查看學生進度'
+    /* 服務條款第十四條第四項:寬限到 10/14 0 時,寫 10 月 13 日以前;到期日同樣寫 0 時的前一日 */
+    const ok = grace.kind === 'grace' && grace.lines.join() === '方案已到期，10 月 13 日以前續約可以繼續查看學生進度' && grace.chips.includes('到期日 2026/10/10')
       && expired.kind === 'expired' && expired.lines.join() === '方案已到期，續約後恢復查看學生進度。學生資料都還在。' && expired.chips.length === 0
       && none.kind === 'no_plan' && none.lines.join() === '這個帳號還沒有開通老師方案' && none.trial === true
       && offer.kind === 'trial_offer' && offer.trial === true;
@@ -619,11 +620,15 @@ const cases = {
     const missing = btns.filter(b => !(b.getAttribute('aria-label') || b.textContent).includes(b.textContent)).map(b => b.textContent);
     return { ok: dup.length === 0 && missing.length === 0 && names.length >= 10, detail: JSON.stringify({ dup, missing, names }) };
   },
-  '方案那一列:寬限的最後一天在明年時,日期和以前之間有空格': () => {
+  '方案那一列:寬限的最後一天在明年時,日期和以前之間有空格;0 時到期寫前一日(服務條款第十四條第四項)': () => {
     const { A } = load(world());
     const base = { is_teacher: true, role: 'teacher', teacher_source: 'paid', seats: 30, teacher_active: false, teacher_live: true, teacher_in_grace: true, teacher_until: '2026-12-30T16:00:00Z' };
     const x = A.planInfo(Object.assign({}, base, { teacher_grace_until: '2027-01-02T16:00:00Z', server_now: '2026-12-31T03:00:00Z' }), { paidUi: true });
-    return { ok: x.lines[0] === '方案已到期，2027/01/03 以前續約可以繼續查看學生進度', detail: x.lines[0] };
+    const y = A.planInfo(Object.assign({}, base, { teacher_grace_until: '2027-01-03T16:00:00Z', server_now: '2026-12-31T03:00:00Z' }), { paidUi: true });
+    const z = A.planInfo(Object.assign({}, base, { teacher_until: '2026-12-31T16:00:00Z', teacher_grace_until: '2027-01-03T16:00:00Z', server_now: '2027-01-01T03:00:00Z' }), { paidUi: true });
+    const ok = x.lines[0] === '方案已到期，2027/01/02 以前續約可以繼續查看學生進度' && y.lines[0] === '方案已到期，2027/01/03 以前續約可以繼續查看學生進度'
+      && x.chips.includes('到期日 2026/12/30') && z.chips.includes('到期日 2026/12/31') && z.lines[0] === '方案已到期，1 月 3 日以前續約可以繼續查看學生進度';
+    return { ok, detail: JSON.stringify([x.lines[0], y.lines[0], x.chips, z.chips, z.lines[0]]) };
   },
 };
 const S2NAME = '<img src=x onerror=alert(1)>';

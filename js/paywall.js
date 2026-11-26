@@ -75,6 +75,19 @@
     if (!p) return '';
     return n && n.y === p.y ? fmtDay(iso) : fmtDate(iso);
   }
+  /* 到期時刻減 1 毫秒(0 時到期的寫前一日,即那天 24 時) */
+  function minus1(iso) {
+    const t = typeof iso === 'string' && iso ? Date.parse(iso) : NaN;
+    return isFinite(t) ? new Date(t - 1).toISOString() : '';
+  }
+  /* 試用到哪一天:跟 dayText 同一個寫法,0 時到期寫前一日 */
+  function untilDay(iso, nowIso) { return dayText(minus1(iso), nowIso); }
+  /* 試用到幾點:0 時到期寫前一日「24:00」,其餘寫當天幾點 */
+  function untilClock(iso, nowIso) {
+    const p = ymd(iso);
+    if (!p) return '';
+    return p.hh === 0 && p.mm === 0 && Date.parse(iso) % 60000 === 0 ? untilDay(iso, nowIso) + ' 24:00' : dayText(iso, nowIso) + ' ' + fmtTime(iso);
+  }
   const NB = ' ';   // 數字與單位、「到」與日期之間不換行
   function money(n) { return 'NT$' + NB + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }   // 跟價格頁同一個寫法
 
@@ -95,13 +108,13 @@
     /* 老師自己的方案(或老師試用)是最後一段:寫老師方案的到期日,不寫學生試用的日期 */
     const paidEnd = Date.parse(a.paid_through), teacherEnd = Date.parse(a.teacher_until);
     if (a.teacher_source && isFinite(teacherEnd) && !(isFinite(paidEnd) && paidEnd >= teacherEnd)) {
-      if (a.teacher_source === 'trial') return { kind: 'trial_ended', title: '試用已結束', line: '試用到 ' + dayText(a.teacher_until, a.server_now) };
+      if (a.teacher_source === 'trial') return { kind: 'trial_ended', title: '試用已結束', line: '試用到 ' + untilDay(a.teacher_until, a.server_now) };
       return { kind: 'expired', title: '方案已到期', line: '到期日 ' + endDay(a.teacher_until) };
     }
     if (!a.paid_through) {
       const end = Date.parse(a.trial_until), now = Date.parse(a.server_now);
       if (isFinite(end) && (isFinite(now) ? now : Date.now()) - end > OLD_TRIAL_MS) return { kind: 'ended', title: '使用期限已到', line: '' };
-      const d = dayText(a.trial_until, a.server_now);
+      const d = untilDay(a.trial_until, a.server_now);
       return { kind: 'trial_ended', title: '試用已結束', line: d ? '試用到 ' + d : '' };
     }
     const d = endDay(a.paid_through);
@@ -125,8 +138,8 @@
     const C = cloud();
     if (!C || typeof C.trialEndsSoon !== 'function' || !C.trialEndsSoon(a)) return null;
     if (bannerClosed(o.uid, a.until)) return null;
-    /* 最後 2 天寫到幾點(2026-10-11 的決定):「試用到 10 月 8 日 09:00」 */
-    return { text: '試用到 ' + dayText(a.until, a.server_now) + ' ' + fmtTime(a.until), until: a.until };
+    /* 最後 2 天寫到幾點:「試用到 10 月 8 日 09:00」;0 時到期寫前一日 24:00(「試用到 10 月 8 日 24:00」) */
+    return { text: '試用到 ' + untilClock(a.until, a.server_now), until: a.until };
   }
 
   /* 「我的」頁名字下方的方案狀態。站長不顯示。
@@ -143,7 +156,7 @@
         if (Array.isArray(a.rights) && a.rights.indexOf('paid') < 0) return { text: '使用到 ' + until };
         return { text: '已付費 · 到 ' + until };
       case 'class': return { text: '由班級提供' + (until ? ' · 到 ' + until : '') };
-      case 'trial': return { text: '試用到 ' + dayText(s.until || a.trial_until, a.server_now) };
+      case 'trial': return { text: '試用到 ' + untilDay(s.until || a.trial_until, a.server_now) };
       case 'expired': return { text: '使用期限已到', expired: true };
       default: return { text: until ? '使用到 ' + until : '使用期限 無' };   // legacy、贈送
     }
@@ -462,7 +475,7 @@
     const nameEl = h('p', { class: 'trial-class' });
     nameEl.textContent = o.name;
     const go = h('a', { class: 'btn primary auth-submit trial-go', href: 'admin.html' }, '前往教師後台');
-    const day = dayText(o.until, C.access && C.access.server_now);
+    const day = untilDay(o.until, C.access && C.access.server_now);
     /* 班名在上、「班級邀請碼」緊貼在碼的上面 */
     let codeBox = null;
     if (code) codeBox = h('div', { class: 'trial-code-box' }, nameEl, h('span', { class: 'trial-code-label' }, '班級邀請碼'), h('div', { class: 'trial-code-row' }, codeEl, copy));

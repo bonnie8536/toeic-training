@@ -132,7 +132,8 @@ T['要收錄的頁:說明 24–70 字、每頁不一樣、不以日期開頭;單
 T['法律頁照常收錄(藍新、Google 登入的同意畫面要連得到):不加 noindex、生效日期照寫'] = () => {
   ['terms.html', 'privacy.html', 'refund.html', 'pricing.html'].forEach((f) => {
     assert.ok(indexable.indexOf(f) > -1, f + ' 不能 noindex');
-    if (f !== 'pricing.html') assert.match(read(f), /<p class="result-note">\d{4} 年 \d{1,2} 月 \d{1,2} 日起適用<\/p>/, f);
+    /* 現行版本寫「2026 年 10 月 17 日」、開賣當天換上的新版寫「2026年12月10日」 */
+    if (f !== 'pricing.html') assert.match(read(f), /<p class="result-note">\d{4} ?年 ?\d{1,2} ?月 ?\d{1,2} ?日起適用<\/p>/, f);
   });
 };
 T['列表頁(文法、自然發音、閱讀、對話):標題下只有 h1、不掛介紹句;清單與文法、自然發音的章節導覽列一建立就帶 data-nosnippet,單元頁、查表頁不帶;不用程式事後加或拿掉'] = () => {
@@ -172,12 +173,13 @@ T['列表頁(文法、自然發音、閱讀、對話):標題下只有 h1、不�
     Array.from(read(f).matchAll(/h\('(\w+)', \{[^}]*'data-nosnippet'/g)).forEach((m) => assert.ok(['span', 'div', 'section'].indexOf(m[1]) > -1, f + ' 的 data-nosnippet 只能放 span、div、section'));
   });
 };
-T['開始頁 start.html:noindex、沒有 canonical、不在 sitemap;隱私權政策有「學習設定與程度檢測」一節(S1 頁尾連到 #learning)'] = () => {
+T['開始頁 start.html:noindex、沒有 canonical、不在 sitemap;隱私權政策有 id="learning" 的學習設定一節(新版是蒐集目的那一款;S1 頁尾連到 #learning)'] = () => {
   const s = read('start.html');
   assert.ok(NOINDEX.test(s), 'start.html 要 noindex');
   assert.ok(!/rel="canonical"/.test(s));
   assert.ok(read('sitemap.xml').indexOf('start.html') < 0, 'start.html 不進 sitemap');
-  assert.ok(read('privacy.html').indexOf('<h2 id="learning">學習設定與程度檢測</h2>') > -1);
+  const pv = read('privacy.html');
+  assert.ok(pv.indexOf('<h2 id="learning">學習設定與程度檢測</h2>') > -1 || /<li id="learning">（二）[^<]*目標分數、考試月份及程度推薦練習內容。<\/li>/.test(pv));
 };
 T['課程頁 lessons.html、lesson.html:noindex、沒有 canonical、不在 sitemap;標題是「課程 - 衝衝英文」'] = () => {
   ['lessons.html', 'lesson.html'].forEach((f) => {

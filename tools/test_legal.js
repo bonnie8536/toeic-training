@@ -47,7 +47,7 @@ const SRC = {
   privacy: isNew('privacy.html') ? K.articleOf(read('privacy.html')) : null,
 };
 const PRICE = tryRead(isNew('terms.html') ? 'pricing.html' : PNEXT);
-const LEGAL_PAGES = ['terms.html', 'refund.html', 'privacy.html', 'pricing.html', SNAP, PNEXT];
+const LEGAL_PAGES = ['terms.html', 'refund.html', 'privacy.html', 'pricing.html', SNAP].concat(isNew('terms.html') ? [] : [PNEXT]);
 
 /* 價格頁要逐字出現的法定標示(只放單次購買的字;自動續訂開放前不放) */
 const PRICE_QUOTES = [

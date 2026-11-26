@@ -10,6 +10,8 @@ const SRC = fs.readFileSync(path.join(REPO, 'js', 'cloud.js'), 'utf8');
 const PLANS_SRC = fs.readFileSync(path.join(REPO, 'js', 'plans-config.js'), 'utf8');
 const PRICING = fs.readFileSync(path.join(REPO, 'pricing.html'), 'utf8');
 /* 開賣用的價格頁新版(pricing-<適用日>.html;開賣那天 build_legal --publish 換成 pricing.html,之後就是 pricing.html) */
+/* 開賣當天換上以後,pricing.html 就是新版:現行版本的兩題改由新版那兩題檢查 */
+const PRICING_IS_NEXT = /<small>新臺幣<\/small>/.test(PRICING);
 const PRICING_NEXT = (() => { const v = (/version: 'terms-(\d{4}-\d{2}-\d{2})'/.exec(fs.readFileSync(path.join(REPO, 'js/legal-text.js'), 'utf8')) || [])[1];
   const f = path.join(REPO, 'pricing-' + v + '.html'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : PRICING; })();
 let PAYWALL_SRC = '';
@@ -483,6 +485,7 @@ const cases = {
     return { ok: !!p.ctx.PAYWALL && calls(w) === 1 && before === after && w.reloads === 0, detail: 'my_access ' + calls(w) + ' 次 / 鍵相同 ' + (before === after) };
   },
   'plans-config:開關預設關,價格跟 pricing.html 寫的一模一樣': async () => {
+    if (PRICING_IS_NEXT) return { ok: true, detail: 'pricing.html 已是開賣用的新版,由下面新版的題目檢查' };
     const ctx = {}; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(PLANS_SRC, ctx);
     const P = ctx.PLANS;
     const fmt = n => n.toLocaleString('en-US');
@@ -523,6 +526,7 @@ const cases = {
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
   },
   'pricing.html 使用規則:老師試用 7 天每個帳號一次,寫在使用規則那一段,只寫一次,數字與單位不換行': async () => {
+    if (PRICING_IS_NEXT) return { ok: true, detail: 'pricing.html 已是開賣用的新版,由下面新版的題目檢查' };
     const rules = (PRICING.match(/id="pricing-rules"[\s\S]*?<\/ul>/) || [''])[0];
     const want = '<li>老師可以免費試用 7\u00a0天，每個帳號一次。</li>';
     const checks = [rules.includes(want), PRICING.split('老師可以免費試用').length === 2, !/老師可以免費試用 7 天/.test(PRICING)];

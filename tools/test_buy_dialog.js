@@ -31,15 +31,14 @@ const WANT = Object.freeze({
   plan: '方案：【方案名稱】',
   feeSingle: '授權使用費：新臺幣【金額】元，一次付清，本站不另收取其他費用。',
   feeAuto: '授權使用費：每期新臺幣【金額】元。首期於付款時扣款；第二期起，於每月【首期扣款日之日】日扣款，該月無該日者，於該月末日扣款。本站調整授權使用費者，依服務條款第十八條辦理。本站不另收取其他費用。',
-  periodNow: '使用期間：1個月，自本站完成開通時起算，至次月相當日之24時止。',
-  periodAfter: '使用期間：1個月，自【原方案或試用期間屆滿之日期時間】起算，至【屆滿日期】24時止。原方案之方案契約解除或終止者，依退款政策第十二條第三項提前起算。',
-  periodTrialUp: '使用期間：1個月，自本站完成開通時起算，至次月相當日之24時止。老師方案試用期間同時屆滿，剩餘試用期間不予保留。',
-  periodUpgrade: '使用期間：1個月，自本站完成開通時起算。原方案之方案契約同時終止，本站應依退款政策第七條計算，返還原方案尚未使用之授權使用費。原方案為自動續訂者，其自動續訂同時終止。',
+  periodNow: '使用期間：1個月，自本站完成開通時起算，至次月與起算日相當日之24時止。',
+  periodAfter: '使用期間：1個月，自【原方案或試用期間屆滿之日期時間】起算，至【屆滿日期】24時止。原方案於屆滿前解除或終止者，本方案提前至解除或終止時起算，其前尚有其他未屆滿之方案或試用期間者，接續其後起算；但原方案於開始使用後終止而得使用至屆滿者，仍自原方案原定之屆滿時起算；原方案因購買學生名額較多之老師方案而終止者，改自該老師方案屆滿時起算。',
+  periodUpgrade: '使用期間：1個月，自本站完成開通時起算。原方案之方案契約同時終止，本站應依退款政策第七條計算，返還原方案尚未使用之授權使用費。本方案之方案契約經解除，或因尚未開始使用而返還全部授權使用費者，原方案回復至原屆滿時，本站已返還原方案之金額，於本方案應返還之金額中扣除。原方案為自動續訂者，其自動續訂同時終止。',
+  periodQueued: '您另有尚未起算之【方案名稱】，其使用期間改自本方案屆滿時起，依原排定之先後依序起算。',
   periodAuto: '使用期間：每期1個月。首期自首期扣款成功時起算，至【屆滿日期】24時止；其後各期自前一期屆滿時起算。',
   trialAuto: '所選方案之試用期間原至【試用屆滿日期時間】，尚餘【X日X小時】，將於首期起算時提前屆滿，剩餘試用期間不予保留。選擇單次購買者，自試用期間屆滿時起算。',
+  periodNote: '本畫面所示之使用期間，係依開啟本畫面時之情形計算；付款完成前試用期間屆滿，或其他方案開通、屆滿、解除或終止者，依本站完成開通時之情形計算，並以付款完成畫面所示之使用期間為準。',
   activation: '開通方式：付款完成後於線上開通，不寄送實體商品。',
-  renewSingle: '使用期間屆滿，方案契約即告終止，本站不再扣款。',
-  renewAuto: '本站於每期扣款日7日前，以電子郵件及『我的』頁面通知扣款日及金額。使用者得隨時於『我的』頁面或以電子郵件寄至rushuplanguage@gmail.com終止自動續訂。',
   device: '使用本服務應具備之設備：【瀏覽器種類及最低版本】、能播放音訊及連接網際網路之裝置。',
   paySingle: '本站僅接受信用卡一次付清。使用者點選『確認並前往付款』後，應於藍新金流之付款頁輸入信用卡資料，本站不取得完整卡號。',
   payAuto: '本站以信用卡定期定額方式扣款，由藍新金流處理：首期於付款時扣款，第二期以後各期於每期扣款日以同一信用卡扣款。使用者點選『確認並前往付款』後，應於藍新金流之付款頁輸入信用卡資料，本站不取得完整卡號。',
@@ -47,8 +46,8 @@ const WANT = Object.freeze({
   linkRefund: '退款政策',
   linkPrivacy: '隱私權政策',
   terms: '本人已閱讀並同意服務條款及退款政策，並同意以電子文件作為意思表示之方式。',
-  exclusionSingle: '本人同意本站於本期使用期間起算時即提供本服務。本人已知悉：使用期間起算後，本人開始使用時起，本期不適用消費者保護法第十九條第一項七日內解除契約之規定；除退款政策第六條、第七條所定情形外，本期授權使用費不予退還，本人得使用至本期屆滿。本期尚未開始使用者，得於本期使用期間屆滿前終止並請求返還本期全部授權使用費。',
-  exclusionAuto: '本人同意本站於本期及自動續訂各期之使用期間起算時即提供本服務。本人已知悉：各期使用期間起算後，本人開始使用時起，該期不適用消費者保護法第十九條第一項七日內解除契約之規定；除退款政策第六條、第七條所定情形外，該期授權使用費不予退還，本人得使用至該期屆滿。尚未開始使用之期，得於該期使用期間屆滿前終止並請求返還該期全部授權使用費。',
+  exclusionSingle: '本人同意本站於本期使用期間起算後，於須購買方案始得使用之練習頁面經開啟時，即提供該頁面之數位內容。本人已知悉：使用期間起算後，本人開始使用時起，本期不適用消費者保護法第十九條第一項七日內解除契約之規定；除退款政策第六條、第七條所定情形外，本期授權使用費不予退還，本人得使用至本期屆滿。本期尚未開始使用者，得於本期使用期間屆滿前終止並請求返還本期全部授權使用費。',
+  exclusionAuto: '本人同意本站於本期及自動續訂各期之使用期間起算後，於須購買方案始得使用之練習頁面經開啟時，即提供該頁面之數位內容。本人已知悉：各期使用期間起算後，本人開始使用時起，該期不適用消費者保護法第十九條第一項七日內解除契約之規定；除退款政策第六條、第七條所定情形外，該期授權使用費不予退還，本人得使用至該期屆滿。尚未開始使用之期，得於該期使用期間屆滿前終止並請求返還該期全部授權使用費。',
   span: '本期使用期間：【起算日期時間】起至【屆滿日期】24時止',
   autoRenew: '本人同意自動續訂：本站於每期使用期間屆滿時，以同一方案為本人購買次期方案，並於每月【首期扣款日之日】日（該月無該日者，於該月末日）以本人本次付款之信用卡扣繳新臺幣【金額】元，至自動續訂依服務條款終止時止。首期使用期間自【起算日期時間】起至【屆滿日期】24時止。本站於每期扣款日7日前以電子郵件通知。本人得隨時於『我的』頁面或以電子郵件終止自動續訂；終止後，本站不再為本人購買次期方案，終止後仍有扣款者，本站不開通該期方案並全額返還，當期得使用至屆滿。自動續訂各期之解除及退款，適用本人於本畫面勾選之排除七日內解除契約之同意及退款政策第二條、第五條之規定。',
   ageSingle: '本人已滿18歲；或本人未滿18歲，已取得法定代理人對本次購買之同意。',
@@ -59,13 +58,12 @@ const WANT = Object.freeze({
   confirmTitle: '訂購內容確認',
   seller: '經營者：衝衝英文　客服信箱：rushuplanguage@gmail.com',
   confirmPlan: '方案：【方案名稱】',
-  amountSingle: '金額：新臺幣【金額】元',
-  amountAuto: '金額：每期新臺幣【金額】元；首期於付款時扣款，第二期起於每月【首期扣款日之日】日扣款，該月無該日者，於該月末日扣款。',
   confirmActivation: '開通方式：付款完成後於線上開通，不寄送實體商品。',
   endSingle: '到期即終止，本站不再扣款。',
   endAuto: '自動續訂（每月自動扣款）。扣款日7日前以電子郵件通知；得隨時於『我的』頁面或以電子郵件終止。',
   complaint: '申訴及退款：rushuplanguage@gmail.com。本站應自接獲申訴之日起15日內妥適處理。',
   version: '條款版本：【版本代號】',
+  more: '付款方式、使用期間之計算及未成年人購買之效果',
   ok: '確認並前往付款',
   back: '返回修改',
   note: '使用者點選『確認並前往付款』後，方案契約成立；方案契約於付款完成時生效。',
@@ -95,14 +93,26 @@ const PAST = { active: false, source: null, until: '2026-11-01T00:00:00Z', trial
   teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null,
   plan_starts: { student: NOW, teacher10: NOW, teacher30: NOW, teacher60: NOW }, plan_cuts: { teacher10: false, teacher30: false, teacher60: false } };
 const acc = over => Object.assign({}, PAST, over);
+/* 老師方案 10 位使用中(到臺北 12/11 0 時),買 30 位或 60 位是升級 */
+const PAID_T = acc({ teacher_source: 'paid', teacher_active: true, seats: 10, teacher_until: '2026-12-10T16:00:00Z',
+  plan_starts: { student: '2026-12-10T16:00:00Z', teacher10: '2026-12-10T16:00:00Z', teacher30: NOW, teacher60: NOW },
+  plan_cuts: { teacher10: false, teacher30: true, teacher60: true } });
+/* 老師試用或贈送的老師方案 10 位,期限內:30 位、60 位現在起算,10 位接在期限之後 */
+const freeT = (source, until) => acc({ teacher_source: source, teacher_active: true, seats: 10, teacher_until: until,
+  plan_starts: { student: NOW, teacher10: until || NOW, teacher30: NOW, teacher60: NOW } });
 
 function load(o) {
   o = o || {};
   const dom = fakeDom();
   const calls = [];
+  /* window 的監聽(列印前後展開收合區用)記在 heard;fire(type) 依序呼叫 */
+  const heard = [];
   const ctx = { console: { warn() {}, log() {}, error() {} }, setTimeout: fn => { setImmediate(fn); return 0; }, clearTimeout() {}, URLSearchParams, Date, JSON, Promise,
     sessionStorage: { getItem: () => null, setItem() {} }, localStorage: { getItem: () => null, setItem() {} }, document: dom.document,
-    location: { search: o.search || '', pathname: '/pricing.html', href: 'https://x/pricing.html' }, addEventListener() {} };
+    location: { search: o.search || '', pathname: '/pricing.html', href: 'https://x/pricing.html' },
+    addEventListener(t, fn) { heard.push({ t, fn }); },
+    removeEventListener(t, fn) { const i = heard.findIndex(x => x.t === t && x.fn === fn); if (i >= 0) heard.splice(i, 1); },
+    heard, fire(t) { heard.filter(x => x.t === t).forEach(x => x.fn({ type: t })); } };
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(SRC[0], ctx);
@@ -134,13 +144,29 @@ async function tick(n) { n.checked = true; await n.fire('change'); await settle(
 async function untick(n) { n.checked = false; await n.fire('change'); await settle(); }
 async function checkAll(box) { for (const c of boxes(box)) await tick(c); }
 async function pickSku(L, v) { inputs(L.box, 'radio').filter(x => x.attrs.name === 'buy-sku').forEach(x => { x.checked = false; }); await tick(skuRadio(L.box, v)); }
+
 /* 畫面上只放文字的元素(葉子)的字,依序 */
 function leaves(node) {
   return node.find(n => n.nodeType === 1 && !n.hidden && n.children.length > 0 && n.children.every(c => c.nodeType === 3) && n.textContent !== '')
     .map(n => n.textContent);
 }
+const inMore = n => { for (let p = n; p; p = p.parentNode) if (p.tagName === 'DETAILS') return true; return false; };
+/* 收合區以外的葉子(字與 class),依序 */
+function openNodes(node) {
+  return node.find(n => n.nodeType === 1 && !n.hidden && n.children.length > 0 && n.children.every(c => c.nodeType === 3) && n.textContent !== '' && !inMore(n));
+}
+const openLeaves = node => openNodes(node).map(n => n.textContent);
+/* 第二畫面的收合區:details、標題、內文(收合中也在畫面裡) */
+function moreOf(box) {
+  const d = box.find(n => n.tagName === 'DETAILS');
+  const el = d[0] || null;
+  const sum = el ? el.find(n => n.tagName === 'SUMMARY')[0] || null : null;
+  return { count: d.length, el, sum, title: sum ? sum.textContent : null,
+    lines: el ? leaves(el).filter((t, i) => !(i === 0 && sum && t === sum.textContent)) : [] };
+}
 const body = box => box.byClass('buy-body')[0];
 async function toConfirm(L) { await checkAll(L.box); await btnOf(L.box, '下一步').fire('click'); await settle(); }
+const periodOf = lines => lines.find(t => t.indexOf('使用期間：') === 0);
 
 /* 文案規則:沒有 emoji、破折號、「不是…而是」,中文旁邊的標點是全形 */
 function copyProblems(s) {
@@ -155,16 +181,16 @@ function copyProblems(s) {
 }
 const cmp = (got, want) => JSON.stringify(got) === JSON.stringify(want);
 const diffAt = (got, want) => { for (let i = 0; i < Math.max(got.length, want.length); i++) if (got[i] !== want[i]) return i + ': ' + JSON.stringify([got[i], want[i]]); return ''; };
+const marks = checks => checks.map(c => (c ? 'o' : 'x')).join('');
 
-/* 學生方案、無試用及有效方案、單次購買時第一畫面的內容(選擇項目以下、按鈕以上),照順序 */
-function firstScreenStudent(device) {
-  return [
-    fill(WANT.plan, ['學生方案']), fill(WANT.feeSingle, ['199']), WANT.periodNow,
-    WANT.exclusionSingle, WANT.startUseStudent, fill(WANT.span, ['本站完成開通時', '2026年12月26日']),
-    WANT.activation, WANT.renewSingle, ...WITHDRAW, fill(WANT.device, [device]), WANT.paySingle,
-    WANT.linkTerms, WANT.linkRefund, WANT.linkPrivacy,
-    WANT.terms, WANT.ageSingle, WANT.ageNoteSingle,
-  ];
+/* 第一畫面(選擇項目以下、按鈕以上):本期使用期間、(接續或升級時的使用期間全文)、排除解除權之同意、開始使用之說明、連結、條款、年齡 */
+function firstScreen(span, extra, use, age) {
+  return [span, ...extra, WANT.exclusionSingle, use || WANT.startUseStudent, WANT.linkTerms, WANT.linkRefund, WANT.linkPrivacy, WANT.terms, age || WANT.ageSingle];
+}
+/* 第二畫面收合區以外(單次購買):客服資訊、方案、授權使用費、使用期間、開通方式、到期、解除及退款、開始使用、設備、申訴、條款版本 */
+function confirmOpen(L, name, amount, period, use) {
+  return [WANT.seller, fill(WANT.confirmPlan, [name]), fill(WANT.feeSingle, [amount]), ...period, WANT.confirmActivation,
+    WANT.endSingle, ...WITHDRAW, use || WANT.startUseStudent, fill(WANT.device, [L.ctx.LEGAL.device]), WANT.complaint, fill(WANT.version, [L.ctx.LEGAL.version])];
 }
 
 const cases = {
@@ -187,9 +213,9 @@ const cases = {
       states.every(Boolean) && states.length === 4,
       next.disabled === false,
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify(states) };
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify(states) };
   },
-  'PAID_AUTO_UI 打開:兩種購買方式都沒選、「下一步」不能按;自動續訂多一項勾選;換方式勾選清空;試用中寫試用原至何時、尚餘幾日幾小時': async () => {
+  'PAID_AUTO_UI 打開:兩種購買方式都沒選、「下一步」不能按;自動續訂多一項勾選;第一畫面只有試用提前屆滿那句與勾選,其餘在確認畫面;換方式勾選清空': async () => {
     const trial = acc({ active: true, source: 'trial', until: '2026-11-30T03:23:00Z', trial_until: '2026-11-30T03:23:00Z',
       plan_starts: { student: '2026-11-30T03:23:00Z', teacher10: NOW, teacher30: NOW, teacher60: NOW } });
     const L = open({ auto: true, access: trial });
@@ -200,79 +226,165 @@ const cases = {
     await tick(a);
     const autoBoxes = boxes(L.box).map(c => c.attrs.value);
     const lines = leaves(body(L.box));
+    const trialText = fill(WANT.trialAuto, ['2026年11月30日11時23分', '3日20小時']);
+    const periodAuto = fill(WANT.periodAuto, ['2026年12月26日']);
+    /* 服務條款第十二條第一項:購買畫面只放試用提前屆滿那句與四個勾選(其正下方開始使用之說明) */
+    const wantFirst = [trialText, WANT.exclusionAuto, WANT.startUseStudent, WANT.linkTerms, WANT.linkRefund, WANT.linkPrivacy, WANT.terms,
+      fill(WANT.autoRenew, ['26', '199', '首期扣款成功時', '2026年12月26日']), WANT.ageAuto];
     await checkAll(L.box);
     const disAll = next.disabled;
+    await btnOf(L.box, '下一步').fire('click'); await settle();
+    const conf = openLeaves(body(L.box)), more = moreOf(L.box);
+    const wantConf = [WANT.seller, fill(WANT.confirmPlan, ['學生方案']), fill(WANT.feeAuto, ['199', '26']), periodAuto, trialText, WANT.periodNote,
+      WANT.confirmActivation, WANT.endAuto, WANT.cancelEffect, ...WITHDRAW, WANT.withdrawAuto, WANT.startUseStudent, fill(WANT.device, [L.ctx.LEGAL.device]),
+      WANT.complaint, fill(WANT.version, [L.ctx.LEGAL.version])];
+    await btnOf(L.box, '返回修改').fire('click'); await settle();
     a.checked = false; await tick(s);
     const after = { vals: boxes(L.box).map(c => c.attrs.value), ticked: boxes(L.box).filter(c => c.checked).length, dis: next.disabled };
     const checks = [
       r0.a === false && r0.s === false && r0.dis === true,
       cmp(autoBoxes, ['exclusion_auto', 'terms', 'auto_renew', 'age_auto']),
-      lines.includes(fill(WANT.periodAuto, ['2026年12月26日'])) && lines.includes(fill(WANT.trialAuto, ['2026年11月30日11時23分', '3日20小時'])),
-      lines.includes(fill(WANT.feeAuto, ['199', '26'])) && lines.includes(WANT.renewAuto) && lines.includes(WANT.cancelEffect)
-        && lines.includes(WANT.withdrawAuto) && lines.includes(WANT.payAuto) && lines.includes(WANT.ageNoteAuto),
-      lines.includes(fill(WANT.autoRenew, ['26', '199', '首期扣款成功時', '2026年12月26日'])) && lines.includes(WANT.exclusionAuto) && lines.includes(WANT.ageAuto),
+      cmp(lines, wantFirst),
+      !lines.includes(periodAuto) && !lines.some(t => /^授權使用費|^本期使用期間/.test(t)),
       disAll === false,
+      cmp(conf, wantConf),
+      more.title === WANT.more && cmp(more.lines, [WANT.payAuto, WANT.ageNoteAuto]),
       cmp(after.vals, ['exclusion_single', 'terms', 'age_single']) && after.ticked === 0 && after.dis === true,
       leaves(body(L.box)).includes(fill(WANT.periodAfter, ['2026年11月30日11時23分', '2026年12月30日'])),
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ r0, autoBoxes, after }) };
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + diffAt(lines, wantFirst) + ' ' + diffAt(conf, wantConf) + ' ' + JSON.stringify({ r0, autoBoxes, after, more: more.lines }) };
   },
-  '第 3 點三種起算(現在、接續、老師升級)逐字;升級的字沒有【】;老師試用中買較多名額寫現在起算、試用同時屆滿;升級的自動續訂那句只在 PAID_AUTO_UI 打開時接上': async () => {
-    const p3 = L => leaves(body(L.box)).find(t => t.indexOf('使用期間：') === 0);
-    const now = p3(open({}));
+  '使用期間三種起算(現在、接續、老師升級)逐字;現在開通與老師試用中買較多名額時第一畫面不另寫,確認畫面寫現在起算;升級的自動續訂那句只在 PAID_AUTO_UI 打開時接上': async () => {
+    const p3 = L => periodOf(leaves(body(L.box)));
+    const conf = async L => { await toConfirm(L); return periodOf(openLeaves(body(L.box))); };
+    const nowL = open({});
+    const nowFirst = p3(nowL), nowConf = await conf(nowL);
     const after = open({ access: acc({ plan_starts: { student: '2026-11-30T16:00:00Z', teacher10: NOW, teacher30: NOW, teacher60: NOW } }) });
     const afterSpan = leaves(body(after.box)).find(t => t.indexOf('本期使用期間：') === 0);
-    const paidT = acc({ teacher_source: 'paid', teacher_active: true, seats: 10, teacher_until: '2026-12-10T16:00:00Z',
-      plan_starts: { student: '2026-12-10T16:00:00Z', teacher10: '2026-12-10T16:00:00Z', teacher30: NOW, teacher60: NOW },
-      plan_cuts: { teacher10: false, teacher30: true, teacher60: true } });
-    const pick30 = async L => { await pickSku(L, 'teacher30_month'); return p3(L); };
-    const up = await pick30(open({ access: paidT }, 'teacher'));
-    const LA = open({ access: paidT, auto: true }, 'teacher');
+    const pick30 = async L => { await pickSku(L, 'teacher30_month'); return L; };
+    const up = p3(await pick30(open({ access: PAID_T }, 'teacher')));
+    const LA = open({ access: PAID_T, auto: true }, 'teacher');
     await tick(modeRadio(LA.box, 'single'));
-    const upAuto = await pick30(LA);
-    const same10 = p3(open({ access: paidT }, 'teacher'));
-    const trialT = acc({ teacher_source: 'trial', teacher_active: true, seats: 10, teacher_until: '2026-11-30T16:00:00Z',
-      plan_starts: { student: NOW, teacher10: '2026-11-30T16:00:00Z', teacher30: NOW, teacher60: NOW } });
-    const trialUp = await pick30(open({ access: trialT }, 'teacher'));
+    const upAuto = p3(await pick30(LA));
+    const same10 = p3(open({ access: PAID_T }, 'teacher'));
+    const trialL = await pick30(open({ access: freeT('trial', '2026-11-30T16:00:00Z') }, 'teacher'));
+    const trialFirst = p3(trialL), trialConf = await conf(trialL);
     const checks = [
-      now === WANT.periodNow,
+      nowFirst === undefined && nowConf === WANT.periodNow,
       p3(after) === fill(WANT.periodAfter, ['2026年11月30日24時', '2026年12月31日']),
       afterSpan === fill(WANT.span, ['2026年11月30日24時', '2026年12月31日']),
       up === UPGRADE_SINGLE && !/[【】]/.test(up) && !/自動續訂/.test(up),
       upAuto === WANT.periodUpgrade,
       same10 === fill(WANT.periodAfter, ['2026年12月10日24時', '2027年1月10日']),
-      trialUp === WANT.periodTrialUp,
+      trialFirst === undefined && trialConf === WANT.periodNow,
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ now, a: p3(after), up, upAuto, same10, trialUp }) };
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ nowFirst, nowConf, a: p3(after), up, upAuto, same10, trialFirst, trialConf }) };
   },
-  '第一畫面每一行、四段勾選、年齡下方那句:跟條文逐字(學生方案、單次購買)': async () => {
-    const L = open({ device: '最近二年內發布之瀏覽器' });
+  '第一畫面每一行跟條文逐字(學生方案、單次購買、現在開通):本期使用期間、排除解除權之同意與其下開始使用之說明、連結、條款、年齡': async () => {
+    const L = open({ device: '最近2年內發布之瀏覽器' });
     const got = leaves(body(L.box));
-    const want = firstScreenStudent('最近二年內發布之瀏覽器');
+    const want = firstScreen(fill(WANT.span, ['本站完成開通時', '2026年12月26日']), []);
     const links = body(L.box).find(n => n.tagName === 'A').map(a => [a.textContent, a.attrs.href, a.attrs.target, a.attrs.rel]);
+    /* 排除解除權那一項的說明(aria-describedby)只有開始使用之說明;年齡那一項沒有說明 */
+    const desc = boxes(L.box).map(c => (c.attrs['aria-describedby'] || '').split(' ').filter(Boolean)
+      .map(id => (L.box.find(n => n.attrs && n.attrs.id === id)[0] || {}).textContent));
     const checks = [
       cmp(got, want),
       cmp(links, [['服務條款', 'terms.html', '_blank', 'noopener'], ['退款政策', 'refund.html', '_blank', 'noopener'], ['隱私權政策', 'privacy.html', '_blank', 'noopener']]),
       L.box.byClass('auth-h')[0].textContent === '購買學生方案',
+      cmp(desc, [[WANT.startUseStudent], [], []]),
+      L.box.find(n => n.tagName === 'DETAILS').length === 0,
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + diffAt(got, want) };
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + diffAt(got, want) + ' ' + JSON.stringify(desc) };
   },
-  '老師方案的第一畫面:方案名稱、金額(千分位)、老師方案的開始使用之說明(只在排除解除權那一項下方出現一次);選項價格寫新臺幣N元': async () => {
+  '老師方案的第一畫面:價格卡三張(新臺幣N元、千分位),其下本期使用期間;老師方案的開始使用之說明只出現一次;選 60 位時確認畫面寫新臺幣1,490元': async () => {
     const L = open({}, 'teacher');
     const got = leaves(body(L.box));
     const opts = L.box.byClass('buy-opt-amt').map(n => n.textContent);
+    const want = firstScreen(fill(WANT.span, ['本站完成開通時', '2026年12月26日']), [], WANT.startUseTeacher);
     const checks = [
-      got[0] === fill(WANT.plan, ['老師方案（學生名額10位）']) && got[1] === fill(WANT.feeSingle, ['390']),
+      cmp(got, want),
       got.filter(t => t === WANT.startUseTeacher).length === 1 && !got.includes(WANT.startUseStudent),
       cmp(opts, ['新臺幣390元', '新臺幣890元', '新臺幣1,490元']),
       !/NT\$/.test(L.box.textContent),
     ];
     const L2 = open({}, 'teacher');
     await pickSku(L2, 'teacher60_month');
-    checks.push(leaves(body(L2.box))[1] === fill(WANT.feeSingle, ['1,490']));
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify([got.slice(0, 2), opts]) };
+    await toConfirm(L2);
+    const conf = openLeaves(body(L2.box));
+    checks.push(cmp(conf, confirmOpen(L2, '老師方案（學生名額60位）', '1,490', [WANT.periodNow], WANT.startUseTeacher)));
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + diffAt(got, want) + ' ' + JSON.stringify(opts) + ' ' + diffAt(conf, confirmOpen(L2, '老師方案（學生名額60位）', '1,490', [WANT.periodNow], WANT.startUseTeacher)) };
   },
-  '條文的來源:開始使用、解除及退款之說明只寫在 legal-text.js;buy-text.js 每一句都跟條文一樣': async () => {
+  '接續起算(試用中或尚有方案):第一畫面本期使用期間之後寫接續起算的全文;確認畫面其後緊接使用期間之附註,收合區不再放附註': async () => {
+    const L = open({ access: acc({ active: true, source: 'trial', trial_until: '2026-11-30T16:00:00Z', until: '2026-11-30T16:00:00Z',
+      plan_starts: { student: '2026-11-30T16:00:00Z', teacher10: NOW, teacher30: NOW, teacher60: NOW } }) });
+    const after = fill(WANT.periodAfter, ['2026年11月30日24時', '2026年12月31日']);
+    const got = leaves(body(L.box));
+    const want = firstScreen(fill(WANT.span, ['2026年11月30日24時', '2026年12月31日']), [after]);
+    await toConfirm(L);
+    const conf = openLeaves(body(L.box)), more = moreOf(L.box);
+    const wantConf = confirmOpen(L, '學生方案', '199', [after, WANT.periodNote]);
+    const checks = [cmp(got, want), cmp(conf, wantConf), cmp(more.lines, [WANT.paySingle, WANT.ageNoteSingle])];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + diffAt(got, want) + ' ' + diffAt(conf, wantConf) + ' ' + JSON.stringify(more.lines) };
+  },
+  '試用在 0 時屆滿時接續起算寫前一日24時(服務條款第十三條第二項末句);選自動續訂時試用原至何時也寫24時': async () => {
+    const z = acc({ active: true, source: 'trial', trial_until: '2026-12-17T16:00:00Z', until: '2026-12-17T16:00:00Z',
+      plan_starts: { student: '2026-12-17T16:00:00Z', teacher10: NOW, teacher30: NOW, teacher60: NOW } });
+    const L = open({ access: z });
+    const got = leaves(body(L.box));
+    const LA = open({ access: z, auto: true });
+    await tick(modeRadio(LA.box, 'auto'));
+    const autoLines = leaves(body(LA.box));
+    const checks = [
+      got[0] === fill(WANT.span, ['2026年12月17日24時', '2027年1月17日']),
+      got[1] === fill(WANT.periodAfter, ['2026年12月17日24時', '2027年1月17日']),
+      autoLines[0] === fill(WANT.trialAuto, ['2026年12月17日24時', '21日8小時']),
+    ];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify([got.slice(0, 2), autoLines[0]]) };
+  },
+  '老師升級(退款政策第十二條第三項但書):另有尚未起算的期時,升級全文之後依先後寫方案名稱(同名一次);沒有這個欄位或是空的就不寫': async () => {
+    const queued = [{ item: 'teacher', seats: 10, starts_at: '2026-12-10T16:00:00Z' }, { item: 'student', seats: null, starts_at: '2026-12-10T16:00:00Z' },
+      { item: 'teacher', seats: 10, starts_at: '2027-01-10T16:00:00Z' }];
+    const L = open({ access: Object.assign({}, PAID_T, { queued_paid: queued }) }, 'teacher');
+    await pickSku(L, 'teacher30_month');
+    const q = fill(WANT.periodQueued, ['老師方案（學生名額10位）、學生方案']);
+    const got = leaves(body(L.box));
+    const want = firstScreen(fill(WANT.span, ['本站完成開通時', '2026年12月26日']), [UPGRADE_SINGLE, q], WANT.startUseTeacher);
+    await toConfirm(L);
+    const conf = openLeaves(body(L.box)), more = moreOf(L.box);
+    const wantConf = confirmOpen(L, '老師方案（學生名額30位）', '890', [UPGRADE_SINGLE, q, WANT.periodNote], WANT.startUseTeacher);
+    const none = [];
+    for (const extra of [{ queued_paid: [] }, {}, { queued_paid: null }]) {
+      const L2 = open({ access: Object.assign({}, PAID_T, extra) }, 'teacher');
+      await pickSku(L2, 'teacher30_month');
+      const f = leaves(body(L2.box));
+      await toConfirm(L2);
+      none.push(f[1] === UPGRADE_SINGLE && !f.concat(openLeaves(body(L2.box))).some(t => /^您另有尚未起算之/.test(t)));
+    }
+    const checks = [cmp(got, want), cmp(conf, wantConf), cmp(more.lines, [WANT.paySingle, WANT.ageNoteSingle]), none.every(Boolean)];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + diffAt(got, want) + ' ' + diffAt(conf, wantConf) + ' ' + JSON.stringify(none) };
+  },
+  '老師試用或贈送的老師方案期限內買較多名額:第一畫面只有本期使用期間;確認畫面寫現在起算,其後緊接使用期間之附註': async () => {
+    const out = [];
+    for (const a of [freeT('trial', '2026-11-30T16:00:00Z'), freeT('comp', '2027-02-28T16:00:00Z'), freeT('comp', null)]) {
+      const L = open({ access: a }, 'teacher');
+      await pickSku(L, 'teacher30_month');
+      const got = leaves(body(L.box));
+      await toConfirm(L);
+      const conf = openLeaves(body(L.box));
+      const want = confirmOpen(L, '老師方案（學生名額30位）', '890', [WANT.periodNow, WANT.periodNote], WANT.startUseTeacher);
+      out.push({ first: cmp(got, firstScreen(fill(WANT.span, ['本站完成開通時', '2026年12月26日']), [], WANT.startUseTeacher)), conf: cmp(conf, want),
+        more: cmp(moreOf(L.box).lines, [WANT.paySingle, WANT.ageNoteSingle]), d: diffAt(conf, want) });
+    }
+    /* 贈送的期限已過、或不是使用中:現在開通(附註收合) */
+    const L3 = open({ access: Object.assign(freeT('comp', '2026-11-20T16:00:00Z'), { teacher_active: false }) }, 'teacher');
+    await pickSku(L3, 'teacher30_month');
+    await toConfirm(L3);
+    const past = moreOf(L3.box).lines.includes(WANT.periodNote) && !openLeaves(body(L3.box)).includes(WANT.periodNote);
+    const ok = out.every(x => x.first && x.conf && x.more) && past;
+    return { ok, detail: JSON.stringify(out) + ' past:' + past };
+  },
+  '條文的來源:開始使用、解除及退款之說明只寫在 legal-text.js;buy-text.js 每一句都跟條文一樣,已刪的句子不留': async () => {
     const L = load({});
     const T = L.ctx.BUY_TEXT, G = L.ctx.LEGAL;
     const bt = read('js/buy-text.js');
@@ -280,9 +392,12 @@ const cases = {
       [G.startUse.student, WANT.startUseStudent], [G.startUse.teacher, WANT.startUseTeacher], [G.withdraw.join('\n'), WANT.withdraw],
       [G.withdrawAuto, WANT.withdrawAuto], [G.cancelEffect, WANT.cancelEffect], [G.contact, WANT.contact],
       [T.modes.auto, WANT.modeAuto], [T.modes.single, WANT.modeSingle], [T.next, WANT.next],
-      [T.info.fee.auto(1490, 31), fill(WANT.feeAuto, ['1,490', '31'])], [T.info.renew.auto, WANT.renewAuto], [T.info.payment.auto, WANT.payAuto],
-      [T.consent.exclusion_auto, WANT.exclusionAuto], [T.consent.age_auto, WANT.ageAuto], [T.ageNote.auto, WANT.ageNoteAuto],
-      [T.confirm.amount.auto(890, 5), fill(WANT.amountAuto, ['890', '5'])], [T.confirm.end.auto, WANT.endAuto], [T.confirm.ok, WANT.ok], [T.confirm.back, WANT.back],
+      [T.info.fee.auto(1490, 31), fill(WANT.feeAuto, ['1,490', '31'])], [T.info.payment.auto, WANT.payAuto],
+      [T.info.periodNote, WANT.periodNote], [T.info.period.queued('x'), fill(WANT.periodQueued, ['x'])], [T.confirm.more, WANT.more],
+      [T.info.period.now(), WANT.periodNow], [T.info.period.upgrade(true), WANT.periodUpgrade], [T.info.period.upgrade(false), UPGRADE_SINGLE],
+      [T.info.period.after('a', 'b'), fill(WANT.periodAfter, ['a', 'b'])],
+      [T.consent.exclusion_auto, WANT.exclusionAuto], [T.consent.exclusion_single, WANT.exclusionSingle], [T.consent.age_auto, WANT.ageAuto], [T.ageNote.auto, WANT.ageNoteAuto],
+      [T.confirm.end.auto, WANT.endAuto], [T.confirm.ok, WANT.ok], [T.confirm.back, WANT.back],
       [T.done.title, WANT.doneTitle], [T.done.amount.single(199), fill(WANT.doneAmountSingle, ['199'])], [T.done.amount.auto(199), fill(WANT.doneAmountAuto, ['199'])],
       [T.done.span('a', 'b'), fill(WANT.doneSpan, ['a', 'b'])], [T.done.order('S1'), fill(WANT.order, ['S1'])],
       [T.done.withdraw('x', 'y'), fill(WANT.doneWithdraw, ['x', 'y'])], [T.done.withdrawQueued('x', 's', 'y'), fill(WANT.doneWithdrawQueued, ['x', 's', 'y'])],
@@ -291,10 +406,11 @@ const cases = {
     ];
     const bad = pairs.map((p, i) => (p[0] === p[1] ? null : i)).filter(x => x !== null);
     const checks = [bad.length === 0, bt.indexOf(WANT.startUseStudent) < 0 && bt.indexOf(WITHDRAW[0]) < 0 && bt.indexOf(WANT.cancelEffect) < 0,
-      typeof G.device === 'string'];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' 不同:' + bad.join(',') + ' ' + bad.map(i => JSON.stringify(pairs[i])).join(' ') };
+      typeof G.device === 'string',
+      T.info.renew === undefined && T.confirm.amount === undefined && T.info.period.trialUp === undefined];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' 不同:' + bad.join(',') + ' ' + bad.map(i => JSON.stringify(pairs[i])).join(' ') };
   },
-  '每個畫面恰好一顆實色主按鈕;勾選框載入時都沒勾(自動續訂打開時也一樣)': async () => {
+  '每個畫面恰好一顆實色主按鈕;收合區的標題不是按鈕樣式;勾選框載入時都沒勾(自動續訂打開時也一樣)': async () => {
     const out = [];
     for (const o of [{}, { auto: true }]) {
       const L = open(o);
@@ -303,16 +419,20 @@ const cases = {
       out.push(boxes(L.box).every(c => c.checked === false && !('checked' in c.attrs)));
       await toConfirm(L);
       out.push(primaries(L.box).length === 1 && primaries(L.box)[0].textContent === '確認並前往付款');
+      const sums = L.box.find(n => n.tagName === 'SUMMARY');
+      out.push(sums.length === 1 && !/\bbtn\b/.test(sums[0].className));
     }
-    return { ok: out.every(Boolean), detail: out.map(c => (c ? 'o' : 'x')).join('') };
+    return { ok: out.every(Boolean), detail: marks(out) };
   },
-  '第二畫面每一行逐字、版本代號是 LEGAL.version;返回修改回第一畫面且勾選保留;確認送出 {sku, mode, consents, version}': async () => {
+  '確認畫面每一行逐字(單次購買、現在開通);收合區預設收合,標題寫明內容,內文一開始就在畫面裡;返回修改回第一畫面且勾選保留;確認送出 {sku, mode, consents, version}': async () => {
     const L = open({});
     await toConfirm(L);
     const head = L.box.byClass('auth-h')[0];
-    const got = leaves(body(L.box));
-    const want = [WANT.seller, fill(WANT.confirmPlan, ['學生方案']), fill(WANT.amountSingle, ['199']), WANT.periodNow, WANT.confirmActivation,
-      WANT.endSingle, ...WITHDRAW, WANT.startUseStudent, WANT.complaint, fill(WANT.version, [L.ctx.LEGAL.version])];
+    const nodes = openNodes(body(L.box));
+    const got = nodes.map(n => n.textContent);
+    const want = confirmOpen(L, '學生方案', '199', [WANT.periodNow]);
+    const law = nodes.filter(n => /\bbuy-law\b/.test(n.className)).map(n => n.textContent);
+    const more = moreOf(L.box);
     /* 按鈕下方那句:在「返回修改」之後 */
     const form = L.box.byClass('buy-form')[0];
     const kids = form ? form.children : [];
@@ -326,12 +446,39 @@ const cases = {
     const checks = [
       head.textContent === WANT.confirmTitle && focusHead,
       cmp(got, want) && fine > backAt && backAt > 0,
+      cmp(law, [...WITHDRAW, WANT.startUseStudent]),
+      more.count === 1 && !!more.el && !('open' in more.el.attrs) && more.el.open !== true && /\bbuy-more\b/.test(more.el.className),
+      more.title === WANT.more && /\bbuy-more-h\b/.test(more.sum.className) && more.el.children[0] === more.sum,
+      cmp(more.lines, [WANT.paySingle, WANT.periodNote, WANT.ageNoteSingle]),
       back.title === '購買學生方案' && back.ticked === 3 && back.dis === false,
       L.calls.length === 1 && sku === 'student_month',
       !!ag && cmp(Object.keys(ag).sort(), ['consents', 'mode', 'version']) && ag.mode === 'single' && ag.version === L.ctx.LEGAL.version
         && cmp(ag.consents.slice().sort(), ['age_single', 'exclusion_single', 'terms']),
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + diffAt(got, want) + ' ' + JSON.stringify(back) };
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + diffAt(got, want) + ' ' + JSON.stringify({ more: more.lines, back }) };
+  },
+  '列印時收合區展開,印完回到原狀;使用者自己展開的印完仍展開;返回修改或關閉後不再理會列印': async () => {
+    const L = open({});
+    await toConfirm(L);
+    const d = moreOf(L.box).el;
+    const n = t => L.ctx.heard.filter(x => x.t === t).length;
+    const r = { listen: [n('beforeprint'), n('afterprint')] };
+    L.ctx.fire('beforeprint'); r.during = d.open === true;
+    L.ctx.fire('afterprint'); r.after = d.open === false;
+    d.open = true;
+    L.ctx.fire('beforeprint'); L.ctx.fire('afterprint'); r.mine = d.open === true;
+    d.open = false;
+    await btnOf(L.box, '返回修改').fire('click'); await settle();
+    r.backListen = [n('beforeprint'), n('afterprint')];
+    L.ctx.fire('beforeprint'); r.backUntouched = d.open === false;
+    await btnOf(L.box, '下一步').fire('click'); await settle();
+    r.again = [n('beforeprint'), n('afterprint')];
+    const d2 = moreOf(L.box).el;
+    L.ctx.fire('beforeprint'); r.again2 = d2.open === true; L.ctx.fire('afterprint');
+    await L.box.byClass('modal-close')[0].fire('click'); await settle();
+    r.closed = !L.box.isConnected && n('beforeprint') === 0 && n('afterprint') === 0;
+    const ok = cmp(r.listen, [1, 1]) && r.during && r.after && r.mine && cmp(r.backListen, [0, 0]) && r.backUntouched && cmp(r.again, [1, 1]) && r.again2 && r.closed;
+    return { ok, detail: JSON.stringify(r) };
   },
   '伺服器錯誤顯示在第二畫面、按鈕恢復;送出中按 Esc 或點遮罩不關、寫正在前往付款頁': async () => {
     let reject;
@@ -356,18 +503,20 @@ const cases = {
       !!msg && /\bbad\b/.test(msg.className) && msg.attrs.role === 'alert',
       !L.box.isConnected,
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ sending, after }) };
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ sending, after }) };
   },
   '站長的 NT$10 測試項目也走新的視窗(單次購買的字、同一組勾選)': async () => {
     const L = open({}, 'test');
     if (!L.box) return { ok: false, detail: '沒有視窗' };
     const got = leaves(body(L.box));
     await toConfirm(L);
+    const conf = openLeaves(body(L.box));
     await btnOf(L.box, '確認並前往付款').fire('click'); await settle();
     const [sku, ag] = L.calls[0] || [];
-    const checks = [got[0] === fill(WANT.plan, ['站長測試項目']) && got[1] === fill(WANT.feeSingle, ['10']),
+    const checks = [got[0] === fill(WANT.span, ['本站完成開通時', '2026年12月26日']) && got[1] === WANT.exclusionSingle,
+      conf[1] === fill(WANT.confirmPlan, ['站長測試項目']) && conf[2] === fill(WANT.feeSingle, ['10']) && conf[3] === WANT.periodNow,
       sku === 'test10' && !!ag && ag.mode === 'single' && ag.consents.length === 3];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify(got.slice(0, 2)) };
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify([got.slice(0, 2), conf.slice(1, 4)]) };
   },
   /* ---------- 付款完成畫面(checkout.js 的 stateView,pay-result.js 畫) ---------- */
   '付款完成畫面每一行逐字:學生方案、付款完成時起算(解除期限與屆滿);主要按鈕照舊不導向練習頁': async () => {

@@ -1,8 +1,11 @@
 /* 購買視窗(價格頁的購買按鈕、站長的 NT$10 測試項目;js/checkout.js 的 buyDialog 呼叫 BUY_DIALOG.open)。
    兩個畫面在同一個視窗裡換內容:
-   - 第一畫面:購買方式(只有 PAID_AUTO_UI 打開時)、選擇項目、方案與金額與使用期間、各項勾選、其他應告知事項,按「下一步」。
+   - 第一畫面:購買方式(只有 PAID_AUTO_UI 打開時)、價格卡(選擇項目)、本期使用期間(接續或升級時另寫使用期間全文;
+     自動續訂只在試用中寫試用提前屆滿那句)、各項勾選(排除解除權那一項正下方是開始使用之說明)、條款連結,按「下一步」。
      勾選框一律不預先勾選;購買方式兩個都不預選;沒勾齊(或沒選購買方式)「下一步」不能按。換購買方式時勾選全部清空。
-   - 第二畫面:訂購內容確認,按「確認並前往付款」才建單;「返回修改」回第一畫面,勾選與選項保留。
+   - 第二畫面:訂購內容確認。客服資訊、方案、授權使用費、使用期間、開通方式、到期、解除及退款、設備、申訴、條款版本都不收合;
+     付款方式、使用期間之附註(會跟付款完成時不同的情形改成不收合)、未滿18歲者之說明放在預設收合的 details,
+     文字一開始就在頁面裡,列印時自動展開。按「確認並前往付款」才建單;「返回修改」回第一畫面,勾選與選項保留。
    換畫面時焦點移到標題。送出中鎖住整個視窗(Esc、點遮罩都不關),出錯在第二畫面顯示伺服器的話、按鈕恢復。
    字全部來自 js/buy-text.js 與 js/legal-text.js(條文,改字要換條款版本);這支只決定用哪一句、代入什麼值。
    起算情形以伺服器的 my_access 為準:plan_cuts(老師升級會切短付費期)、plan_starts(接在原方案或試用之後)、server_now。
@@ -29,7 +32,7 @@
     return Math.max(...list.map(x => Date.parse(x)).filter(isFinite), -Infinity);
   }
   /* 使用期間用哪一種:now 無試用及有效方案、after 接續、upgrade 老師升級(伺服器說會切短付費期才算)、auto 自動續訂、
-     trialUp 老師試用中買名額較多的老師方案(伺服器說現在起算,而老師試用還沒到期:同名額或較少的會接在試用之後) */
+     trialUp 老師試用或贈送的老師方案期限內買名額較多者(伺服器說現在起算;字跟 now 相同,確認畫面的附註不收合) */
   function startCase(it, a, mode) {
     if (mode === 'auto') return { kind: 'auto', start: null };
     if (!isObj(a) || it.group === 'test') return { kind: 'now', start: null };
@@ -38,8 +41,10 @@
     const ps = isObj(a.plan_starts) ? a.plan_starts[key] : undefined;
     const t = typeof ps === 'string' ? Date.parse(ps) : oldStart(it, a);
     if (isFinite(t) && t > serverNow(a) + 1000) return { kind: 'after', start: new Date(t).toISOString() };
-    const trialEnd = a.teacher_source === 'trial' && typeof a.teacher_until === 'string' ? Date.parse(a.teacher_until) : NaN;
-    return it.group === 'teacher' && isFinite(trialEnd) && trialEnd > serverNow(a) ? { kind: 'trialUp', start: null } : { kind: 'now', start: null };
+    const freeEnd = typeof a.teacher_until === 'string' ? Date.parse(a.teacher_until) : NaN;
+    const free = it.group === 'teacher' && (a.teacher_source === 'trial' || a.teacher_source === 'comp') && a.teacher_active === true
+      && (a.teacher_until === null || (isFinite(freeEnd) && freeEnd > serverNow(a)));
+    return free ? { kind: 'trialUp', start: null } : { kind: 'now', start: null };
   }
   /* 選自動續訂時,所選方案還在試用中:試用原本到什麼時候(沒有就是 NaN) */
   function trialUntil(it, a, now) {
@@ -47,6 +52,12 @@
     const t = it.group === 'teacher' ? (a.teacher_source === 'trial' ? Date.parse(a.teacher_until) : NaN)
       : it.group === 'student' && a.source === 'trial' ? Date.parse(a.trial_until) : NaN;
     return isFinite(t) && t > now ? t : NaN;
+  }
+  /* 升級時另有尚未起算的付費期(my_access 的 queued_paid,依起算先後):方案名稱同名只寫一次,用「、」連起來。舊資料庫沒有這個欄位就是空字串 */
+  function queuedNames(a) {
+    if (!isObj(a) || !Array.isArray(a.queued_paid)) return '';
+    const names = a.queued_paid.filter(q => isObj(q) && (q.item === 'student' || q.item === 'teacher')).map(q => T().planName({ item: q.item, seats: q.seats }));
+    return names.filter((n, i) => names.indexOf(n) === i).join('、');
   }
   /* 這個項目在這種購買方式下,畫面要代入的值 */
   function model(it, a, mode) {
@@ -56,33 +67,44 @@
       it, mode, kind: c.kind, name: T().planName(it), amount: it.amount, day: new Date(now + TZ_MS).getUTCDate(),
       startLabel: c.kind === 'after' ? L.startText(c.start) : c.kind === 'auto' ? '首期扣款成功時' : '本站完成開通時',
       end: L.endDate(L.periodEnd(from, 1)), use: L.startUse[it.group === 'teacher' ? 'teacher' : 'student'],
-      trial: mode === 'auto' ? trialUntil(it, a, now) : NaN, now,
+      trial: mode === 'auto' ? trialUntil(it, a, now) : NaN, now, queued: c.kind === 'upgrade' ? queuedNames(a) : '',
     };
   }
   function periodLine(m) {
     const P = T().info.period;
     if (m.kind === 'after') return P.after(m.startLabel, m.end);
     if (m.kind === 'upgrade') return P.upgrade(autoUi());
-    if (m.kind === 'trialUp') return P.trialUp();
     if (m.kind === 'auto') return P.auto(m.end);
     return P.now();
+  }
+  /* 使用期間的各句:升級時另有尚未起算之期,其後再接一句 */
+  function periodLines(m) {
+    return [periodLine(m)].concat(m.kind === 'upgrade' && m.queued ? [T().info.period.queued(m.queued)] : []);
+  }
+  /* 使用期間之附註不收合:接續、升級、老師試用或贈送期內買名額較多、自動續訂而所選方案還在試用中(付款完成時可能不同的情形) */
+  function noteOpen(m) {
+    return m.kind === 'after' || m.kind === 'trialUp' || m.kind === 'upgrade' || (m.mode === 'auto' && isFinite(m.trial));
   }
   function trialLine(m) {
     if (!isFinite(m.trial)) return null;
     const hours = Math.floor((m.trial - m.now) / 3600e3);
     return T().info.trialAuto(G().startText(new Date(m.trial).toISOString()), T().info.rest(Math.floor(hours / 24), hours % 24));
   }
-  /* 解除及退款之說明(自動續訂另加一句),其下開始使用之說明。第一畫面的開始使用之說明已經在排除解除權那一項下方,不重複(withUse false) */
-  function lawLines(m, withUse) {
+  /* 解除及退款之說明(自動續訂另加一句),其下開始使用之說明 */
+  function lawLines(m) {
     const L = G();
-    return L.withdraw.concat(m.mode === 'auto' ? [L.withdrawAuto] : [], withUse === false ? [] : [m.use]);
+    return L.withdraw.concat(m.mode === 'auto' ? [L.withdrawAuto] : [], [m.use]);
   }
-  /* 第二畫面(訂購內容確認)的各行 */
+  /* 第二畫面(訂購內容確認):open 不收合的各行 { text, cls }(cls 是 buy-line 或 buy-law),more 收合區的各段 */
   function confirmLines(m) {
-    const C = T().confirm, I = T().info, auto = m.mode === 'auto';
-    return [C.seller, I.plan(m.name), auto ? C.amount.auto(m.amount, m.day) : C.amount.single(m.amount), periodLine(m), trialLine(m),
-      I.activation, auto ? C.end.auto : C.end.single, auto ? G().cancelEffect : null]
-      .concat(lawLines(m), [C.complaint, C.version(G().version)]).filter(Boolean);
+    const C = T().confirm, I = T().info, L = G(), auto = m.mode === 'auto', note = noteOpen(m), trial = auto ? trialLine(m) : null;
+    const ln = text => ({ text, cls: 'buy-line' }), law = text => ({ text, cls: 'buy-law' });
+    const open = [C.seller, I.plan(m.name), auto ? I.fee.auto(m.amount, m.day) : I.fee.single(m.amount)]
+      .concat(periodLines(m), trial ? [trial] : [], note ? [I.periodNote] : [], [I.activation, auto ? C.end.auto : C.end.single], auto ? [L.cancelEffect] : [])
+      .map(ln)
+      .concat(lawLines(m).map(law), [I.device(L.device), C.complaint, C.version(L.version)].map(ln));
+    const more = [auto ? I.payment.auto : I.payment.single].concat(note ? [] : [I.periodNote], [auto ? T().ageNote.auto : T().ageNote.single]);
+    return { open, more };
   }
 
   /* ---------- 畫面 ---------- */
@@ -107,21 +129,21 @@
     });
     return out;
   }
-  /* 第一畫面會跟著選項換的那一段(方案、金額、使用期間、勾選、其他應告知事項) */
+  /* 第一畫面會跟著選項換的那一段(價格卡下方到按鈕上方):
+     單次購買寫本期使用期間(接續或升級時其後寫使用期間全文),自動續訂只在試用中寫試用提前屆滿那句;再來是各項勾選與條款連結 */
   function firstBody(m, ticked, onTick) {
     const I = T().info, K = T().consent, auto = m.mode === 'auto';
     const box = (code, text, notes) => consentBox(code, text, notes, ticked, onTick);
-    const els = [line(I.plan(m.name)), line(auto ? I.fee.auto(m.amount, m.day) : I.fee.single(m.amount)), line(periodLine(m))];
-    const trial = trialLine(m);
-    if (trial) els.push(line(trial));
-    els.push(box(auto ? 'exclusion_auto' : 'exclusion_single', auto ? K.exclusion_auto : K.exclusion_single, [m.use, I.span(m.startLabel, m.end)]));
-    els.push(line(I.activation), line(auto ? I.renew.auto : I.renew.single));
-    if (auto) els.push(line(G().cancelEffect));
-    lawLines(m, false).forEach(t => els.push(line(t, 'buy-law')));
-    els.push(line(I.device(G().device)), line(auto ? I.payment.auto : I.payment.single), linksLine());
-    els.push(box('terms', K.terms, []));
+    const els = [];
+    const trial = auto ? trialLine(m) : null;
+    if (!auto) {
+      els.push(line(I.span(m.startLabel, m.end)));
+      if (m.kind === 'after' || m.kind === 'upgrade') periodLines(m).forEach(t => els.push(line(t)));
+    } else if (trial) els.push(line(trial));
+    els.push(box(auto ? 'exclusion_auto' : 'exclusion_single', auto ? K.exclusion_auto : K.exclusion_single, [m.use]));
+    els.push(linksLine(), box('terms', K.terms, []));
     if (auto) els.push(box('auto_renew', K.auto_renew(m.day, m.amount, m.startLabel, m.end), []));
-    els.push(box(auto ? 'age_auto' : 'age_single', auto ? K.age_auto : K.age_single, [auto ? T().ageNote.auto : T().ageNote.single]));
+    els.push(box(auto ? 'age_auto' : 'age_single', auto ? K.age_auto : K.age_single, []));
     return h('div', { class: 'buy-body' }, els);
   }
   function priceEl(n) { return h('span', { class: 'buy-opt-amt' }, T().yen(n)); }
@@ -152,7 +174,7 @@
 
   function trapTab(box, e) {
     if (e.key !== 'Tab') return;
-    const f = Array.from(box.querySelectorAll('button,input,a[href]')).filter(x => !x.disabled && x.offsetParent !== null);
+    const f = Array.from(box.querySelectorAll('button,input,a[href],summary')).filter(x => !x.disabled && x.offsetParent !== null);
     if (!f.length) { e.preventDefault(); return; }
     const first = f[0], last = f[f.length - 1];
     const a = document.activeElement;
@@ -198,19 +220,28 @@
     return { form, next, focusFirst, controls: () => [next, cancel].concat(picker.radios, modes ? modes.radios : []) };
   }
 
-  /* 第二畫面。回 { form, ok, back, msg } */
+  /* 第二畫面。回 { form, ok, back, msg, more }(more 是收合區的 details) */
   function confirmScreen(m, onOk, onBack) {
     const C = T().confirm;
     const ok = h('button', { class: 'btn primary auth-submit buy-submit', type: 'button', onclick: onOk }, C.ok);
     const back = h('button', { class: 'btn auth-full buy-back', type: 'button', onclick: onBack }, C.back);
     const msg = h('p', { class: 'auth-msg', role: 'alert' });
     const lines = confirmLines(m);
-    const nLaw = lawLines(m).length;
-    const lawFrom = lines.length - 2 - nLaw;
-    const body = h('div', { class: 'buy-body' }, lines.map((t, i) => line(t, i >= lawFrom && i < lawFrom + nLaw ? 'buy-law' : 'buy-line')));
+    const more = h('details', { class: 'buy-more' }, h('summary', { class: 'buy-more-h' }, C.more),
+      h('div', { class: 'buy-body' }, lines.more.map(t => line(t))));
+    const body = h('div', { class: 'buy-body' }, lines.open.map(x => line(x.text, x.cls)), more);
     const form = h('form', { class: 'auth-form buy-form', novalidate: 'novalidate' }, body, msg, ok, back, h('p', { class: 'auth-fine buy-fine' }, C.note));
     form.addEventListener('submit', e => { e.preventDefault(); onOk(); });
-    return { form, ok, back, msg };
+    return { form, ok, back, msg, more };
+  }
+  /* 列印時收合區展開,印完回到列印前的樣子(使用者自己展開的保持展開)。回一個移除監聽的函式 */
+  function printOpen(details) {
+    let was = null;
+    const before = () => { was = details.open === true; if (!was) details.open = true; };
+    const after = () => { if (was !== null) { details.open = was; was = null; } };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
   }
 
   /* o = { group, title, items, access, email, returnTo, pay(sku, agreement) } */
@@ -219,10 +250,14 @@
     const F = frame(o);
     const st = { item: o.items[0], mode: autoUi() ? null : 'single', ticked: new Set(), sending: false };
     let s1 = null, s2 = null;
+    let unprint = null;
+    const stopPrint = () => { if (unprint) unprint(); unprint = null; };
     const show = (form, title) => { F.screen.replaceChildren(form); F.head.textContent = title; F.head.focus(); };
-    const toFirst = () => show(s1.form, o.title);
+    const toFirst = () => { stopPrint(); show(s1.form, o.title); };
     const toConfirm = () => {
+      stopPrint();
       s2 = confirmScreen(model(st.item, o.access, st.mode), submit, toFirst);
+      unprint = printOpen(s2.more);
       show(s2.form, T().confirm.title);
     };
     function lock(on) {
@@ -246,7 +281,7 @@
         s2.ok.focus();
       }
     }
-    const close = closer(F, st, o.returnTo);
+    const close = closer(F, st, o.returnTo, stopPrint);
     s1 = firstScreen(o, st, toConfirm, close);
     F.screen.append(s1.form);
     document.body.append(F.mask);
@@ -254,10 +289,11 @@
   }
 
   /* 關閉:關閉鈕、Esc、點遮罩、從藍新按上一頁回來(頁面從快取還原)。送出中不關;Tab 只在視窗內轉 */
-  function closer(F, st, returnTo) {
+  function closer(F, st, returnTo, onClose) {
     function close() {
       if (st.sending) return;
       document.removeEventListener('keydown', onKey);
+      onClose();
       F.mask.remove();
       try { if (returnTo && returnTo.isConnected) returnTo.focus(); } catch (e) { /* 原本的按鈕不在了:焦點留在頁面上 */ }
     }

@@ -183,7 +183,12 @@
       const look = await api.lookup(str(r.user_id) || who(r));
       busy(b, false);
       if (!look.ok) { rowSay(r, look.message); b.focus(); return; }
-      const res = await dialog({ title: '把' + O.fullWho(r) + '改成學生？', lines: O.demoteLines(r, look.data, ownerId, st.now), fields: [O.noteField()],
+      /* 老師試用、贈送的老師方案、既有老師期間:要寫明理由(服務條款第十五條第八項;資料庫備註空白也會擋下) */
+      const note = O.demoteNeedsNote(look.data, st.now)
+        ? { name: 'note', label: '備註（必填：寫明使用者請求或服務條款第二十九條的情形與日期）', type: 'text', maxlength: 200,
+          check: v => (str(v).trim() ? '' : '請寫明是使用者請求或服務條款第二十九條的情形與日期。') }
+        : O.noteField();
+      const res = await dialog({ title: '把' + O.fullWho(r) + '改成學生？', lines: O.demoteLines(r, look.data, ownerId, st.now), fields: [note],
         ok: '確定改成學生', danger: true, from: b,
         submit: v => api.setRole({ p_who: who(r), p_role: 'student', p_note: O.noteOf(v) }) });
       if (!res) return;

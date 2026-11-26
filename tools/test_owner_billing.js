@@ -61,6 +61,22 @@ const cases = {
       && ov.byClass('ow-pay').length === 3 && t.includes('寫作批改 5 篇') && t.includes('650 元') && onlyOwnerRpcs(w);
     return { ok: okk, detail: JSON.stringify({ tabs, heads, t: t.slice(0, 400) }) };
   },
+  /* 試用期間至第7日24時止(服務條款第九條第七項):臺北 0 時屆滿的寫前一日 */
+  '總覽:試用、老師方案、結束的使用權在臺北 0 時屆滿的寫前一日': async () => {
+    const w = world();
+    const d = clone(FX['owner_overview.d14'].data);
+    d.trials_ending[1].trial_until = '2026-10-21T16:00:00.000Z';
+    d.expiring[0].ends_at = '2026-10-26T16:00:00.000Z';
+    const tina = d.teachers.find(x => x.email === ACC.tina.email);
+    tina.status.plan_until = '2026-11-03T16:00:00.000Z';
+    w.next.owner_overview = [{ data: d, error: null }];
+    const L = await area(w);
+    await btn(L.el, '總覽').click(); await settle();
+    const t = L.el.byClass('ow-overview')[0].textContent;
+    const okk = t.includes('試用到 10 月 21 日') && !t.includes('試用到 10 月 22 日') && t.includes('到 2026/10/26') && !t.includes('到 2026/10/27')
+      && t.includes('方案 2 人，已用 3 人，到 2026/11/03');
+    return { ok: okk, detail: t.slice(0, 400) };
+  },
   '總覽:點 Email 進查帳號;讀不到時原樣顯示資料庫的訊息,重新整理再讀一次': async () => {
     const w = world(); const L = await area(w);
     w.next.owner_overview = ['error.not_owner'];

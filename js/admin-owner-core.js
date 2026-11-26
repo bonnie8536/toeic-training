@@ -52,6 +52,8 @@
     if (!p) return '';
     return n && n.y === p.y ? p.m + ' 月 ' + p.d + ' 日' : fmtDate(iso);
   }
+  /* 屆滿時刻寫成 dayText 的樣子:0 時屆滿的寫前一日(那天 24 時) */
+  function endText(iso, nowIso) { const t = typeof iso === 'string' && iso ? Date.parse(iso) : NaN; return isFinite(t) ? dayText(new Date(t - 1).toISOString(), nowIso) : ''; }
   /* 「2027/01/03」後面接中文要空一格,「10 月 13 日」不用 */
   const before = d => d + (d.indexOf('/') >= 0 ? ' ' : '');
   const creditsLeft = n => '寫作批改剩 ' + Math.max(0, Number(n) || 0) + ' 篇';
@@ -105,10 +107,10 @@
       return (Array.isArray(a.rights) && a.rights.indexOf('paid') < 0 ? '使用到 ' : '已付費，到 ') + endDay(a.paid_through);
     }
     if (a.plan === 'teacher') return '';
-    if (a.source === 'class') return '由班級提供' + (a.until ? '，到 ' + fmtDate(a.until) : '');
-    if (a.source === 'trial') return '試用到 ' + dayText(a.until || a.trial_until, nowIso);
+    if (a.source === 'class') return '由班級提供' + (a.until ? '，到 ' + endDay(a.until) : '');
+    if (a.source === 'trial') return '試用到 ' + endText(a.until || a.trial_until, nowIso);
     if (a.active === false) return '使用期限已到';
-    return a.until ? '使用到 ' + fmtDate(a.until) : '使用期限 無';
+    return a.until ? '使用到 ' + endDay(a.until) : '使用期限 無';
   }
 
   /* 老師那一行:方案 30 人,已用 12 人,到 2026/11/04;寬限中寫寬限到幾號 */
@@ -120,7 +122,7 @@
     if (t.state === 'expired') return '方案已過期';
     const label = t.source === 'trial' ? '試用' : '方案';
     const seats = typeof t.seats === 'number' && t.seats > 0 ? label + ' ' + t.seats + ' 人' : label + '名額不限';
-    const tail = t.state === 'grace' ? (t.grace_until ? '寬限到 ' + dayText(t.grace_until, nowIso) : '寬限中')
+    const tail = t.state === 'grace' ? (t.grace_until ? '寬限到 ' + endText(t.grace_until, nowIso) : '寬限中')
       : (t.plan_until ? '到 ' + endDay(t.plan_until) : '');
     return [seats, used, tail].filter(Boolean).join('，');
   }
@@ -133,27 +135,33 @@
   }
 
   /* ---------- 改角色 ---------- */
+  /* 改成學生要寫明理由(服務條款第十五條第八項;資料庫備註空白就擋下):沒撤銷的老師方案裡有既有老師、
+     還沒到期的老師試用,或沒有到期日、還沒到期的贈送 */
+  function demoteNeedsNote(look, nowIso) {
+    const now = nowOf(nowIso);
+    const live = g => !g.ends_at || Date.parse(g.ends_at) > now;
+    return arr(look && look.grants).some(g => g.kind === 'teacher' && !g.revoked_at
+      && (g.source === 'legacy' || (g.source === 'trial' && !!g.ends_at && Date.parse(g.ends_at) > now) || (g.source === 'comp' && live(g))));
+  }
   /* 老師改成學生的確認框:依序寫後果,他自己的使用權照查帳號讀到的每一段使用權寫
-     (rights 會把老師方案的來源也算進去,分不出是學生的還是老師的,所以看 grants) */
+     (rights 會把老師方案的來源也算進去,分不出是學生的還是老師的,所以看 grants)。
+     付費老師方案在期內、排在後面或屆滿未滿 72 小時時資料庫會擋下(服務條款第十五條第七項);
+     學生方案與新帳號試用不受影響(第八項後段) */
   function demoteLines(r, look, ownerId, nowIso) {
     const now = nowOf(nowIso);
-    const lines = ['他的老師方案會立刻結束，沒有寬限（包括已經預付、還沒開始的）。'];
+    const lines = ['他的老師試用、贈送的老師方案與既有老師的老師方案會立刻結束，沒有寬限。付費老師方案在期內、排在後面或屆滿未滿72小時時不能改（會被擋下）。'];
     const open = arr(r && r.own_classes).filter(c => c.active !== false).length;
     if (open) lines.push('他的 ' + open + ' 個班會停用，不能再加入。');
     lines.push('班上的學生名單會留著，但不再由他的方案提供使用權。');
-    lines.push('他自己沒有試用。');
-    const live = arr(look && look.grants).filter(g => g.kind === 'student' && !g.revoked_at && (!g.ends_at || Date.parse(g.ends_at) > now));
-    const has = s => live.some(g => g.source === s);
-    if (has('legacy') && has('comp')) lines.push('他的既有帳號無期限與妳贈送的學生方案會一起撤銷。');
-    else if (has('legacy')) lines.push('他的既有帳號無期限會一起撤銷。');
-    else if (has('comp')) lines.push('妳贈送的學生方案會一起撤銷。');
+    lines.push('他的學生方案（既有帳號無期限、贈送、付費、新帳號試用、開賣試用）不受影響。');
+    if (demoteNeedsNote(look, nowIso)) lines.push('他在老師試用、贈送的老師方案或既有老師期間：只有他本人請求或有服務條款第二十九條的情形才能改，備註要寫明。');
     const cls = arr(r && r.classes);
     const inOwner = cls.some(c => c.teacher_id === ownerId);
     const inOther = cls.some(c => c.teacher_id !== ownerId && c.covered === true);
     const paid = paidAfterDemote(look, now);
     if (paid.list.length) {
-      lines.push(paid.end ? '他自己付費的學生方案保留到 ' + fmtDate(new Date(paid.end).toISOString()) + '。' : '他自己付費的學生方案保留。');
-      if (paid.moved) lines.push('他試用中付的學生方案會提前到今天開始。');
+      lines.push(paid.end ? '他自己付費的學生方案保留到 ' + endDay(new Date(paid.end).toISOString()) + '。' : '他自己付費的學生方案保留。');
+      if (paid.moved) lines.push('他排在老師方案後面的學生方案會提前開始。');
       if (paid.later) {
         const at = '他付費的學生方案 ' + fmtDate(new Date(paid.later).toISOString()) + ' 才開始';
         lines.push(inOwner || inOther ? at + '。' : at + '，這之前沒有使用權。');
@@ -161,28 +169,41 @@
     }
     if (inOwner) lines.push('他在妳的班上，妳的班照樣讓他免費使用；要收回請把他移出妳的班。');
     if (inOther) lines.push('他在其他老師的班上，那個班照樣提供使用權。');
-    if (!paid.list.length && !inOwner && !inOther) lines.push('改完之後要付費才能使用。');
+    if (!paid.list.length && !paid.own && !inOwner && !inOther) lines.push('改完之後要付費才能使用。');
     return lines;
   }
 
-  /* 改成學生之後他自己付費的學生方案(照 owner_set_role 第 4 步):試用還沒結束時,排在試用結束以後的付費方案
-     起訖一起往前移(試用剩下的時間);其他的不動。回 { list, moved: 往前移幾段, end: 最晚的到期, later: 現在沒有時最早幾時開始 } */
+  /* 改成學生之後他自己的學生使用權(照 owner_set_role 第 4 步的 _requeue_paid):老師方案都結束,試用與學生方案照舊;
+     付費學生方案依開始時間逐段重接:接得上的起點 = max(現在, 試用到期),沿著還在的學生使用權(含已經重接過的)往後接,
+     比原本早才移;整月的期照新的起點重算屆滿,其他的保持長度。
+     回 { list, moved: 往前移幾段, end: 最晚的到期, later: 現在沒有時最早幾時開始, own: 現在有沒有自己的學生使用權 } */
   function paidAfterDemote(look, now) {
+    const L = window.LEGAL;
     const trialEnd = Date.parse(isObj(look) && isObj(look.access) ? look.access.trial_until : '');
-    const shift = isFinite(trialEnd) && trialEnd > now ? trialEnd - now : 0;
+    const base = Math.max(now, isFinite(trialEnd) ? trialEnd : now);
+    const span = g => ({ id: g.id, source: g.source, startIso: g.starts_at, endIso: g.ends_at,
+      start: Date.parse(g.starts_at), end: g.ends_at ? Date.parse(g.ends_at) : Infinity });
+    const segs = arr(look && look.grants).filter(g => g.kind === 'student' && !g.revoked_at && (!g.ends_at || Date.parse(g.ends_at) > now)).map(span)
+      .sort((a, b) => a.start - b.start);
+    const chainFrom = skip => {
+      let e = base;
+      segs.filter(x => x !== skip && isFinite(x.end)).sort((a, b) => a.start - b.start).forEach(x => { if (x.start <= e) e = Math.max(e, x.end); });
+      return e;
+    };
     let moved = 0;
-    const list = arr(look && look.grants)
-      .filter(g => g.kind === 'student' && g.source === 'paid' && !g.revoked_at && (!g.ends_at || Date.parse(g.ends_at) > now))
-      .map(g => {
-        const s = Date.parse(g.starts_at), e = g.ends_at ? Date.parse(g.ends_at) : Infinity;
-        const by = shift && s >= trialEnd ? shift : 0;
-        if (by) moved++;
-        return { start: s - by, end: e - by };
-      });
+    segs.filter(x => x.source === 'paid' && x.start > now).forEach(x => {
+      const at = chainFrom(x);
+      if (!(at < x.start)) return;
+      const whole = L && typeof L.periodEnd === 'function' && x.endIso && L.periodEnd(x.startIso, 1) === new Date(x.end).toISOString();
+      const newEnd = whole ? Date.parse(L.periodEnd(new Date(at).toISOString(), 1)) : at + (x.end - x.start);
+      x.start = at; x.end = newEnd; x.startIso = new Date(at).toISOString(); x.endIso = isFinite(newEnd) ? new Date(newEnd).toISOString() : null;
+      moved++;
+    });
+    const list = segs.filter(x => x.source === 'paid');
     const end = list.reduce((m, x) => Math.max(m, x.end), 0);
-    const nowCovered = list.some(x => x.start <= now);
-    const later = list.length && !nowCovered ? list.reduce((m, x) => Math.min(m, x.start), Infinity) : 0;
-    return { list, moved, end: isFinite(end) ? end : 0, later };
+    const own = (isFinite(trialEnd) && trialEnd > now) || segs.some(x => x.start <= now);
+    const later = list.length && !own ? list.reduce((m, x) => Math.min(m, x.start), Infinity) : 0;
+    return { list, moved, end: isFinite(end) ? end : 0, later, own };
   }
 
   function ownGrantsText(list, done) {
@@ -219,7 +240,7 @@
     if (res.paid_grants_ended > 0) lines.push('其中 ' + res.paid_grants_ended + ' 段是付費的，付款沒有退，要退款請到查帳號頁。');
     const own = ownGrantsText(res.own_grants_ended, true);
     if (own) lines.push(own);
-    if (res.paid_moved_up > 0) lines.push('他試用中付的學生方案提前到今天開始。');
+    if (res.paid_moved_up > 0) lines.push('他排在老師方案後面的學生方案已提前開始。');
     const k = arr(res.classes_closed).length;
     if (k) lines.push('停用 ' + k + ' 個班。');
     const st = Number(res.students) || 0, still = Number(res.students_still_active) || 0;
@@ -242,7 +263,7 @@
     const out = { lines: [], warns: [], codes: [], others: [] };
     if (!isObj(res)) return out;
     const seats = typeof res.seats === 'number' ? res.seats + ' 人' : '名額不限';
-    out.lines.push('已改成老師，方案 ' + seats + (res.until ? '，到 ' + fmtDate(res.until) : '') + '。');
+    out.lines.push('已改成老師，方案 ' + seats + (res.until ? '，到 ' + endDay(res.until) : '') + '。');
     const re = arr(res.classes_reopened).length;
     if (re) out.lines.push('重新啟用 ' + re + ' 個班，邀請碼不變。');
     if (isObj(res.new_class)) out.lines.push('開了新班「' + str(res.new_class.name) + '」。');
@@ -398,7 +419,7 @@
     const label = grantLabel(n);
     if (!o.revoked_at && n.revoked_at) return '撤銷 ' + label;
     if (o.revoked_at && !n.revoked_at) return '恢復 ' + label;
-    if (str(o.ends_at) !== str(n.ends_at)) return label + (n.ends_at ? ' 到期日改成 ' + fmtDate(n.ends_at) : ' 拿掉到期日');
+    if (str(o.ends_at) !== str(n.ends_at)) return label + (n.ends_at ? ' 到期日改成 ' + endDay(n.ends_at) : ' 拿掉到期日');
     if (str(o.starts_at) !== str(n.starts_at)) return label + ' 開始日改成 ' + fmtDate(n.starts_at);
     return '修改 ' + label;
   }
@@ -751,9 +772,9 @@
   }
 
   const O = window.ADMIN_OWNER = Object.assign(window.ADMIN_OWNER || {}, {
-    FILTERS, PAGE, DEBOUNCE_MS, creditsLeft, fmtDate, fmtTime, dayText, money, untilFromDate, dateInput, defaultUntilDate,
+    FILTERS, PAGE, DEBOUNCE_MS, creditsLeft, fmtDate, fmtTime, dayText, endText, money, untilFromDate, dateInput, defaultUntilDate,
     displayName, roleText, isExTeacher, reasonText, statusText, teacherText, teacherOf,
-    demoteLines, demoteResult, promoteChoice, promoteResult, moveResult, leaveLines, moveLines, ownGrantsText, fullWho,
+    demoteLines, demoteNeedsNote, demoteResult, promoteChoice, promoteResult, moveResult, leaveLines, moveLines, ownGrantsText, fullWho,
     grantLabel, grantText, grantState, paymentText, endDay, REFUND_REASON, usageText, usedNotice, dueText, shortTime, creditText, historyText, noteText,
     api, rpc, messageOf, dialog, text, copyText, tablist, noteField, noteOf, enabled, mount, wrapTabs, isObj, arr, str,
   });

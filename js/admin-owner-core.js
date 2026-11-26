@@ -43,6 +43,8 @@
   }
   const two = n => (n < 10 ? '0' : '') + n;
   function fmtDate(iso) { const p = ymd(iso); return p ? p.y + '/' + two(p.m) + '/' + two(p.d) : ''; }
+  /* 使用期間的到期日:期滿時刻減 1 毫秒(期滿在 0 時的寫前一天,即那天 24 時;跟「我的」頁一樣) */
+  function endDay(iso) { const t = typeof iso === 'string' && iso ? Date.parse(iso) : NaN; return isFinite(t) ? fmtDate(new Date(t - 1).toISOString()) : ''; }
   function fmtTime(iso) { const p = ymd(iso); return p ? fmtDate(iso) + ' ' + two(p.hh) + ':' + two(p.mi) : ''; }
   /* 跟現在同一年寫「10 月 13 日」,不同年寫「2027/01/03」 */
   function dayText(iso, nowIso) {
@@ -100,7 +102,7 @@
     if (!isObj(a) || a.source === 'owner' || a.plan === 'owner') return '';
     const paid = Date.parse(a.paid_through);
     if (isFinite(paid) && paid > nowOf(nowIso)) {
-      return (Array.isArray(a.rights) && a.rights.indexOf('paid') < 0 ? '使用到 ' : '已付費，到 ') + fmtDate(a.paid_through);
+      return (Array.isArray(a.rights) && a.rights.indexOf('paid') < 0 ? '使用到 ' : '已付費，到 ') + endDay(a.paid_through);
     }
     if (a.plan === 'teacher') return '';
     if (a.source === 'class') return '由班級提供' + (a.until ? '，到 ' + fmtDate(a.until) : '');
@@ -119,7 +121,7 @@
     const label = t.source === 'trial' ? '試用' : '方案';
     const seats = typeof t.seats === 'number' && t.seats > 0 ? label + ' ' + t.seats + ' 人' : label + '名額不限';
     const tail = t.state === 'grace' ? (t.grace_until ? '寬限到 ' + dayText(t.grace_until, nowIso) : '寬限中')
-      : (t.plan_until ? '到 ' + fmtDate(t.plan_until) : '');
+      : (t.plan_until ? '到 ' + endDay(t.plan_until) : '');
     return [seats, used, tail].filter(Boolean).join('，');
   }
   /* my_access 形狀(查帳號頁)轉成老師那一行要的欄位 */
@@ -316,7 +318,7 @@
   function grantText(g) {
     if (!isObj(g)) return '';
     const from = fmtDate(g.starts_at);
-    return grantLabel(g) + ' ' + (g.ends_at ? from + ' 到 ' + fmtDate(g.ends_at) : from + ' 起，無期限');
+    return grantLabel(g) + ' ' + (g.ends_at ? from + ' 到 ' + endDay(g.ends_at) : from + ' 起，無期限');
   }
   function grantState(g, nowIso) {
     if (!isObj(g)) return '';
@@ -331,6 +333,36 @@
     if (p.item === 'teacher') return '老師方案 ' + p.seats + ' 人 ' + p.months + ' 個月';
     if (p.item === 'credits') return '寫作批改 ' + p.credits + ' 篇';
     return str(p.item);
+  }
+  /* ---------- 使用紀錄與退款申請 ---------- */
+  const REFUND_REASON = { unused: '尚未開始使用，使用者申請', account_deleted: '刪除帳號', role_changed: '改為學生',
+    upgrade: '升級名額，比例返還', owner: '站長登記', not_applied: '已收款未開通' };
+  function pageNameOf(what) { const L = window.LEGAL; return (L && typeof L.pageName === 'function' && L.pageName(what)) || str(what); }
+  /* 「12/03 20:15」(臺北時間) */
+  function shortTime(iso) { const p = ymd(iso); return p ? two(p.m) + '/' + two(p.d) + ' ' + two(p.hh) + ':' + two(p.mi) : ''; }
+  /* 一筆付款的使用狀態:「尚未開始使用」或「已開始使用　12/03 20:15　閱讀訓練（班級學生 a@b.c）」 */
+  function usageText(u) {
+    if (!isObj(u) || !u.first_at) return '尚未開始使用';
+    const who = u.via === 'class_student' ? '（班級學生 ' + (str(u.actor_email) || '帳號已刪除') + '）' : '';
+    return '已開始使用　' + shortTime(u.first_at) + '　' + pageNameOf(u.what) + who;
+  }
+  /* 以「已開始使用」為由不退款時,要用電子郵件寄給使用者的告知(退款政策第一條第五項:開始使用的時間、項目、得提出異議)。
+     沒有使用紀錄、時間或項目看不懂就回空字串 */
+  function usedNotice(u) {
+    const L = window.LEGAL;
+    if (!isObj(u) || !L || typeof L.startText !== 'function') return '';
+    const when = L.startText(str(u.first_at)), page = typeof L.pageName === 'function' ? L.pageName(u.what) : '';
+    if (!when || !page) return '';
+    return '本期方案已於' + when + '開始使用（' + page + (u.via === 'class_student' ? '，班級學生開啟' : '') + '），依退款政策，本期授權使用費不予退還。'
+      + '對開始使用之時間或項目有異議者，得提出其他資料，以電子郵件寄至rushuplanguage@gmail.com。';
+  }
+  /* 期限 12/18(剩 N 天):以臺北日期算到期限前一天(期限是那天 0 時,寫前一天 24 時之前的最後一天) */
+  function dueText(dueIso, nowIso) {
+    const due = Date.parse(dueIso);
+    if (!isFinite(due)) return { text: '', left: null };
+    const day = endDay(dueIso), p = ymd(new Date(due - 1).toISOString());
+    const left = Math.ceil((due - nowOf(nowIso)) / 864e5);
+    return { text: '期限 ' + p.m + '/' + p.d + (left >= 0 ? '（剩 ' + left + ' 天）' : '（已逾期）'), left, day };
   }
   function paymentText(p) {
     if (!isObj(p)) return null;
@@ -439,6 +471,10 @@
     move: a => rpc('owner_move_member', a),
     updateGrant: a => rpc('owner_update_grant', a),
     refund: a => rpc('owner_refund_payment', a),
+    usage: who => rpc('owner_payment_usage', { p_who: who }),
+    refundQueue: () => rpc('owner_refund_queue', {}),
+    requestRefund: a => rpc('owner_request_refund', a),
+    closeRequest: a => rpc('owner_close_refund_request', a),
   };
 
   /* ---------- 小工具 ---------- */
@@ -499,7 +535,7 @@
   /* ---------- 對話框 ----------
      o = { title, who(第一行的帳號), lines:[字串], warns:[字串], body:[節點], fields:[...], ok, danger, cancel(預設 true),
            confirmTwice(values) → 字串(第二次按的按鈕字)或 null, submit(values) → { ok, data, message, net }, from }
-     欄位 { name, label, type: text|number|date|radio|info, value, maxlength, placeholder, quick:[{label,value,aria}],
+     欄位 { name, label, type: text|number|date|radio|checkbox(預設不勾,值是 true / false)|info, value, maxlength, placeholder, quick:[{label,value,aria}],
            options:[{value,label,desc}], inline, show(values), check(value, values) → 錯誤字或 '',
            derive(values) → 自己沒改過以前跟著別的欄位換的值(例如預填金額), text(values) → info 那一行的字(空字串就不顯示) }
      送出失敗:視窗不關,資料庫的訊息原樣顯示在視窗裡。回傳 promise:成功 → submit 的 data(沒有 submit 就是 true);取消 → null */
@@ -588,7 +624,14 @@
       wrap.append(p);
       return { f, wrap, setError() {}, focus() {}, sync: v => { const t = str(f.text ? f.text(v) : ''); p.textContent = t; return t; } };
     }
-    if (f.type === 'radio') {
+    if (f.type === 'checkbox') {
+      /* 勾選框:一律預設不勾,值是 true / false */
+      values[f.name] = false;
+      const inp = h('input', { type: 'checkbox', name: f.name, id: fid, 'aria-describedby': fid + '-n' });
+      inp.addEventListener('change', () => { values[f.name] = !!inp.checked; setError(''); changed(); });
+      wrap.append(h('label', { class: 'ow-check', for: fid }, inp, text('span', 'ow-radio-label', f.label)), note);
+      focusEl = inp;
+    } else if (f.type === 'radio') {
       values[f.name] = f.value || ((f.options || [])[0] || {}).value || '';
       const set = h('fieldset', { class: 'ow-radios' + (f.inline ? ' is-row' : '') });
       set.append(text('legend', 'ow-legend', f.label));
@@ -631,7 +674,7 @@
     }
     /* derive:使用者還沒改過這一欄,就跟著別的欄位換(例如換項目時的預填金額) */
     function sync(v) {
-      if (f.derive && !touched && focusEl && f.type !== 'radio') {
+      if (f.derive && !touched && focusEl && f.type !== 'radio' && f.type !== 'checkbox') {
         const x = str(f.derive(v));
         if (focusEl.value !== x) { focusEl.value = x; values[f.name] = x; }
       }
@@ -711,7 +754,7 @@
     FILTERS, PAGE, DEBOUNCE_MS, creditsLeft, fmtDate, fmtTime, dayText, money, untilFromDate, dateInput, defaultUntilDate,
     displayName, roleText, isExTeacher, reasonText, statusText, teacherText, teacherOf,
     demoteLines, demoteResult, promoteChoice, promoteResult, moveResult, leaveLines, moveLines, ownGrantsText, fullWho,
-    grantLabel, grantText, grantState, paymentText, creditText, historyText, noteText,
+    grantLabel, grantText, grantState, paymentText, endDay, REFUND_REASON, usageText, usedNotice, dueText, shortTime, creditText, historyText, noteText,
     api, rpc, messageOf, dialog, text, copyText, tablist, noteField, noteOf, enabled, mount, wrapTabs, isObj, arr, str,
   });
 })();

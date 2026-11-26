@@ -13,6 +13,7 @@ const FX = JSON.parse(read('tools/fixtures/owner_contract.json'));
 const FILES = ['js/admin-owner-core.js', 'js/admin-owner-accounts.js', 'js/admin-owner-lookup.js', 'js/admin-owner-billing.js', 'js/admin-owner-overview.js'];
 const SRC = FILES.map(tryRead);
 const AC_SRC = read('js/admin-classes.js');
+const LEGAL_SRC = tryRead('js/legal-text.js');
 const ADMIN_SRC = read('js/admin.js');
 const PLANS_SRC = read('js/plans-config.js');
 const COMMON = read('js/common.js');
@@ -55,6 +56,9 @@ function world() {
       return answer(FX[k || 'error.lookup_not_found']);
     }
     if (fn === 'owner_overview') return answer(FX['owner_overview.d14']);
+    /* 使用紀錄與待退款(2026-11-26 加):沒有另外準備時,沒有任何使用紀錄與申請 */
+    if (fn === 'owner_payment_usage') return { data: w.usage ? clone(w.usage) : { usage: [], requests: [], server_now: FX['owner_overview.d14'].data.server_now }, error: null };
+    if (fn === 'owner_refund_queue') return { data: w.queue ? clone(w.queue) : { rows: [], server_now: FX['owner_overview.d14'].data.server_now }, error: null };
     if (fn === 'owner_export') return answer(FX['owner_export.after_writes']);
     return { data: null, error: { message: '測試沒有準備 ' + fn, code: 'P0001' } };
   };
@@ -164,6 +168,7 @@ function context(w, o) {
     access, accessReady: Promise.resolve(access) };
   vm.runInContext(H_SRC, ctx);
   vm.runInContext('var $ = (sel, root) => (root || document).querySelector(sel);', ctx);
+  vm.runInContext(LEGAL_SRC, ctx);   // admin.html 也載入(頁面名稱)
   SRC.forEach(s => { if (s) vm.runInContext(s, ctx); });
   return { ctx, dom, O: ctx.ADMIN_OWNER };
 }

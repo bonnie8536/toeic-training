@@ -399,7 +399,7 @@ test('價格表:只有 test10 限站長;品名合規;怪代號查不到', async 
   }
 });
 
-test('價格表的代號與內容跟 paid_gateway_additions.sql 的核對表相同(找不到 SQL 檔就跳過)', async (t) => {
+test('價格表的代號、內容、停賣清單、擋下的字跟 paid_gateway_additions.sql 相同(找不到 SQL 檔就跳過)', async (t) => {
   const sqlPath = path.join(REPO, '..', '刷刷英文開發', '收費', 'newebpay', 'paid_gateway_additions.sql');
   if (!fs.existsSync(sqlPath)) { t.skip('找不到 ' + sqlPath); return; }
   const { PRODUCTS } = await PROD_MOD;
@@ -409,6 +409,15 @@ test('價格表的代號與內容跟 paid_gateway_additions.sql 的核對表相�
   const fromTs = [...PRODUCTS.values()].map((p) => [p.sku, p.item, p.months, p.seats, p.credits]);
   const key = (a) => a.map((r) => r.join('|')).sort();
   assert.deepEqual(key(rows), key(fromTs));
+  // 停賣清單:SQL 的 _newebpay_sku_on_sale 只放開賣中的代號,要等於「全部代號減掉 STOPPED_SKUS」
+  const { STOPPED_SKUS } = await PROD_MOD;
+  const fn = /function public\._newebpay_sku_on_sale\(p_sku text\)[\s\S]*?p_sku in \(([^)]*)\)/.exec(sql);
+  assert.ok(fn, 'SQL 讀不到 _newebpay_sku_on_sale 的清單');
+  const onSaleSql = [...fn[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort();
+  assert.deepEqual(onSaleSql, [...PRODUCTS.keys()].filter((k) => !STOPPED_SKUS.has(k)).sort());
+  // 停賣與沒設開賣時間:函式回的字跟資料庫擋下時的字一樣
+  const raised = [...sql.matchAll(/raise exception '([^'%]+)';/g)].map((m) => m[1]);
+  for (const msg of ['這個方案目前不開放購買。', '目前還沒開放購買。']) assert.ok(raised.includes(msg), 'SQL 沒有這句:' + msg);
 });
 
 test('品名跟網站的寫法一樣(一個月、一年、N 位以內),一般空白,UTF-8 也在 50 位元組以內', async () => {
@@ -434,8 +443,8 @@ test('品名跟網站的寫法一樣(一個月、一年、N 位以內),一般空
   }
   // 實際送到藍新的 ItemDesc 就是這一句
   const { handler } = await checkoutWith();
-  const j = await (await handler(checkoutReq({ sku: 'teacher30_year', consent: true }))).json();
-  assert.equal((await decryptFields(j.fields)).get('ItemDesc'), '衝衝英文 老師方案 30 位以內 一年');
+  const j = await (await handler(checkoutReq({ sku: 'teacher30_month', ...AGREE }))).json();
+  assert.equal((await decryptFields(j.fields)).get('ItemDesc'), '衝衝英文 老師方案 30 位以內 一個月');
 });
 
 // ---------- 3. 處理邏輯:假的 Supabase ----------
@@ -454,10 +463,20 @@ const SITE = (() => {
   return m(/export const LIVE: 'old' \| 'new' = '(old|new)';/) === 'new' ? m(/export const NEW_SITE = '([^']+)';/) : m(/export const OLD_SITE = '([^']+)';/);
 })();
 
+const OPEN_AT = '2026-11-01T00:00:00+08:00';
+
+/* 購買視窗送來的同意:單次購買的三項、條款版本(跟 products.ts 的 CONSENT_VERSION 同一個字串) */
+const CV = /export const CONSENT_VERSION = '([^']+)';/.exec(fs.readFileSync(path.join(FN, '_shared', 'products.ts'), 'utf8'))[1];
+const SINGLE_ITEMS = ['terms', 'exclusion_single', 'age_single'];
+const AUTO_ITEMS = ['terms', 'exclusion_auto', 'auto_renew', 'age_auto'];
+const AGREE = Object.freeze({ mode: 'single', consents: SINGLE_ITEMS, version: CV });
+
 function baseEnv(over = {}) {
   return {
     SUPABASE_URL: SB_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, SUPABASE_ANON_KEY: ANON_KEY,
     NEWEBPAY_ENV: 'production', NEWEBPAY_MERCHANT_ID: MID, NEWEBPAY_HASH_KEY: K1.hashKey, NEWEBPAY_HASH_IV: K1.hashIV,
+    // 沒設開賣時間就一律不賣;一般的案例要測已經開賣的樣子,所以這裡明確設一個已經過去的時間
+    NEWEBPAY_SALES_START: OPEN_AT,
     ...over,
   };
 }
@@ -535,7 +554,7 @@ test('checkout:CORS 預檢只回應自己的網站', async () => {
 test('checkout:沒登入、publishable key、Auth 不認得的 JWT 都回 401,而且不建單', async () => {
   const { handler, sb } = await checkoutWith();
   for (const jwt of [null, 'sb_publishable_U4v7mmmpxVuBv8c7b39NyA_apBMTPur', 'eyJ.bad.token']) {
-    const r = await handler(checkoutReq({ sku: 'student_month', consent: true }, { jwt }));
+    const r = await handler(checkoutReq({ sku: 'student_month', ...AGREE }, { jwt }));
     assert.equal(r.status, 401, String(jwt));
     assert.equal((await r.json()).error, '請先登入');
   }
@@ -544,20 +563,24 @@ test('checkout:沒登入、publishable key、Auth 不認得的 JWT 都回 401,�
   assert.equal(sb.calls.filter((c) => c.path === '/auth/v1/user').length, 1);
 });
 
-test('checkout:代號不在價格表、沒有勾選同意都回 400', async () => {
+test('checkout:代號不在價格表回 400;勾選項目不齊回 400 consent_missing', async () => {
   const { handler, sb } = await checkoutWith();
-  for (const body of [{}, { sku: 'student_week', consent: true }, { sku: '__proto__', consent: true }, { sku: 'constructor', consent: true }]) {
+  for (const body of [{}, { sku: 'student_week', ...AGREE }, { sku: '__proto__', ...AGREE }, { sku: 'constructor', ...AGREE }]) {
     const r = await handler(checkoutReq(body));
     assert.equal(r.status, 400, JSON.stringify(body));
   }
-  for (const consent of [undefined, false, 'true', 1]) {
-    const r = await handler(checkoutReq({ sku: 'student_month', consent }));
-    assert.equal(r.status, 400, String(consent));
-    assert.match((await r.json()).error, /同意/);
+  const bad = [undefined, null, 'terms', {}, [], ['terms', 'exclusion_single'], [...SINGLE_ITEMS, 'auto_renew'],
+    ['terms', 'exclusion_single', 'age_single', 'terms'], ['terms', 'terms', 'age_single'], ['terms', 'exclusion_single', 'AGE_SINGLE'],
+    ['terms', 'exclusion_single', 1], ['terms', 'exclusion_auto', 'age_auto'], AUTO_ITEMS, Array(7).fill('terms'),
+    ['terms', 'exclusion_single', 'x'.repeat(21)]];
+  for (const consents of bad) {
+    const r = await handler(checkoutReq({ ...AGREE, sku: 'student_month', consents }));
+    assert.equal(r.status, 400, JSON.stringify(consents));
+    assert.deepEqual(await r.json(), { error: 'consent_missing', message: '請勾選全部應勾選之項目後再購買。' }, JSON.stringify(consents));
   }
   const notJson = await handler(checkoutReq(null, { raw: '{oops' }));
   assert.equal(notJson.status, 400);
-  const huge = await handler(checkoutReq(null, { raw: JSON.stringify({ sku: 'student_month', consent: true, pad: 'x'.repeat(5000) }) }));
+  const huge = await handler(checkoutReq(null, { raw: JSON.stringify({ sku: 'student_month', ...AGREE, pad: 'x'.repeat(5000) }) }));
   assert.equal(huge.status, 413);
   assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0);
 });
@@ -594,7 +617,7 @@ test('checkout 分段傳送 10 MB 讀到 4096 位元組就停,回 413、不建�
     assert.equal((await r.json()).message, '暫時無法建立付款，請稍後再試');
   }
   // 剛好 4096 位元組(JSON 後面補空白)照常建單;4097 就 413
-  const body = JSON.stringify({ sku: 'student_month', consent: true });
+  const body = JSON.stringify({ sku: 'student_month', ...AGREE });
   {
     const { handler, sb } = await checkoutWith();
     const s = checkoutStreamReq(4096, { chunk: 1000, prefix: body });
@@ -612,7 +635,7 @@ test('checkout 分段傳送 10 MB 讀到 4096 位元組就停,回 413、不建�
 
 test('checkout:學生月繳,正式環境,欄位只開信用卡、金額由伺服器決定', async () => {
   const { handler, sb, log } = await checkoutWith();
-  const r = await handler(checkoutReq({ sku: 'student_month', consent: true, amount: 1, Amt: 1, price: 1 }));
+  const r = await handler(checkoutReq({ sku: 'student_month', ...AGREE, amount: 1, Amt: 1, price: 1 }));
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('access-control-allow-origin'), SITE);
   assert.equal(r.headers.get('cache-control'), 'no-store');
@@ -643,6 +666,7 @@ test('checkout:學生月繳,正式環境,欄位只開信用卡、金額由伺服
   assert.deepEqual(begin[0].body, {
     p_user: USER.id, p_sku: 'student_month', p_item: 'student', p_months: 1, p_seats: null, p_credits: null,
     p_amount: 199, p_order_no: j.order_no, p_env: 'production', p_consent: CONSENT_VERSION,
+    p_mode: 'single', p_items: ['age_single', 'exclusion_single', 'terms'],
   });
   const auth = sb.calls.find((c) => c.path === '/auth/v1/user');
   assert.equal(auth.headers.Authorization, `Bearer ${USER_JWT}`);
@@ -650,18 +674,18 @@ test('checkout:學生月繳,正式環境,欄位只開信用卡、金額由伺服
   assert.ok(log.lines.some((l) => /longer than 50/.test(l)));
 });
 
-test('checkout:老師年繳與批改的金額;測試環境用 ccore 與 T 開頭', async () => {
-  const cases = [['teacher30_year', 8900, 'teacher', 12, 30, null], ['teacher10_month', 390, 'teacher', 1, 10, null],
-    ['correction_five', 650, 'credits', null, null, 5]];
+test('checkout:老師月繳各級的金額;測試環境用 ccore 與 T 開頭', async () => {
+  const cases = [['teacher60_month', 1490, 'teacher', 1, 60, null], ['teacher10_month', 390, 'teacher', 1, 10, null],
+    ['teacher30_month', 890, 'teacher', 1, 30, null]];
   for (const [sku, amt, item, months, seats, credits] of cases) {
     const { handler, sb } = await checkoutWith();
-    const j = await (await handler(checkoutReq({ sku, consent: true }))).json();
+    const j = await (await handler(checkoutReq({ sku, ...AGREE }))).json();
     assert.equal((await decryptFields(j.fields)).get('Amt'), String(amt), sku);
     const b = sb.rpcCalls('newebpay_begin_checkout')[0].body;
     assert.deepEqual([b.p_item, b.p_months, b.p_seats, b.p_credits, b.p_amount], [item, months, seats, credits, amt], sku);
   }
   const { handler, sb } = await checkoutWith({ env: baseEnv({ NEWEBPAY_ENV: 'test' }) });
-  const j = await (await handler(checkoutReq({ sku: 'student_year', consent: true }))).json();
+  const j = await (await handler(checkoutReq({ sku: 'student_month', ...AGREE }))).json();
   assert.equal(j.action, 'https://ccore.newebpay.com/MPG/mpg_gateway');
   assert.match(j.order_no, /^T\d{12}[A-Z0-9]{7}$/);
   assert.equal(sb.rpcCalls('newebpay_begin_checkout')[0].body.p_env, 'test');
@@ -670,7 +694,7 @@ test('checkout:老師年繳與批改的金額;測試環境用 ccore 與 T 開頭
 test('checkout:test10 送 10 元,站長以外由資料庫擋下並回 409', async () => {
   const sb1 = fakeSupabase();
   const { handler } = await checkoutWith({ sb: sb1 });
-  const ok = await handler(checkoutReq({ sku: 'test10', consent: true }, { jwt: OWNER_JWT }));
+  const ok = await handler(checkoutReq({ sku: 'test10', ...AGREE }, { jwt: OWNER_JWT }));
   assert.equal(ok.status, 200);
   const j = await ok.json();
   const p = await decryptFields(j.fields);
@@ -680,7 +704,7 @@ test('checkout:test10 送 10 元,站長以外由資料庫擋下並回 409', asyn
   assert.equal(sb1.rpcCalls('newebpay_begin_checkout')[0].body.p_user, OWNER.id);
   const sb2 = fakeSupabase({ rpcReply: () => ({ status: 400, body: { code: 'P0001', message: '這個測試項目只有站長可以購買' } }) });
   const { handler: h2 } = await checkoutWith({ sb: sb2 });
-  const no = await h2(checkoutReq({ sku: 'test10', consent: true }));
+  const no = await h2(checkoutReq({ sku: 'test10', ...AGREE }));
   assert.equal(no.status, 409);
   assert.deepEqual(await no.json(), { error: 'not_allowed', message: '這個測試項目只有站長可以購買' });
 });
@@ -688,7 +712,7 @@ test('checkout:test10 送 10 元,站長以外由資料庫擋下並回 409', asyn
 test('checkout:資料庫錯誤;訂單編號撞號換一個重試一次', async () => {
   const sb = fakeSupabase({ rpcReply: (fn, args, n) => (n === 1 ? { status: 409, body: { code: '23505', message: 'duplicate key value violates unique constraint "payments_request_key_key"' } } : null) });
   const { handler } = await checkoutWith({ sb });
-  const r = await handler(checkoutReq({ sku: 'student_month', consent: true }));
+  const r = await handler(checkoutReq({ sku: 'student_month', ...AGREE }));
   assert.equal(r.status, 200);
   const calls = sb.rpcCalls('newebpay_begin_checkout');
   assert.equal(calls.length, 2);
@@ -699,14 +723,14 @@ test('checkout:資料庫錯誤;訂單編號撞號換一個重試一次', async (
 
   const sb2 = fakeSupabase({ rpcReply: () => ({ status: 500, body: { code: 'XX000', message: 'internal secret detail' } }) });
   const { handler: h2 } = await checkoutWith({ sb: sb2 });
-  const r2 = await h2(checkoutReq({ sku: 'student_month', consent: true }));
+  const r2 = await h2(checkoutReq({ sku: 'student_month', ...AGREE }));
   assert.equal(r2.status, 500);
   const e2 = (await r2.json()).error;
   assert.equal(e2, '暫時無法建立付款，請稍後再試');
 
   const sb3 = fakeSupabase({ rpcReply: () => ({ status: 400, body: { code: 'P0001', message: '一小時內有太多筆還沒完成的付款，請稍後再試' } }) });
   const { handler: h3 } = await checkoutWith({ sb: sb3 });
-  const r3 = await h3(checkoutReq({ sku: 'student_month', consent: true }));
+  const r3 = await h3(checkoutReq({ sku: 'student_month', ...AGREE }));
   assert.equal(r3.status, 409);
   const j3 = await r3.json();
   assert.equal(j3.error, 'not_allowed');
@@ -714,7 +738,7 @@ test('checkout:資料庫錯誤;訂單編號撞號換一個重試一次', async (
 
   const sb4 = { fetch: async (url) => { if (url.includes('/auth/')) return fakeSupabase().fetch(url, { headers: { Authorization: `Bearer ${USER_JWT}`, apikey: 'x' } }); throw new Error('network down'); } };
   const { handler: h4 } = await checkoutWith({ sb: sb4 });
-  const r4 = await h4(checkoutReq({ sku: 'student_month', consent: true }));
+  const r4 = await h4(checkoutReq({ sku: 'student_month', ...AGREE }));
   assert.equal(r4.status, 500);
 });
 
@@ -722,26 +746,26 @@ test('checkout:Email 超過 50 字或格式怪就不帶', async () => {
   const long = { id: USER.id, email: 'a'.repeat(45) + '@example.com' };
   const sb = fakeSupabase({ users: { [USER_JWT]: long } });
   const { handler } = await checkoutWith({ sb });
-  const j = await (await handler(checkoutReq({ sku: 'student_month', consent: true }))).json();
+  const j = await (await handler(checkoutReq({ sku: 'student_month', ...AGREE }))).json();
   assert.equal((await decryptFields(j.fields)).has('Email'), false);
   const sb2 = fakeSupabase({ users: { [USER_JWT]: { id: USER.id, email: null } } });
   const { handler: h2 } = await checkoutWith({ sb: sb2 });
-  const j2 = await (await h2(checkoutReq({ sku: 'student_month', consent: true }))).json();
+  const j2 = await (await h2(checkoutReq({ sku: 'student_month', ...AGREE }))).json();
   assert.equal((await decryptFields(j2.fields)).has('Email'), false);
   const sb3 = fakeSupabase({ users: { [USER_JWT]: { id: USER.id, email: 'x@y.z', is_anonymous: true } } });
   const { handler: h3 } = await checkoutWith({ sb: sb3 });
-  assert.equal((await h3(checkoutReq({ sku: 'student_month', consent: true }))).status, 401);
+  assert.equal((await h3(checkoutReq({ sku: 'student_month', ...AGREE }))).status, 401);
 });
 
 test('checkout:NEWEBPAY_NOTIFY_URL 可以換成短網址;格式不對就停', async () => {
-  const { handler } = await checkoutWith({ env: baseEnv({ NEWEBPAY_NOTIFY_URL: 'https://pay.shuashualanguage.com/n/' }) });
-  const j = await (await handler(checkoutReq({ sku: 'student_month', consent: true }))).json();
+  const { handler } = await checkoutWith({ env: baseEnv({ NEWEBPAY_NOTIFY_URL: 'https://pay.rushuplanguage.com/n/' }) });
+  const j = await (await handler(checkoutReq({ sku: 'student_month', ...AGREE }))).json();
   const p = await decryptFields(j.fields);
-  assert.equal(p.get('NotifyURL'), 'https://pay.shuashualanguage.com/n');
-  assert.equal(p.get('ReturnURL'), 'https://pay.shuashualanguage.com/n/return');
-  for (const bad of ['http://pay.shuashualanguage.com/n', 'https://pay.shuashualanguage.com/n?x=1', 'not a url', 'https://pay.shuashualanguage.com:8443/n']) {
+  assert.equal(p.get('NotifyURL'), 'https://pay.rushuplanguage.com/n');
+  assert.equal(p.get('ReturnURL'), 'https://pay.rushuplanguage.com/n/return');
+  for (const bad of ['http://pay.rushuplanguage.com/n', 'https://pay.rushuplanguage.com/n?x=1', 'not a url', 'https://pay.rushuplanguage.com:8443/n']) {
     const { handler: h, sb } = await checkoutWith({ env: baseEnv({ NEWEBPAY_NOTIFY_URL: bad }) });
-    const r = await h(checkoutReq({ sku: 'student_month', consent: true }));
+    const r = await h(checkoutReq({ sku: 'student_month', ...AGREE }));
     assert.equal(r.status, 500, bad);
     assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0, bad);
   }
@@ -755,7 +779,7 @@ test('checkout:金流設定缺漏或寫錯就回 500,不建單、不洩漏設定
   for (const v of variants) {
     const log = makeLog();
     const { handler, sb } = await checkoutWith({ env: baseEnv(v), log });
-    const r = await handler(checkoutReq({ sku: 'student_month', consent: true }));
+    const r = await handler(checkoutReq({ sku: 'student_month', ...AGREE }));
     assert.equal(r.status, 500, JSON.stringify(v));
     const text = await r.text();
     assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0);
@@ -770,7 +794,7 @@ test('checkout:訂單編號用台北時間,每次都不同', async () => {
   const seen = new Set();
   for (let i = 0; i < 30; i++) {
     const { handler } = await checkoutWith({ now: new Date('2026-12-31T16:00:00Z') });
-    const j = await (await handler(checkoutReq({ sku: 'correction_one', consent: true }))).json();
+    const j = await (await handler(checkoutReq({ sku: 'student_month', ...AGREE }))).json();
     assert.match(j.order_no, /^S270101000000[A-Z0-9]{7}$/);
     seen.add(j.order_no);
   }
@@ -1055,7 +1079,7 @@ test('明文只收 JSON;Result 要是物件、有訂單編號;付款請求才有
 
 test('拿 newebpay-checkout 回的付款請求欄位冒充通知,一律 400、不碰資料庫', async () => {
   const { handler: co } = await checkoutWith();
-  const j = await (await co(checkoutReq({ sku: 'student_year', consent: true }))).json();
+  const j = await (await co(checkoutReq({ sku: 'student_month', ...AGREE }))).json();
   assert.ok(j.fields && j.order_no);
   const { parseNotify } = await LIB;
   for (const status of ['SUCCESS', 'MPG03008', 'CUSTOM', null]) {
@@ -1080,53 +1104,120 @@ test('拿 newebpay-checkout 回的付款請求欄位冒充通知,一律 400、�
   assert.equal(sb.rpcCalls('newebpay_mark_failed').length, 1);
 });
 
-test('開始收費前只賣 test10(正式、測試環境都一樣);11/1 起照常;Secret 可以改日期', async () => {
-  const before = new Date('2026-10-31T15:59:59.999Z'); // 台北 10/31 23:59:59.999
-  const at = new Date('2026-10-31T16:00:00Z');         // 台北 11/1 00:00:00
+// ---------- 開賣時間與停賣品項 ----------
+
+const ON_SALE = ['student_month', 'teacher10_month', 'teacher30_month', 'teacher60_month'];
+const STOPPED = ['student_year', 'teacher10_year', 'teacher30_year', 'teacher60_year', 'correction_one', 'correction_five'];
+const NOT_OPEN = { error: 'not_open', message: '目前還沒開放購買。' };
+const NOT_ON_SALE = { error: 'not_on_sale', message: '這個方案目前不開放購買。' };
+
+test('沒有設定開賣時間(沒設、空白、格式錯):一律不賣,只留站長的 test10', async () => {
   const { DEFAULT_SALES_START } = await CHECKOUT;
-  assert.equal(DEFAULT_SALES_START, '2026-11-01T00:00:00+08:00');
-  const notOpen = { error: 'not_open', message: '11 月 1 日開放購買。' };
+  assert.equal(DEFAULT_SALES_START, undefined); // 不再有寫死的預設開賣日
+  const later = new Date('2030-01-01T00:00:00Z');
+  const variants = [undefined, '', '   ', '2026-11-01', 'tomorrow', '2026-11-01T00:00:00', '2026-13-01T00:00:00+08:00',
+    '2026-02-30T00:00:00+08:00', '2026-11-01T24:00:00+08:00', 'Sun, 01 Nov 2026 00:00:00 GMT'];
   for (const envName of ['production', 'test']) {
-    for (const sku of ['student_month', 'student_year', 'teacher30_year', 'teacher10_month', 'correction_one', 'correction_five']) {
-      for (const jwt of [USER_JWT, OWNER_JWT]) {
-        const { handler, sb } = await checkoutWith({ now: before, env: baseEnv({ NEWEBPAY_ENV: envName }) });
-        const r = await handler(checkoutReq({ sku, consent: true }, { jwt }));
-        assert.equal(r.status, 409, `${envName} ${sku}`);
-        assert.deepEqual(await r.json(), notOpen, `${envName} ${sku}`);
-        assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0, `${envName} ${sku}`);
+    for (const v of variants) {
+      for (const sku of ON_SALE) {
+        for (const jwt of [USER_JWT, OWNER_JWT]) {
+          const log = makeLog();
+          const { handler, sb } = await checkoutWith({ now: later, log, env: baseEnv({ NEWEBPAY_ENV: envName, NEWEBPAY_SALES_START: v }) });
+          const r = await handler(checkoutReq({ sku, ...AGREE }, { jwt }));
+          assert.equal(r.status, 409, `${envName} ${v} ${sku}`);
+          assert.deepEqual(await r.json(), NOT_OPEN, `${envName} ${v} ${sku}`);
+          assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0, `${envName} ${v} ${sku}`);
+          // 格式錯要在 log 看得出來(只寫設定名稱)
+          if (v !== undefined && v.trim()) assert.ok(log.lines.some((l) => /NEWEBPAY_SALES_START/.test(l)), `${v} 沒有記警告`);
+        }
+      }
+      // 站長的 NT$10 測試照樣可以做(是不是站長由資料庫判斷)
+      const { handler: owner, sb: osb } = await checkoutWith({ now: later, env: baseEnv({ NEWEBPAY_ENV: envName, NEWEBPAY_SALES_START: v }) });
+      assert.equal((await owner(checkoutReq({ sku: 'test10', ...AGREE }, { jwt: OWNER_JWT }))).status, 200, `${envName} ${v}`);
+      assert.equal(osb.rpcCalls('newebpay_begin_checkout').length, 1, `${envName} ${v}`);
+    }
+  }
+});
+
+test('設了開賣時間但還沒到:拒絕並寫開賣日;時間一到月繳可以買', async () => {
+  const start = '2026-12-10T21:00:00+08:00';
+  const before = new Date('2026-12-10T12:59:59.999Z'); // 台北 12/10 20:59:59.999
+  const at = new Date('2026-12-10T13:00:00Z');         // 台北 12/10 21:00:00
+  for (const envName of ['production', 'test']) {
+    for (const sku of ON_SALE) {
+      const { handler, sb } = await checkoutWith({ now: before, env: baseEnv({ NEWEBPAY_ENV: envName, NEWEBPAY_SALES_START: start }) });
+      const r = await handler(checkoutReq({ sku, ...AGREE }, { jwt: OWNER_JWT }));
+      assert.equal(r.status, 409, `${envName} ${sku}`);
+      assert.deepEqual(await r.json(), { error: 'not_open', message: '12 月 10 日開放購買。' }, `${envName} ${sku}`);
+      assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0);
+      const { handler: h2, sb: sb2 } = await checkoutWith({ now: at, env: baseEnv({ NEWEBPAY_ENV: envName, NEWEBPAY_SALES_START: start }) });
+      assert.equal((await h2(checkoutReq({ sku, ...AGREE }, { jwt: OWNER_JWT }))).status, 200, `${envName} ${sku}`);
+      assert.equal(sb2.rpcCalls('newebpay_begin_checkout')[0].body.p_sku, sku);
+    }
+  }
+  // 時區照寫的算:UTC 寫法也一樣
+  const { handler: utc } = await checkoutWith({ now: new Date('2026-11-30T15:59:59Z'), env: baseEnv({ NEWEBPAY_SALES_START: '2026-11-30T16:00:00Z' }) });
+  assert.deepEqual(await (await utc(checkoutReq({ sku: 'student_month', ...AGREE }))).json(), { error: 'not_open', message: '12 月 1 日開放購買。' });
+  // 沒同意、代號不對照舊回 400(開賣前也一樣,先看請求本身對不對)
+  const { handler } = await checkoutWith({ now: before, env: baseEnv({ NEWEBPAY_SALES_START: start }) });
+  assert.equal((await handler(checkoutReq({ ...AGREE, sku: 'student_month', consents: ['terms'] }))).status, 400);
+  assert.equal((await handler(checkoutReq({ sku: 'nope', ...AGREE }))).status, 400);
+});
+
+test('停賣的年繳與寫作批改:任何時候、任何人、正式或測試環境都拒絕,不建單', async () => {
+  const times = [[undefined, new Date('2026-11-26T00:00:00Z')], ['2026-12-10T21:00:00+08:00', new Date('2026-12-01T00:00:00Z')],
+    ['2026-12-10T21:00:00+08:00', new Date('2027-06-01T00:00:00Z')], [OPEN_AT, NOW]];
+  for (const envName of ['production', 'test']) {
+    for (const [start, now] of times) {
+      for (const sku of STOPPED) {
+        for (const jwt of [USER_JWT, OWNER_JWT]) {
+          const { handler, sb } = await checkoutWith({ now, env: baseEnv({ NEWEBPAY_ENV: envName, NEWEBPAY_SALES_START: start }) });
+          const r = await handler(checkoutReq({ sku, ...AGREE }, { jwt }));
+          assert.equal(r.status, 409, `${envName} ${start} ${sku}`);
+          assert.deepEqual(await r.json(), NOT_ON_SALE, `${envName} ${start} ${sku}`);
+          assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0, `${envName} ${start} ${sku}`);
+        }
       }
     }
-    // 站長的 NT$10 測試在開賣前可以做(是不是站長由資料庫判斷)
-    const { handler: owner, sb: osb } = await checkoutWith({ now: before, env: baseEnv({ NEWEBPAY_ENV: envName }) });
-    assert.equal((await owner(checkoutReq({ sku: 'test10', consent: true }, { jwt: OWNER_JWT }))).status, 200, envName);
-    assert.equal(osb.rpcCalls('newebpay_begin_checkout').length, 1, envName);
-    // 11/1 00:00 整開始照常
-    const { handler: onTime, sb: tsb } = await checkoutWith({ now: at, env: baseEnv({ NEWEBPAY_ENV: envName }) });
-    assert.equal((await onTime(checkoutReq({ sku: 'student_month', consent: true }, { jwt: OWNER_JWT }))).status, 200, envName);
-    assert.equal(tsb.rpcCalls('newebpay_begin_checkout').length, 1, envName);
   }
-  // 沒同意、代號不對照舊回 400(開賣前也一樣,先看請求本身對不對)
-  {
-    const { handler } = await checkoutWith({ now: before });
-    assert.equal((await handler(checkoutReq({ sku: 'student_month', consent: false }))).status, 400);
-    assert.equal((await handler(checkoutReq({ sku: 'nope', consent: true }))).status, 400);
-  }
-  // Secret 提早或延後
-  const { handler: early } = await checkoutWith({ now: before, env: baseEnv({ NEWEBPAY_SALES_START: '2026-10-20T00:00:00+08:00' }) });
-  assert.equal((await early(checkoutReq({ sku: 'student_month', consent: true }))).status, 200);
-  const { handler: later } = await checkoutWith({ now: at, env: baseEnv({ NEWEBPAY_SALES_START: '2026-12-01T09:00:00+08:00' }) });
-  const lr = await later(checkoutReq({ sku: 'student_month', consent: true }));
-  assert.equal(lr.status, 409);
-  assert.deepEqual(await lr.json(), { error: 'not_open', message: '12 月 1 日開放購買。' });
-  const { handler: utc } = await checkoutWith({ now: new Date('2026-11-30T15:59:59Z'), env: baseEnv({ NEWEBPAY_SALES_START: '2026-11-30T16:00:00Z' }) });
-  assert.deepEqual(await (await utc(checkoutReq({ sku: 'student_month', consent: true }))).json(), { error: 'not_open', message: '12 月 1 日開放購買。' });
-  // Secret 寫錯:整個停下(連 test10 都不建單),不默默改用預設日期
-  for (const bad of ['2026-11-01', 'tomorrow', '2026-11-01T00:00:00', '2026-13-01T00:00:00+08:00']) {
-    const { handler: h, sb } = await checkoutWith({ now: at, env: baseEnv({ NEWEBPAY_SALES_START: bad }) });
-    assert.equal((await h(checkoutReq({ sku: 'student_month', consent: true }))).status, 500, bad);
-    assert.equal((await h(checkoutReq({ sku: 'test10', consent: true }, { jwt: OWNER_JWT }))).status, 500, bad);
-    assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0, bad);
-  }
+  // 沒登入照樣先回 401
+  const { handler } = await checkoutWith();
+  assert.equal((await handler(checkoutReq({ sku: 'student_year', ...AGREE }, { jwt: null }))).status, 401);
+});
+
+test('價格表的停賣標記:月繳開賣、年繳與批改停賣、test10 只給站長;停賣的代號還在,舊紀錄照樣認得', async () => {
+  const { PRODUCTS, findProduct } = await PROD_MOD;
+  assert.deepEqual([...PRODUCTS.values()].filter((p) => p.onSale && !p.ownerOnly).map((p) => p.sku).sort(), [...ON_SALE].sort());
+  assert.deepEqual([...PRODUCTS.values()].filter((p) => !p.onSale).map((p) => p.sku).sort(), [...STOPPED].sort());
+  assert.equal(findProduct('test10').onSale, true);
+  for (const sku of STOPPED) assert.ok(findProduct(sku), sku);
+});
+
+test('前後端的停賣標記一致(js/plans-config.js 的 stopped 與 products.ts 的 onSale)', async () => {
+  const { PRODUCTS } = await PROD_MOD;
+  const P = loadPlans();
+  assert.ok(Array.isArray(P.stopped), 'plans-config 要有 stopped');
+  assert.deepEqual([...P.stopped].sort(), [...PRODUCTS.values()].filter((p) => !p.onSale).map((p) => p.sku).sort());
+  for (const sku of P.stopped) assert.ok(PRODUCTS.has(sku), sku);
+});
+
+test('站長的 NT$10 測試不能被一般人拿來繞過:使用者只從登入憑證來,資料庫擋非站長,金額品項固定', async () => {
+  // 一般人在沒開賣時送 test10:函式照樣交給資料庫判斷,資料庫拒絕就回 409,不會回付款表單
+  const sb = fakeSupabase({ rpcReply: (fn, args) => (args.p_user === OWNER.id ? null : { status: 400, body: { code: 'P0001', message: '這個測試項目只有站長可以購買' } }) });
+  const { handler } = await checkoutWith({ sb, env: baseEnv({ NEWEBPAY_SALES_START: undefined }) });
+  const r = await handler(checkoutReq({ sku: 'test10', ...AGREE, p_user: OWNER.id, user: OWNER.id, user_id: OWNER.id }));
+  assert.equal(r.status, 409);
+  const j = await r.json();
+  assert.equal(j.error, 'not_allowed');
+  assert.equal(j.fields, undefined);
+  const call = sb.rpcCalls('newebpay_begin_checkout')[0].body;
+  assert.equal(call.p_user, USER.id); // 請求內容裡的使用者欄位一律不用
+  assert.equal(call.p_amount, 10);
+  // 金額與內容固定:不能拿 test10 換成別的方案
+  const r2 = await handler(checkoutReq({ sku: 'test10', ...AGREE, amount: 199, item: 'student', months: 1 }, { jwt: OWNER_JWT }));
+  assert.equal(r2.status, 200);
+  const b2 = sb.rpcCalls('newebpay_begin_checkout')[1].body;
+  assert.deepEqual([b2.p_sku, b2.p_item, b2.p_months, b2.p_amount], ['test10', 'credits', null, 10]);
 });
 
 test('資料庫 raise 的訊息(P0001)一律回 409 {error: not_allowed, message};其他錯誤不外洩', async () => {
@@ -1134,19 +1225,19 @@ test('資料庫 raise 的訊息(P0001)一律回 409 {error: not_allowed, message
   for (const m of msgs) {
     const sb = fakeSupabase({ rpcReply: () => ({ status: 400, body: { code: 'P0001', message: m, details: null, hint: null } }) });
     const { handler } = await checkoutWith({ sb });
-    const r = await handler(checkoutReq({ sku: 'student_year', consent: true }));
+    const r = await handler(checkoutReq({ sku: 'student_month', ...AGREE }));
     assert.equal(r.status, 409, m);
     assert.deepEqual(await r.json(), { error: 'not_allowed', message: m });
   }
-  // 批改點數不受「已經可以使用」影響是資料庫的事;這裡只確認 Edge 原樣轉達、不自己擋
+  // 「已經可以使用」是資料庫判斷的事;這裡只確認 Edge 原樣轉達、不自己看使用權擋
   const sb = fakeSupabase();
   const { handler } = await checkoutWith({ sb });
-  assert.equal((await handler(checkoutReq({ sku: 'correction_one', consent: true }))).status, 200);
+  assert.equal((await handler(checkoutReq({ sku: 'student_month', ...AGREE }))).status, 200);
   // 不是 P0001:500、固定訊息,不帶資料庫原文
   for (const code of ['42501', '23514', 'XX000']) {
     const sb2 = fakeSupabase({ rpcReply: () => ({ status: 400, body: { code, message: 'secret detail from db' } }) });
     const { handler: h2 } = await checkoutWith({ sb: sb2 });
-    const r2 = await h2(checkoutReq({ sku: 'student_year', consent: true }));
+    const r2 = await h2(checkoutReq({ sku: 'student_month', ...AGREE }));
     assert.equal(r2.status, 500, code);
     const t = await r2.text();
     assert.equal(t.includes('secret detail'), false, code);
@@ -1156,12 +1247,76 @@ test('資料庫 raise 的訊息(P0001)一律回 409 {error: not_allowed, message
 
 test('checkout:錯誤回應同時帶 error 與 message(前端讀 message)', async () => {
   const { handler } = await checkoutWith();
-  const r401 = await handler(checkoutReq({ sku: 'student_month', consent: true }, { jwt: null }));
+  const r401 = await handler(checkoutReq({ sku: 'student_month', ...AGREE }, { jwt: null }));
   assert.deepEqual(await r401.json(), { error: '請先登入', message: '請先登入' });
-  const r400 = await handler(checkoutReq({ sku: 'student_month', consent: false }));
+  const r400 = await handler(checkoutReq({ sku: 'student_week', ...AGREE }));
   const j400 = await r400.json();
   assert.equal(j400.message, j400.error);
-  assert.match(j400.message, /同意線上服務開始使用後不適用 7 天猶豫期/);
+  const rc = await (await handler(checkoutReq({ ...AGREE, sku: 'student_month', consents: [] }))).json();
+  assert.deepEqual(rc, { error: 'consent_missing', message: '請勾選全部應勾選之項目後再購買。' });
+});
+
+test('checkout:舊頁面送來的 {sku, consent: true} 回 409 page_old,不碰資料庫', async () => {
+  const { handler, sb } = await checkoutWith();
+  for (const body of [{ sku: 'student_month', consent: true }, { sku: 'student_month', consent: true, consent_at: '2026-11-01T00:00:00Z' },
+    { sku: 'student_month', consents: SINGLE_ITEMS, version: CV }]) {
+    const r = await handler(checkoutReq(body));
+    assert.equal(r.status, 409, JSON.stringify(body));
+    assert.deepEqual(await r.json(), { error: 'page_old', message: '購買頁面已更新，請重新整理頁面後再購買。' });
+  }
+  assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0);
+});
+
+test('checkout:購買方式不對 400 mode_bad;自動續訂沒開放 409 auto_not_open;都不碰資料庫', async () => {
+  const { handler, sb } = await checkoutWith();
+  for (const mode of ['x', null, 1, 'SINGLE', '', ['single']]) {
+    const r = await handler(checkoutReq({ ...AGREE, sku: 'student_month', mode }));
+    assert.equal(r.status, 400, JSON.stringify(mode));
+    assert.deepEqual(await r.json(), { error: 'mode_bad', message: '請選擇購買方式。' });
+  }
+  const r = await handler(checkoutReq({ sku: 'student_month', mode: 'auto', consents: AUTO_ITEMS, version: CV }));
+  assert.equal(r.status, 409);
+  assert.deepEqual(await r.json(), { error: 'auto_not_open', message: '自動續訂尚未開放。' });
+  assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0);
+});
+
+test('checkout:條款版本不同或沒帶 409 version_changed;代號在購買方式之前檢查;項目順序不拘、送資料庫時排序', async () => {
+  const { handler, sb } = await checkoutWith();
+  for (const version of ['terms-2026-10-17x', '', null, undefined, 1]) {
+    const r = await handler(checkoutReq({ ...AGREE, sku: 'student_month', version }));
+    assert.equal(r.status, 409, String(version));
+    assert.deepEqual(await r.json(), { error: 'version_changed', message: '條款已更新，請重新整理頁面後再購買。' });
+  }
+  assert.equal((await handler(checkoutReq({ sku: 'nope', consent: true }))).status, 400); // 代號不對先擋,不是 page_old
+  assert.equal(sb.rpcCalls('newebpay_begin_checkout').length, 0);
+  const ok = await handler(checkoutReq({ sku: 'student_month', mode: 'single', consents: ['age_single', 'terms', 'exclusion_single'], version: CV }));
+  assert.equal(ok.status, 200);
+  assert.deepEqual(sb.rpcCalls('newebpay_begin_checkout')[0].body.p_items, ['age_single', 'exclusion_single', 'terms']);
+  // 驗證順序:項目不齊又版本不同 → 先回項目
+  const both = await handler(checkoutReq({ sku: 'student_month', mode: 'single', consents: [], version: 'x' }));
+  assert.equal((await both.json()).error, 'consent_missing');
+});
+
+test('同意項目代號:CONSENT_ITEMS 兩組凍結、自動續訂未開放;跟資料庫 _paid_consent_ok 同一組(設了 PAID_SQL_DIR 才比對)', async (t) => {
+  const { CONSENT_ITEMS, AUTO_RENEW_OPEN } = await PROD_MOD;
+  assert.deepEqual(CONSENT_ITEMS, { single: SINGLE_ITEMS, auto: AUTO_ITEMS });
+  assert.ok(Object.isFrozen(CONSENT_ITEMS) && Object.isFrozen(CONSENT_ITEMS.single) && Object.isFrozen(CONSENT_ITEMS.auto));
+  assert.equal(AUTO_RENEW_OPEN, false);
+  const src = fs.readFileSync(path.join(FN, 'newebpay-checkout', 'handler.ts'), 'utf8');
+  assert.equal(/猶豫期/.test(src), false, '舊的同意訊息要拿掉');
+  /* 資料庫的 SQL 不在公開的程式庫裡:環境變數 PAID_SQL_DIR 指到放 paid_gateway_consent.sql 的資料夾才比對 */
+  const dir = process.env.PAID_SQL_DIR || '';
+  const sqlPath = dir ? path.join(dir, 'paid_gateway_consent.sql') : '';
+  if (!sqlPath || !fs.existsSync(sqlPath)) { t.skip('略過:沒設 PAID_SQL_DIR 或找不到 paid_gateway_consent.sql'); return; }
+  const sql = fs.readFileSync(sqlPath, 'utf8');
+  const fn = /function public\._paid_consent_ok[\s\S]*?when 'single' then array\[([^\]]*)\][\s\S]*?when 'auto' then array\[([^\]]*)\]/.exec(sql);
+  assert.ok(fn, 'SQL 讀不到 _paid_consent_ok 的兩組代號');
+  const list = (s) => [...s.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
+  assert.deepEqual(list(fn[1]), [...SINGLE_ITEMS].sort());
+  assert.deepEqual(list(fn[2]), [...AUTO_ITEMS].sort());
+  for (const msg of ['請選擇購買方式。', '自動續訂尚未開放。', '請勾選全部應勾選之項目後再購買。']) {
+    assert.ok(sql.includes(`raise exception '${msg}'`), 'SQL 沒有這句:' + msg);
+  }
 });
 
 // ---------- 4. 設定與原始碼 ----------

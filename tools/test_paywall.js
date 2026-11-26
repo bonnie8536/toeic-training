@@ -435,6 +435,19 @@ const cases = {
     delete quiz.dataset.leaveConfirm; observers[observers.length - 1].cb([]);   // 交卷:f.leave() 清掉
     return { ok: during === 0 && shown === 1, detail: JSON.stringify({ during, after: shown }) };
   },
+  /* 2026-11-26 使用期間改成「到屆滿日 24 時」:期滿時刻是 0 時(臺北)的,寫前一天(那天 24 時),不寫成隔天 */
+  '到期日寫屆滿日:期滿時刻 12/27 00:00 寫「到 2026/12/26」(狀態、老師那一列、遮罩、使用期間)': () => {
+    const { P } = load({ paid: true });
+    const END = '2026-12-26T16:00:00Z';   // 臺北 2026-12-27 00:00
+    const st = P.status(base({ active: true, source: 'trial', paid_through: END, rights: ['paid', 'trial'] }));
+    const tl = P.teacherLine(base({ active: true, is_teacher: true, teacher_source: 'paid', seats: 30, teacher_until: END }));
+    const d1 = P.decide(base({ paid_through: END, server_now: '2027-01-05T03:00:00Z' }), LOCK);
+    const d2 = P.decide(base({ teacher_source: 'paid', teacher_until: END, server_now: '2027-01-05T03:00:00Z' }), LOCK);
+    const g = P.billingLines({ grants: [{ kind: 'student', source: 'paid', starts_at: '2026-11-26T07:23:00Z', ends_at: END }] }).grants[0].text;
+    const ok = st.text === '已付費 · 到 2026/12/26' && tl === '老師方案 30' + NB + '位以內 · 到 2026/12/26'
+      && d1.line === '到期日 2026/12/26' && d2.line === '到期日 2026/12/26' && g === '學生方案 付費 2026/11/26 到' + NB + '2026/12/26';
+    return { ok, detail: JSON.stringify([st && st.text, tl, d1 && d1.line, d2 && d2.line, g]) };
+  },
   '全形標點:paywall.js 的中文字串裡沒有半形逗號、冒號、括號、問號、驚嘆號': () => {
     const strs = (PAYWALL_SRC.match(/'[^'\n]*'/g) || []).filter(s => /[一-鿿]/.test(s));
     const bad = strs.filter(s => /[一-鿿][,:;()?!]|[,:;()?!][一-鿿]/.test(s) || /—|–/.test(s));

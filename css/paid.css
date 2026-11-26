@@ -1,0 +1,63 @@
+/* 收費相關的畫面(付款紀錄、退款、條款文字)。付款紀錄、購買視窗只在 PAID_UI 打開後才會出現;
+   條款三頁的目錄與價格頁一直都用(最下面兩段)。style.css 不再加。
+   顏色、字級沿用 style.css 的變數與「我的」頁 .me-bill 的寫法。 */
+
+/* 「我的」頁 方案與付款:每一筆付款一塊 */
+.me-pays > li.me-pay { padding: 10px 0; }
+.me-pay-line, .me-pay-use, .me-pay-state, .me-pay-more { margin: 0 0 4px; font-size: 14.5px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.me-pay-state { font-weight: 700; }
+.me-pay-state:focus { outline: none; }
+.me-pay-more { margin-top: 2px; font-size: 14px; }
+.me-pay-act { margin-top: 8px; }
+.me-pay-act .me-bill-msg { white-space: pre-line; }
+.me-pay-confirm > span { display: block; }
+
+/* 解除及退款之說明(整個區塊最後一次) */
+.me-pay-legal { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+.me-pay-law { margin: 0 0 6px; font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); overflow-wrap: anywhere; }
+
+/* 購買視窗的兩個畫面(js/buy-dialog.js)。外框、選項、勾選框沿用 style.css 的 .modal-buy、.buy-opt、.buy-consent;
+   這裡只補條文的排法:方案與金額這類資訊用內文字級,解除及退款等說明小一級、淡一級(白底對比仍在 4.5:1 以上) */
+.buy-modes { margin-bottom: 2px; }
+.buy-mode-h { padding: 0; margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.buy-body { display: grid; gap: 8px; }
+.buy-line, .buy-law { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.buy-line { font-size: 14.5px; line-height: 1.7; color: var(--ink); }
+.buy-law { font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); }
+.buy-check { margin: 4px 0; }
+.buy-links a { text-decoration: underline; text-underline-offset: 2px; }
+.buy-back { min-height: 44px; }
+.modal-buy .buy-fine { margin-top: 0; text-align: left; }
+
+/* 付款完成畫面(pay-result.html):條文一行一段、靠左;各行同一個間距,欄位(方案、金額、期限、信箱)一級、說明類小一級 */
+.pay-result.is-legal { text-align: left; }
+.pay-result.is-legal .pay-h { text-align: center; }
+.pay-result.is-legal .pay-line { margin: 6px 0 0; font-size: 14.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.pay-law { margin: 6px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); overflow-wrap: anywhere; }
+.pay-result.is-legal .pay-line a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* 條款三頁與當次條款固定網址頁(terms.html、refund.html、privacy.html、terms-<適用日>.html):
+   目錄是連結清單(不摺疊),手機一欄、桌機兩欄;退款政策頁目錄前的「解除及退款之說明」是一塊淺底區 */
+.legal-toc { margin: 18px 0 8px; padding: 14px 18px 16px; border-radius: var(--r-md); background: var(--bg-soft); }
+.legal .legal-toc h2 { margin: 0 0 8px; font-size: 16px; }
+.legal-toc ol { list-style: none; margin: 0; padding: 0; }
+.legal-toc li { margin: 0; line-height: 1.6; font-size: 14.5px; break-inside: avoid; }
+.legal .legal-toc li + li { margin-top: 2px; }
+.legal-toc > ol > li:has(> ol) > a { font-weight: 700; }
+.legal-toc li > ol { margin: 2px 0 8px; padding-left: 1em; }
+.legal-toc li > ol > li { padding-left: 1em; text-indent: -1em; }
+.legal .legal-toc a { color: var(--ink); text-decoration: none; }
+.legal .legal-toc a:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.legal .legal-toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+@media (min-width: 720px) {
+  .legal-toc li > ol, .legal-toc:not(:has(li > ol)) > ol { columns: 2; column-gap: 28px; }
+}
+.legal-sum { margin: 18px 0 0; padding: 4px 18px 14px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.legal .legal-sum h2 { margin-top: 12px; }
+.legal .legal-sum h3 { font-size: 15px; margin: 14px 0 2px; }
+.legal [id] { scroll-margin-top: 72px; }
+
+@media print {
+  .legal ~ .legal, .legal + .legal { break-before: page; }
+  body > .topbar, body > footer, .legal .legal-back, .legal-toc { display: none; }
+}

@@ -1,0 +1,199 @@
+/* 「我的」頁方案與付款(js/me-billing.js)與條文日期(js/legal-text.js)的測試。
+   - 每筆付款的各行字逐字(含 24 時、接續起算的寫法、0 時起算寫前一日 24 時)。
+   - 沒用過的期才有「申請全額退款」;兩段確認的字逐字;任一段取消不送;成功與失敗的畫面。
+   - 下載條款連結只給格式對、而且有固定網址頁的版本;伺服器回來的字一律是文字節點。
+   - LEGAL 的日期函式跑完 tools/fixtures/period_end.json;my_paid_periods 失敗時退回舊的付款紀錄。
+   用法:node tools/test_me_billing.js(另外用 TZ=UTC、TZ=Asia/Taipei 各跑一次) */
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+const { fakeDom, settle } = require('./owner_test_kit');
+
+const REPO = path.join(__dirname, '..');
+const read = f => fs.readFileSync(path.join(REPO, f), 'utf8');
+const tryRead = f => { try { return read(f); } catch (e) { return ''; } };
+const COMMON = read('js/common.js');
+const H_SRC = (COMMON.match(/function h\(tag[\s\S]*?\n}\r?\n/) || [''])[0];
+const VEC = JSON.parse(read('tools/fixtures/period_end.json')).vectors;
+const NOW = '2026-12-03T12:15:00Z';
+
+function load(o) {
+  o = o || {};
+  const dom = fakeDom();
+  const warns = [], asked = [], rpcs = [];
+  const answers = (o.answers || [true, true]).slice();
+  const ctx = { console: { warn: (...a) => warns.push(a.join(' ')), log() {}, error() {} }, document: dom.document, setTimeout, clearTimeout, Promise,
+    URLSearchParams, localStorage: { getItem: () => null, setItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, key: () => null, length: 0 },
+    location: { pathname: '/me.html', search: '', href: 'https://x/me.html' }, addEventListener() {} };
+  ctx.window = ctx;
+  ctx.UI = { confirm: opt => { asked.push(opt); return Promise.resolve(answers.length ? answers.shift() : false); } };
+  vm.createContext(ctx);
+  vm.runInContext(H_SRC, ctx);
+  vm.runInContext(tryRead('js/legal-text.js'), ctx);
+  if (o.snapshots) ctx.LEGAL = Object.freeze(Object.assign({}, ctx.LEGAL, { snapshots: o.snapshots }));
+  vm.runInContext(read('js/paywall.js'), ctx);
+  vm.runInContext(tryRead('js/me-billing.js'), ctx);
+  ctx.CLOUD = {
+    myPaidPeriods: () => { rpcs.push('my_paid_periods'); return o.periodsFail ? Promise.reject(new Error('Could not find the function')) : Promise.resolve(o.data); },
+    myBilling: () => { rpcs.push('my_billing'); return Promise.resolve(o.billing || { grants: [], payments: [] }); },
+    requestRefundUnused: id => { rpcs.push('request_refund_unused:' + id); return o.refundFail ? Promise.reject(new Error(o.refundFail)) : Promise.resolve(o.refundReply); },
+    refreshAccess: () => { rpcs.push('refresh'); return Promise.resolve({}); },
+  };
+  const panel = new dom.Node('div'); dom.body.append(panel);
+  return { ctx, dom, panel, warns, asked, rpcs, M: ctx.ME_BILLING, G: ctx.LEGAL, P: ctx.PAYWALL };
+}
+async function draw(o) { const L = load(o); await L.M.fill(L.panel, L.ctx.CLOUD, L.P.billingLines); await settle(); return L; }
+
+const STUDENT = { payment_id: 'p-stu', item: 'student', months: 1, seats: null, amount: 199, method: 'newebpay', status: 'paid',
+  merchant_trade_no: 'S2611261523ABCDEFG', paid_at: '2026-11-26T07:23:00Z', created_at: '2026-11-26T07:20:00Z', refunded_at: null, refund_amount: null,
+  consent_version: 'terms-2026-10-17', purchase_mode: null, starts_at: '2026-11-26T07:23:00Z', ends_at: '2026-12-26T16:00:00Z', revoked_at: null,
+  withdraw_until: '2026-12-03T16:00:00Z', first_used_at: null, refund_request: null, refundable_unused: true };
+const TEACHER = Object.assign({}, STUDENT, { payment_id: 'p-tea', item: 'teacher', seats: 30, amount: 890, merchant_trade_no: 'S2611270000TEACHER',
+  paid_at: '2026-11-27T02:00:00Z', starts_at: '2026-12-26T16:00:00Z', ends_at: '2027-01-26T16:00:00Z', withdraw_until: '2027-01-03T16:00:00Z',
+  first_used_at: '2026-12-03T12:15:00Z', first_used_what: 'reading', first_used_via: 'class_student', refundable_unused: false });
+const data = (...periods) => ({ grants: [], payments: [], credit_log: [], server_now: NOW, periods });
+const linesOf = li => li.byClass('me-pay-line').map(n => n.textContent);
+
+const cases = {
+  '1 每筆付款的各行字逐字(臺北時間;0 時起算寫前一日 24 時;接續起算的解除期限寫法)': async () => {
+    const L = await draw({ data: data(STUDENT, TEACHER) });
+    const pays = L.panel.byClass('me-pay');
+    const t = linesOf(pays[0]), s = linesOf(pays[1]);   // 新的在上面
+    const okS = JSON.stringify(s) === JSON.stringify(['方案：學生方案', '金額：新臺幣199元', '使用期間：2026年11月26日15時23分起至2026年12月26日24時止',
+      '訂單編號：S2611261523ABCDEFG', '本期解除期限：2026年12月3日24時；本期使用期間屆滿：2026年12月26日24時。']);
+    const okT = JSON.stringify(t) === JSON.stringify(['方案：老師方案（學生名額30位）', '金額：新臺幣890元', '使用期間：2026年12月26日24時起至2027年1月26日24時止',
+      '訂單編號：S2611270000TEACHER', '本期解除期限：使用期間起算前，或至2027年1月3日24時；本期使用期間：2026年12月26日24時起至2027年1月26日24時止。']);
+    return { ok: okS && okT, detail: JSON.stringify({ s, t }) };
+  },
+  '2 沒用過的期才有「申請全額退款」;用過的寫「已開始使用」、時間、項目(班級學生開啟的寫出來),沒有按鈕': async () => {
+    const L = await draw({ data: data(STUDENT, TEACHER) });
+    const pays = L.panel.byClass('me-pay');
+    const tb = pays[0].byText('申請全額退款').length, sb = pays[1].byText('申請全額退款').length;
+    const tu = pays[0].byClass('me-pay-use')[0].textContent, su = pays[1].byClass('me-pay-use')[0].textContent;
+    const cls = pays[1].byText('申請全額退款')[0].className;
+    return { ok: tb === 0 && sb === 1 && tu === '使用狀態：已開始使用　2026年12月3日20時15分　閱讀訓練（班級學生開啟）' && su === '使用狀態：尚未開始使用' && cls === 'btn me-pay-refund',
+      detail: JSON.stringify({ tb, sb, tu, su, cls }) };
+  },
+  '2b 區塊最後一次放解除及退款之說明、買過的那幾種開始使用之說明、聯絡信箱': async () => {
+    const L = await draw({ data: data(STUDENT) });
+    const law = L.panel.byClass('me-pay-law').map(n => n.textContent);
+    const G = L.G;
+    const ok = L.panel.byClass('me-pay-legal').length === 1 && JSON.stringify(law) === JSON.stringify(G.withdraw.concat([G.startUse.student, G.contact]))
+      && G.contact === '退款及申訴：rushuplanguage@gmail.com';
+    return { ok, detail: JSON.stringify(law).slice(0, 300) };
+  },
+  '3 兩段確認的字逐字;第一段或第二段取消都不送': async () => {
+    const run = async answers => { const L = await draw({ data: data(STUDENT), answers }); await L.panel.byText('申請全額退款')[0].click(); await settle(); return L; };
+    const a = await run([false]), b = await run([true, false]);
+    const [x, y] = b.asked;
+    const ok = a.asked.length === 1 && b.asked.length === 2 && !a.rpcs.some(r => /request_refund/.test(r)) && !b.rpcs.some(r => /request_refund/.test(r))
+      && x.title === '申請全額退款？' && x.body === '本期授權使用費新臺幣199元將全額退回原信用卡。送出後本期立即停止使用。' && x.ok === '下一步' && x.cancel === '取消'
+      && y.title === '確定申請退款？' && y.body.textContent === '訂單編號：S2611261523ABCDEFG送出後無法撤回；要繼續使用請重新購買。'
+      && y.ok === '申請退款' && y.cancel === '取消' && y.danger === true;
+    return { ok, detail: JSON.stringify({ a: a.asked.length, b: b.asked.length, x, y: y && { t: y.title, b: y.body.textContent } }) };
+  },
+  '4 成功:那一塊改「退款處理中」、按鈕拿掉、重新讀使用權、焦點移到那一行': async () => {
+    const L = await draw({ data: data(STUDENT), refundReply: { ok: true, request_id: 7, amount: 199, due_at: '2026-12-21T16:00:00Z', duplicate: false } });
+    await L.panel.byText('申請全額退款')[0].click(); await settle();
+    const li = L.panel.byClass('me-pay')[0];
+    const st = li.byClass('me-pay-state')[0];
+    const ok = L.rpcs.includes('request_refund_unused:p-stu') && L.rpcs.includes('refresh') && li.byText('申請全額退款').length === 0
+      && st.textContent === '退款處理中：新臺幣199元，本站於2026年12月21日24時前辦理退款至原信用卡。' && !st.hidden && L.dom.document.activeElement === st;
+    return { ok, detail: JSON.stringify({ rpcs: L.rpcs, st: st.textContent }) };
+  },
+  '4b 失敗:顯示伺服器的訊息、按鈕恢復': async () => {
+    const L = await draw({ data: data(STUDENT), refundFail: '這一期已開始使用，依退款政策不予退還；有疑問請寫信到 rushuplanguage@gmail.com。' });
+    const b = L.panel.byText('申請全額退款')[0];
+    await b.click(); await settle();
+    const msg = L.panel.byClass('me-bill-msg').find(n => /bad/.test(n.className));
+    const ok = msg && !msg.hidden && msg.textContent === '這一期已開始使用，依退款政策不予退還；有疑問請寫信到 rushuplanguage@gmail.com。'
+      && msg.attrs.role === 'alert' && !b.disabled && b.textContent === '申請全額退款';
+    return { ok, detail: JSON.stringify({ msg: msg && msg.textContent, dis: b.disabled, t: b.textContent }) };
+  },
+  '4c 已申請、已退款的狀態行': async () => {
+    const open = Object.assign({}, STUDENT, { refundable_unused: false, revoked_at: NOW, refund_request: { status: 'open', amount: 199, requested_at: NOW, due_at: '2026-12-19T16:00:00Z' } });
+    const done = Object.assign({}, STUDENT, { payment_id: 'p2', status: 'refunded', refund_amount: 199, refundable_unused: false, refund_request: { status: 'refunded', amount: 199 } });
+    const L = await draw({ data: data(open, done) });
+    const st = L.panel.byClass('me-pay-state').map(n => n.textContent);
+    return { ok: st[0] === '已退款：新臺幣199元' && st[1] === '退款處理中：新臺幣199元，本站於2026年12月19日24時前辦理退款至原信用卡。', detail: JSON.stringify(st) };
+  },
+  '5 下載條款連結:格式不對或沒有固定網址頁不放;有的才放(新分頁);伺服器的字是文字節點': async () => {
+    const bad = Object.assign({}, STUDENT, { consent_version: 'javascript:alert(1)', merchant_trade_no: '<img src=x onerror=alert(1)>' });
+    const L1 = await draw({ data: data(STUDENT, bad) });
+    const L2 = await draw({ data: data(STUDENT, bad), snapshots: ['terms-2026-10-17', 'javascript:alert(1)'] });
+    const links2 = L2.panel.byClass('me-pay-terms');
+    const html = L2.panel.find(n => n._html).length;
+    const ok = L1.panel.byClass('me-pay-terms').length === 0 && links2.length === 1 && links2[0].attrs.href === 'terms-2026-10-17.html'
+      && links2[0].attrs.target === '_blank' && links2[0].attrs.rel === 'noopener' && html === 0
+      && L2.panel.textContent.includes('訂單編號：<img src=x onerror=alert(1)>');
+    return { ok, detail: JSON.stringify({ l1: L1.panel.byClass('me-pay-terms').length, l2: links2.map(a => a.attrs.href), html }) };
+  },
+  '6 LEGAL 的日期函式跑完期滿向量(periodEnd、endDate、endDay、startText)': async () => {
+    const { G } = load({});
+    const bad = VEC.filter(x => G.periodEnd(x.start, x.months) !== new Date(x.end).toISOString() || G.endDate(x.end) + '24時' !== x.endText);
+    const more = [G.startText('2026-11-26T15:23:00+08:00'), G.startText('2026-12-27T00:00:00+08:00'), G.endDay('2026-12-27T00:00:00+08:00'),
+      G.startDay('2026-11-26T15:23:00+08:00'), G.periodEnd('x', 1), G.periodEnd('2026-11-26T15:23:00+08:00', 0), G.endDate(null), G.pageName('vocab'), G.pageName('index')];
+    const ok = bad.length === 0 && JSON.stringify(more) === JSON.stringify(['2026年11月26日15時23分', '2026年12月26日24時', '2026/12/26', '2026/11/26', '', '', '', '單字訓練', ''])
+      && Object.isFrozen(G) && G.version === (/CONSENT_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(REPO, 'supabase/functions/_shared/products.ts'), 'utf8')) || [])[1];
+    return { ok, detail: JSON.stringify({ bad: bad.map(x => x.start), more }) };
+  },
+  '2c 自己開啟的寫頁面名稱;項目代號不認得只寫時間;舊資料庫沒有項目也只寫時間': async () => {
+    const self = Object.assign({}, TEACHER, { first_used_via: 'self', first_used_what: 'vocab' });
+    const odd = Object.assign({}, TEACHER, { payment_id: 'p3', first_used_via: 'self', first_used_what: '<b>x</b>' });
+    const old = Object.assign({}, TEACHER, { payment_id: 'p4', first_used_via: undefined, first_used_what: undefined });
+    const M = load({}).M;
+    const got = [M.useLine(self), M.useLine(odd), M.useLine(old)];
+    const ok = JSON.stringify(got) === JSON.stringify(['使用狀態：已開始使用　2026年12月3日20時15分　單字訓練', '使用狀態：已開始使用　2026年12月3日20時15分',
+      '使用狀態：已開始使用　2026年12月3日20時15分']);
+    return { ok, detail: JSON.stringify(got) };
+  },
+  '2d 使用期間那一段跟付款紀錄同一種日期寫法(「起至…24時止」)': async () => {
+    const grants = [{ kind: 'student', source: 'paid', starts_at: '2026-11-26T07:23:00Z', ends_at: '2026-12-26T16:00:00Z', revoked_at: null },
+      { kind: 'teacher', source: 'comp', seats: 10, starts_at: '2026-11-26T07:23:00Z', ends_at: null, revoked_at: null }];
+    const L = await draw({ data: Object.assign(data(STUDENT), { grants }) });
+    const sec = L.panel.byClass('me-bill-sec')[0];
+    const rows = sec.byClass('me-bill-list')[0].children.map(n => n.textContent);
+    const ok = JSON.stringify(rows) === JSON.stringify(['學生方案（付費）：2026年11月26日15時23分起至2026年12月26日24時止', '老師方案（贈送，10位以內）：2026年11月26日15時23分起，無期限']);
+    return { ok, detail: JSON.stringify(rows) };
+  },
+  '2e 全額退款的金額照伺服器算的(升級返還已退時扣掉)': async () => {
+    const p = Object.assign({}, STUDENT, { refund_full_amount: 150 });
+    const L = await draw({ data: data(p), answers: [false] });
+    await L.panel.byText('申請全額退款')[0].click(); await settle();
+    return { ok: L.asked[0] && L.asked[0].body === '本期授權使用費新臺幣150元將全額退回原信用卡。送出後本期立即停止使用。', detail: JSON.stringify(L.asked[0]) };
+  },
+  '2f 樣式:付款紀錄每一行(含使用狀態)同字級同間距、使用狀態不另用淡色;付款完成畫面的欄位行跟說明行同一個間距': async () => {
+    const css = read('css/paid.css');
+    const one = (/\.me-pay-line, \.me-pay-use, \.me-pay-state, \.me-pay-more \{([^}]*)\}/.exec(css) || [])[1] || '';
+    const legal = (/\.pay-result\.is-legal \.pay-line \{([^}]*)\}/.exec(css) || [])[1] || '';
+    const law = (/\.pay-law \{([^}]*)\}/.exec(css) || [])[1] || '';
+    const mt = s => (/margin:\s*([^;]+);/.exec(s) || [])[1];
+    const checks = [/margin:\s*0 0 4px/.test(one), !/\.me-pay-use\s*\{/.test(css), /font-size:\s*14\.5px/.test(legal), mt(legal) === mt(law)];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
+  },
+  '7 my_paid_periods 讀不到:退回舊的付款紀錄畫法': async () => {
+    const billing = { grants: [], payments: [{ id: 'x', item: 'student', months: 1, amount: 199, method: 'bank', status: 'paid', paid_at: '2026-11-26T07:23:00Z', created_at: '2026-11-26T07:23:00Z' }] };
+    const L = await draw({ periodsFail: true, billing });
+    const t = L.panel.textContent;
+    const ok = L.rpcs.join() === 'my_paid_periods,my_billing' && /付款紀錄/.test(t) && /2026\/11\/26 學生方案 一個月 NT\$ 199/.test(t) && L.panel.byClass('me-pay').length === 0 && L.warns.length === 1;
+    return { ok, detail: JSON.stringify({ rpcs: L.rpcs, t: t.slice(0, 160) }) };
+  },
+  '8 寫作批改等舊紀錄照一行寫法;沒有方案就不放解除及退款': async () => {
+    const credit = { payment_id: 'c1', item: 'credits', credits: 5, months: null, amount: 650, method: 'bank', status: 'paid', paid_at: '2026-10-10T02:00:00Z', created_at: '2026-10-10T02:00:00Z' };
+    const L = await draw({ data: data(credit) });
+    const t = L.panel.textContent;
+    return { ok: /寫作批改 5 篇/.test(t) && L.panel.byClass('me-pay').length === 0 && L.panel.byClass('me-pay-legal').length === 0, detail: t.slice(0, 160) };
+  },
+};
+
+(async () => {
+  let pass = 0;
+  for (const [name, fn] of Object.entries(cases)) {
+    let r;
+    try { r = await fn(); } catch (e) { r = { ok: false, detail: '例外 ' + (e && e.stack ? e.stack.split('\n').slice(0, 2).join(' ') : e) }; }
+    if (r.ok) pass++;
+    console.log((r.ok ? 'PASS ' : 'FAIL ') + name + '  →  ' + r.detail);
+  }
+  console.log(pass + ' / ' + Object.keys(cases).length + ' 通過');
+  process.exit(pass === Object.keys(cases).length ? 0 : 1);
+})();

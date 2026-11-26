@@ -4,6 +4,7 @@
 
 -- 1. 自助刪除帳號:登入者呼叫 delete_own_account() 會刪掉自己的所有進度與帳號本身。
 --    以 security definer 執行才有權限刪 auth.users;只允許已登入者呼叫。
+-- 收費上線後，此函式改由收費資料庫的檔案定義（刪除前先標出要退款的付費期），不要再單獨重貼本段。
 create or replace function public.delete_own_account()
 returns void
 language plpgsql

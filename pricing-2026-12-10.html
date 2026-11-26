@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<script>
+/* App 外殼開機:網站模式只登記安裝事件;主畫面開啟時才在 <html> 加 class、補 viewport-fit=cover */
+(function () {
+  var d = document.documentElement;
+  window.__bip = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__bip = e; });
+  window.addEventListener('appinstalled', function () { window.__bip = null; });
+  var sa = false;
+  try { sa = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { sa = false; }
+  if (!sa) return;
+  var p = location.pathname.split('/').pop() || 'index.html';
+  if (p.indexOf('.') < 0) p += '.html';
+  d.classList.add('is-app');
+  d.classList.add('app-shell');
+  if (['signup.html', 'reset.html', 'terms.html', 'pricing.html', 'pricing-2026-12-10.html'].indexOf(p) < 0) d.classList.add('has-tabbar');
+  if (!location.search && ['index.html', 'learn.html', 'warmup.html', 'drill.html', 'me.html'].indexOf(p) > -1) d.classList.add('is-tab-root');
+  var m = document.querySelector('meta[name=viewport]');
+  if (m) m.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
+  window.addEventListener('load', function () { if (!window.APP_SHELL_OK) d.classList.remove('app-shell'); });
+})();
+</script>
+<meta name="description" content="學生方案和老師班級方案的價格與使用規則，新帳號可以免費試用 7 天。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="方案與價格 - 衝衝英文">
+<meta property="og:description" content="學生方案和老師班級方案的價格與使用規則，新帳號可以免費試用 7 天。">
+<meta property="og:site_name" content="衝衝英文">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:image" content="https://www.rushuplanguage.com/img/icon-512.png">
+<meta name="twitter:card" content="summary">
+<title>方案與價格 - 衝衝英文</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/paid.css">
+<link rel="icon" href="/img/favicon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<meta name="apple-mobile-web-app-title" content="衝衝英文">
+<link rel="apple-touch-icon" href="/img/icon-180.png" sizes="180x180">
+<script src="js/app-shell.js" defer></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner" data-nosnippet>
+    <a class="brand" href="index.html"><span class="brand-logo" aria-hidden="true"></span>衝衝英文</a>
+  </div>
+</header>
+
+<main class="container-narrow pricing">
+  <!-- 「10 位以內」這類數字和單位之間是空格;價格寫成「新臺幣199元」(法定標示的寫法,數字前後不空格,整串不換行)。 -->
+  <div class="page-head"><h1>方案與價格</h1></div>
+
+  <section class="pricing-plan" aria-labelledby="pricing-student">
+    <h2 id="pricing-student">學生方案</h2>
+    <div class="pricing-opts">
+      <p class="pricing-opt"><span>1個月</span><b><small>新臺幣</small>199<small>元</small></b></p>
+    </div>
+    <p class="pricing-mode">單次購買：每次購買1個月，到期即終止，本站不再扣款。</p>
+    <ul class="pricing-list pricing-check" aria-label="包含的練習">
+      <li>文法基礎</li>
+      <li>自然發音</li>
+      <li>閱讀訓練</li>
+      <li>對話練習</li>
+      <li>單字訓練</li>
+      <li>聽力訓練</li>
+      <li>寫作練習</li>
+      <li>題庫刷題</li>
+      <li>模擬考</li>
+      <li>錯題本</li>
+    </ul>
+    <p>程度檢測免費</p>
+  </section>
+
+  <section class="pricing-plan" aria-labelledby="pricing-teacher">
+    <h2 id="pricing-teacher">老師方案</h2>
+    <div class="pricing-table-wrap">
+      <table class="pricing-table">
+        <caption>依所有班級的學生人數合計計價</caption>
+        <thead>
+          <tr><th scope="col">學生人數</th><th scope="col" class="num">1個月</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">10 位以內</th><td class="num"><small>新臺幣</small>390<small>元</small></td></tr>
+          <tr><th scope="row">30 位以內</th><td class="num"><small>新臺幣</small>890<small>元</small></td></tr>
+          <tr><th scope="row">60 位以內</th><td class="num"><small>新臺幣</small>1,490<small>元</small></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="pricing-mode">單次購買：每次購買1個月，到期即終止，本站不再扣款。</p>
+    <ul class="pricing-list">
+      <li>建立班級與邀請碼</li>
+      <li>查看學生練習進度</li>
+      <li>方案人數以內的學生不用另購學生方案</li>
+    </ul>
+  </section>
+
+  <p class="pricing-all">金額為全部價款，本站不另收取其他費用。</p>
+
+  <section class="pricing-info" aria-labelledby="pricing-trial">
+    <h2 id="pricing-trial">試用</h2>
+    <ul class="pricing-list">
+      <li>新註冊之帳號，得免費試用學生方案7日，自完成電子郵件地址之驗證時起算；註冊後3日內未完成驗證者，自註冊時起滿3日時起算。於2026年10月13日以後、開始收費日以前註冊之帳號，自開始收費日起得免費使用學生方案7日。</li>
+      <li>得免費試用老師方案7日，每一帳號以1次為限，自開始試用時起算，開始試用時選擇學生名額。</li>
+      <li>試用期間屆滿，本站不收取費用。</li>
+      <li>使用者購買方案後，於使用期間起算前，或使用期間起算日之次日起7日內尚未開始使用者，得依<a href="refund.html">退款政策</a>第二條解除方案契約。</li>
+    </ul>
+  </section>
+
+  <section class="pricing-info" aria-labelledby="pricing-rules">
+    <h2 id="pricing-rules">方案規則</h2>
+    <ul class="pricing-list">
+      <li>名額以該老師所有班級之不重複學生人數合計計算；學生依其現仍所在該老師班級中最早加入之時間先後排列，超過名額之學生，不得由老師方案使用練習。學生退出該老師全部班級後再加入者，以再加入之時間計算。</li>
+      <li>老師方案使用期間屆滿時起72小時內，老師仍得查看其班級學生之練習紀錄，班級學生仍得繼續使用；該期間內，學生不得加入該老師之班級。</li>
+      <li>每次購買之使用期間為1個月，至次月與起算日相當日之24時止。學生於試用期間購買，自試用期間屆滿時起算；尚有方案者，自原方案屆滿時起算。</li>
+      <li>於原方案使用期間內購買學生名額較多之老師方案者，新方案自開通時起算，原方案同時終止，本站應按比例返還原方案尚未使用之授權使用費。</li>
+      <li>於2026年10月12日以前註冊之使用者，得免費使用學生方案所列之練習，不設使用期限。其中於開始收費日經本站登記為老師或已建立班級者，得免費使用老師方案，不設使用期限及學生名額限制。</li>
+    </ul>
+  </section>
+
+  <section class="pricing-info" aria-labelledby="pricing-pay">
+    <h2 id="pricing-pay">付款、解除及退款</h2>
+    <p>本站以信用卡付款，由藍新金流處理，本站不取得完整卡號。單次購買者，一次付清。</p>
+    <p>使用期間起算前，或使用期間起算日之次日起7日內尚未開始使用者，使用者得以電子郵件寄至<a href="mailto:rushuplanguage@gmail.com">rushuplanguage@gmail.com</a>或以書面通知本站解除方案契約，本站應返還全部授權使用費。該期開始使用後，不適用消費者保護法第十九條第一項七日內解除契約之規定。</p>
+    <p>使用期間起算後尚未開始使用者，得於該期使用期間屆滿前，以『我的』頁面、電子郵件或書面通知本站終止方案契約，本站應返還該期全部授權使用費。</p>
+    <p>該期開始使用後終止者，除退款政策第六條、第七條所定情形外，該期授權使用費不予退還，使用者得繼續使用至該期使用期間屆滿。</p>
+    <h3>學生方案</h3>
+    <p>開始使用，指使用期間起算後，首次於登入狀態下，自行開啟須購買方案始得使用之練習頁面。開啟付款完成後自動導向之頁面，不屬開始使用。</p>
+    <h3>老師方案</h3>
+    <p>開始使用，指使用期間起算後，首次有下列情形之一：班級學生經由本人之老師方案，開啟須購買方案始得使用之頁面；本人於登入狀態下，自行開啟須購買方案始得使用之練習頁面。建立班級或邀請碼、學生加入班級，或開啟付款完成後自動導向之頁面，均不屬開始使用。</p>
+    <p><a href="refund.html">退款政策</a></p>
+    <p>付款完成後於線上開通，不寄送實體商品。</p>
+    <p>使用本服務應具備之設備：Google Chrome、Microsoft Edge、Mozilla Firefox或Apple Safari於最近二年內發布之版本、能播放音訊及連接網際網路之裝置。</p>
+  </section>
+
+  <section class="pricing-info" aria-labelledby="pricing-contact">
+    <h2 id="pricing-contact">聯絡</h2>
+    <p>經營者：衝衝英文　客服信箱：<a href="mailto:rushuplanguage@gmail.com">rushuplanguage@gmail.com</a></p>
+    <p>申訴及退款：<a href="mailto:rushuplanguage@gmail.com">rushuplanguage@gmail.com</a>。本站應自接獲申訴之日起15日內妥適處理。</p>
+    <p><a href="terms.html">服務條款</a>、<a href="refund.html">退款政策</a>、<a href="privacy.html">隱私權政策</a></p>
+    <p class="pricing-decl">本服務為準備多益測驗之線上練習服務，與ETS及其在臺代理機構無隸屬、合作、贊助或授權關係。TOEIC及多益為其權利人之商標。</p>
+  </section>
+</main>
+
+<footer>
+  <div class="container">
+    <div data-nosnippet><nav class="foot-links" aria-label="網站資訊"><a href="pricing.html">方案與價格</a><a href="terms.html">服務條款</a><a href="privacy.html">隱私權政策</a><a href="refund.html">退款政策</a><a href="corrections.html">題目更正紀錄</a><a href="mailto:rushuplanguage@gmail.com">客服信箱 rushuplanguage@gmail.com</a></nav></div>
+    <details class="foot-about">
+      <summary>關於本站</summary>
+      <p>衝衝英文由個人經營。本服務為準備多益測驗之線上練習服務，與ETS及其在臺代理機構無隸屬、合作、贊助或授權關係。TOEIC及多益為其權利人之商標。</p>
+    </details>
+  </div>
+</footer>
+
+<script src="js/cloud-config.js"></script>
+<script src="js/plans-config.js"></script>
+<script src="js/common.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sync-merge.js"></script>
+<script src="js/sync-merge-lesson.js"></script>
+<script src="js/pet-config.js"></script>
+<script src="js/pet.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/paywall.js"></script>
+<script src="js/legal-text.js"></script>
+<script src="js/buy-text.js"></script>
+<script src="js/buy-dialog.js"></script>
+<script src="js/checkout.js"></script>
+</body>
+</html>

@@ -37,6 +37,11 @@
     }
     return 'paid';
   }
+  /* 開頁記「開始使用」用的頁面代號(reading、writing……);pageKind 回 null 的頁一律回 null(動詞表不算) */
+  function pageWhat(pathname, search) {
+    if (!pageKind(pathname, search)) return null;
+    return String(pathname || '').split('/').pop().toLowerCase().replace(/\.html$/, '');
+  }
 
   function ymd(iso) {
     if (typeof iso !== 'string' || !iso) return null;
@@ -58,6 +63,11 @@
     const p = ymd(iso);
     const two = n => (n < 10 ? '0' : '') + n;
     return p ? p.y + '/' + two(p.m) + '/' + two(p.d) : '';
+  }
+  /* 使用期間的到期日:期滿時刻減 1 毫秒的日期(期滿在 0 時的寫前一天,即那天 24 時);跟 js/legal-text.js 的 endDay 一樣 */
+  function endDay(iso) {
+    const t = typeof iso === 'string' && iso ? Date.parse(iso) : NaN;
+    return isFinite(t) ? fmtDate(new Date(t - 1).toISOString()) : '';
   }
   /* 跟現在同一年就寫「10 月 11 日」,不同年才帶年份「2025/03/12」 */
   function dayText(iso, nowIso) {
@@ -86,7 +96,7 @@
     const paidEnd = Date.parse(a.paid_through), teacherEnd = Date.parse(a.teacher_until);
     if (a.teacher_source && isFinite(teacherEnd) && !(isFinite(paidEnd) && paidEnd >= teacherEnd)) {
       if (a.teacher_source === 'trial') return { kind: 'trial_ended', title: '試用已結束', line: '試用到 ' + dayText(a.teacher_until, a.server_now) };
-      return { kind: 'expired', title: '方案已到期', line: '到期日 ' + fmtDate(a.teacher_until) };
+      return { kind: 'expired', title: '方案已到期', line: '到期日 ' + endDay(a.teacher_until) };
     }
     if (!a.paid_through) {
       const end = Date.parse(a.trial_until), now = Date.parse(a.server_now);
@@ -94,7 +104,7 @@
       const d = dayText(a.trial_until, a.server_now);
       return { kind: 'trial_ended', title: '試用已結束', line: d ? '試用到 ' + d : '' };
     }
-    const d = fmtDate(a.paid_through);
+    const d = endDay(a.paid_through);
     return { kind: 'expired', title: '方案已到期', line: d ? '到期日 ' + d : '' };
   }
 
@@ -126,7 +136,7 @@
     const s = C && typeof C.accessStatus === 'function' ? C.accessStatus(a) : null;
     if (!s || s.kind === 'owner') return null;
     if (s.kind !== 'paid' && a.plan === 'teacher' && teacherLine(a)) return null;
-    const until = fmtDate(s.until);
+    const until = endDay(s.until);
     switch (s.kind) {
       case 'paid':
         /* 撐著的只有贈送(沒有自己付費的)就不寫「已付費」 */
@@ -144,7 +154,7 @@
   function teacherLine(a) {
     if (!isObj(a) || a.is_owner === true || !a.teacher_source) return null;
     const label = a.teacher_source === 'trial' ? '老師試用' : '老師方案';
-    const until = fmtDate(a.teacher_until);
+    const until = endDay(a.teacher_until);
     if (a.seats === 0) return label + (until ? ' ' + until + ' 到期' : ' 已結束');
     const seats = typeof a.seats === 'number' && a.seats > 0 ? a.seats + NB + '位以內' : '名額不限';
     if (!until) return label + ' ' + seats;
@@ -202,7 +212,7 @@
       const label = g.kind === 'teacher'
         ? (g.source === 'trial' ? '老師試用' : '老師方案 ' + (SOURCE[g.source] || '')) + seats
         : '學生方案 ' + (SOURCE[g.source] || '');
-      const from = fmtDate(g.starts_at), to = fmtDate(g.ends_at);
+      const from = fmtDate(g.starts_at), to = endDay(g.ends_at);
       const span = to ? from + ' 到' + NB + to : from + ' 起 無期限';
       out.grants.push({ text: label.trim() + ' ' + span + (g.revoked_at ? ' 已撤銷' : ''), revoked: !!g.revoked_at });
     });
@@ -328,10 +338,22 @@
       const a = C.access;
       const d = decide(a, { paidUi: true, locked: C.locked(), page });
       if (d) return whenNoExam(document.body, () => showOverlay(d));
+      notePage(C, a, location.pathname, location.search);
       const uid = C.user && C.user.id;
       const b = banner(a, { paidUi: true, page, uid });
       if (b) showBanner(b, uid);
     }).catch(e => console.warn('付費牆沒有顯示：', e));
+  }
+
+  /* 開付費功能頁時記下「開始使用」(這一期第一次開頁的時間由伺服器記)。只有登入、伺服器說有還沒記的付費期才送;
+     一頁只送一次(這個分頁記過就不再送,不改 CLOUD.access)。送不出去不擋頁面,只在主控台留一行 */
+  let notedPage = false;
+  function notePage(C, a, path, search) {
+    if (notedPage || !C || !C.user || !isObj(a) || a.paid_use_pending !== true || typeof C.notePaidUse !== 'function') return null;
+    const what = pageWhat(path, search);
+    if (!what) return null;
+    notedPage = true;
+    return Promise.resolve().then(() => C.notePaidUse(what)).catch(e => { console.warn('使用紀錄沒有送出：', e); });
   }
 
   /* ---------- 「我的」頁(js/profile.js 的 renderAccount 呼叫) ----------
@@ -393,6 +415,8 @@
     }
 
     function fillBilling(panel) {
+      /* 有新的付款紀錄畫法(js/me-billing.js)就用它;舊頁面快取沒有那支檔案時照下面原本的畫法 */
+      if (window.ME_BILLING && typeof window.ME_BILLING.fill === 'function') return window.ME_BILLING.fill(panel, C, billingLines);
       panel.innerHTML = '';
       panel.append(h('p', { class: 'me-bill-msg' }, '讀取中'));
       getBilling().then(b => {
@@ -642,7 +666,7 @@
     }
   }
 
-  window.PAYWALL = { enabled, pageKind, decide, banner, dismissBanner, fmtDay, fmtDate, status, teacherLine, classStatus, buyPath,
+  window.PAYWALL = { enabled, pageKind, pageWhat, notePage, initPage, endDay, decide, banner, dismissBanner, fmtDay, fmtDate, status, teacherLine, classStatus, buyPath,
     showCredits, creditsText, billingLines, trialOutcome, trialStarted, whenNoExam, account, trialDialog };
 
   const C = cloud();

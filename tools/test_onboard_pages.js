@@ -245,7 +245,28 @@ T['S7 題目資料、common.js 跟 main 相同;檢測頁只換結算卡的主按
     '-    try { unsure = (await checkCloud(user)).unsure; } catch (e) { unsure = Object.keys(MERGED).filter(k => MERGED[k].reconcile); }',
     "+    try { unsure = (await checkCloud(user)).unsure; } catch (e) { unsure = mergedIn(localNames('tr_u' + pidOf(user) + '_')).filter(k => spec(k).reconcile); }",
   ];
-  eq(changedLines('js/cloud.js').filter((l) => !ok.some((re) => re.test(l)) && COURSE.indexOf(l) < 0), [], 'cloud.js 有不在清單上的改動');
+  /* 收費:使用紀錄、沒用過的期申請退款、付款紀錄、刪除帳號前的預覽四支呼叫(加在 myBilling 旁邊,並加進 window.CLOUD) */
+  const PAID = [
+    '-    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, trialIntentOk, accessStatus, trialEndsSoon,',
+    '+    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, notePaidUse, requestRefundUnused, myPaidPeriods, deletePreview, trialIntentOk, accessStatus, trialEndsSoon,',
+    '+  /* 付費期第一次開始使用(付費頁開頁時)、沒用過的期申請全額退款、每一筆付款與它開通的那一期 */',
+    "+  function notePaidUse(what) { return callRpc('note_paid_use', { p_what: String(what || '') }); }",
+    "+  function requestRefundUnused(id) { return callRpc('request_refund_unused', { p_payment: String(id || '') }); }",
+    "+  function myPaidPeriods() { return callRpc('my_paid_periods', {}); }",
+    /* 刪除帳號前查會退款的付費期 */
+    "+  function deletePreview() { return callRpc('my_delete_preview', {}); }",
+    /* 建單送購買視窗的同意(購買方式、勾選項目、條款版本),不再送同意時間 */
+    '-     只送商品代號與「勾選同意」:金額由伺服器的價格表決定,這裡一個數字都不送。',
+    '-     consent_at 是勾選的時間(裝置的鐘),伺服器另外用自己的時間記下同意的條款版本。',
+    '+     只送商品代號與購買視窗的同意 { mode 購買方式, consents 勾選的項目代號, version 條款版本 }(js/checkout.js 的 pay 驗過):',
+    '+     金額由伺服器的價格表決定,這裡一個數字都不送;同意的時間由伺服器自己記。',
+    '-  async function startCheckout(sku, consentAt) {',
+    '+  async function startCheckout(sku, agreement) {',
+    "+    if (!agreement || !Array.isArray(agreement.consents)) throw new Error('請重新整理頁面後再購買');",
+    "-        body: JSON.stringify({ sku: String(sku), consent: true, consent_at: String(consentAt) }),",
+    "+        body: JSON.stringify({ sku: String(sku), mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version }),",
+  ];
+  eq(changedLines('js/cloud.js').filter((l) => !ok.some((re) => re.test(l)) && COURSE.indexOf(l) < 0 && PAID.indexOf(l) < 0), [], 'cloud.js 有不在清單上的改動');
 };
 T['S7b js/classes.js 只改兩處:加入班級的小字補「程度檢測結果」、匯出邀請碼格式檢查'] = () => {
   const changed = changedLines('js/classes.js').map((l) => l.slice(0, 1) + l.slice(1).trim());

@@ -19,9 +19,12 @@
       shown = key;
       const hadFocus = root.contains(document.activeElement);
       const head = h('h2', { class: 'pay-h', tabindex: '-1' }, v.title);
-      const card = h('section', { class: 'pay-result' + (v.tone ? ' is-' + v.tone : '') },
+      /* 每一行是字串,或 { text, law }(說明類用小字);links 是新分頁的連結(付款完成畫面的下載條款) */
+      const card = h('section', { class: 'pay-result' + (v.tone ? ' is-' + v.tone : '') + (v.legal ? ' is-legal' : '') },
         head,
-        v.lines.map(t => h('p', { class: 'pay-line' }, t)));
+        v.lines.map(t => (typeof t === 'string' ? h('p', { class: 'pay-line' }, t) : h('p', { class: t.law ? 'pay-law' : 'pay-line' }, t.text))),
+        (v.links || []).map(l => h('p', { class: 'pay-line' },
+          h('a', { href: l.href, target: l.newTab ? '_blank' : null, rel: l.newTab ? 'noopener' : null }, l.text))));
       if (v.actions.length) {
         card.append(h('div', { class: 'pay-actions' }, v.actions.map(a => {
           const cls = 'btn' + (a.primary ? ' primary' : '') + ' pay-btn';
@@ -30,7 +33,7 @@
           return h('a', { class: cls, href: a.href }, a.text);
         })));
       }
-      if (order) card.append(h('p', { class: 'pay-order' }, '訂單編號 ' + order));
+      if (order && v.order !== false) card.append(h('p', { class: 'pay-order' }, '訂單編號 ' + order));
       root.innerHTML = '';
       root.append(card);
       /* 按「再查一次」時那顆按鈕被換掉了,焦點跟著移到標題,不掉回頁面開頭 */

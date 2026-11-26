@@ -2,11 +2,11 @@
    全部用假的 fetch、假的 Supabase、假的 document 跑,不連網、不碰真的資料庫。
    重點:
    - PAID_UI 沒開、網址也沒帶 ?paytest=1 時,checkout.js 一個節點都不碰(價格頁維持現在的樣子)。
-   - 金額只在伺服器決定:送給 newebpay-checkout 的只有 sku、consent: true、consent_at,沒有任何金額。
+   - 金額只在伺服器決定:送給 newebpay-checkout 的只有 sku、mode、consents、version(購買視窗的同意),沒有任何金額。
    - 伺服器回來的表單只送到藍新的兩個付款網址,欄位只有四個,而且要對得上正式或測試環境。
-   - 連按兩次只建一張單;沒有勾選同意(沒有同意時間)就不呼叫伺服器。
+   - 連按兩次只建一張單;同意項目不齊、版本不同就不呼叫伺服器(購買視窗本身在 tools/test_buy_dialog.js 細測)。
    - 付款結果頁只讀(my_checkout,讀不到退回 my_billing),最多查 60 秒,付款狀態一律以伺服器為準。
-   - 文案:付款、條款、隱私、退款頁不再提 ATM;11 月 1 日起收費;勾選同意的句子一字不差。
+   - 條款三頁與價格頁的內容(法定標示、適用日期、不提 ATM、停賣品項)在 tools/test_legal.js。
    用法:node tools/test_checkout.js */
 const fs = require('fs');
 const vm = require('vm');
@@ -16,6 +16,9 @@ const { pathToFileURL } = require('url');
 const REPO = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(REPO, f), 'utf8');
 const tryRead = f => { try { return read(f); } catch (e) { return ''; } };
+/* 開賣用的新版頁(當次條款固定網址頁、價格頁新版),檔名跟著 js/legal-text.js 的 version */
+const NEXT_DAY = (/version: 'terms-(\d{4}-\d{2}-\d{2})'/.exec(tryRead('js/legal-text.js')) || [])[1];
+const NEXT_PAGES = NEXT_DAY ? ['terms-' + NEXT_DAY + '.html', 'pricing-' + NEXT_DAY + '.html'].filter(f => tryRead(f)) : [];
 const CLOUD_SRC = read('js/cloud.js');
 const PLANS_SRC = read('js/plans-config.js');
 const PAYWALL_SRC = tryRead('js/paywall.js');
@@ -29,7 +32,12 @@ const PROD = 'https://core.newebpay.com/MPG/mpg_gateway';
 const TEST = 'https://ccore.newebpay.com/MPG/mpg_gateway';
 const ORDER = 'S261101093000AB12C3D';
 const FIELDS = { MerchantID: 'MS1845581245', TradeInfo: 'ab'.repeat(96), TradeSha: 'C'.repeat(64), Version: '2.3' };
-const CONSENT_TEXT = '我同意線上服務開始使用後，不適用 7 天猶豫期。';
+const LEGAL_SRC = tryRead('js/legal-text.js');
+const BUY_TEXT_SRC = tryRead('js/buy-text.js');
+const BUY_DIALOG_SRC = tryRead('js/buy-dialog.js');
+/* 購買視窗給 pay 的同意:單次購買的三項、現在的條款版本 */
+const VERSION = (/version: '([^']+)'/.exec(LEGAL_SRC) || [])[1];
+const AGREE = Object.freeze({ mode: 'single', consents: ['exclusion_single', 'terms', 'age_single'], version: VERSION });
 const NB = ' ';
 
 function makeStorage() {
@@ -128,10 +136,14 @@ function load(w, opts) {
   try { ctx.__PROFILE_ID = JSON.parse(w.local.getItem('tr_current_profile')) || null; } catch (e) { ctx.__PROFILE_ID = null; }
   vm.createContext(ctx);
   vm.runInContext(PLANS_SRC, ctx);
+  if (w.allOnSale) ctx.PLANS.stopped = [];   // 模擬復賣:停賣清單清空
   if (w.paid !== undefined) ctx.PAID_UI = w.paid;
   if (w.access) ctx.__ACCESS = w.access;
   vm.runInContext(CLOUD_SRC, ctx);
   touched.length = 0;   // cloud.js 本身碰 document 的不算
+  vm.runInContext(LEGAL_SRC, ctx);
+  vm.runInContext(BUY_TEXT_SRC, ctx);
+  vm.runInContext(BUY_DIALOG_SRC, ctx);
   if (opts.paywall) vm.runInContext(PAYWALL_SRC, ctx);
   vm.runInContext(CHECKOUT_SRC, ctx);
   return { ctx, C: ctx.CLOUD, K: ctx.CHECKOUT, P: ctx.PAYWALL, touched, listeners, ready: ctx.CLOUD.ready.then(tick) };
@@ -206,14 +218,23 @@ function domLoad(o) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(PLANS_SRC, ctx);
+  if (o.allOnSale) ctx.PLANS.stopped = [];   // 模擬復賣:停賣清單清空
   vm.runInContext(H_SRC, ctx);
   ctx.PAID_UI = o.paid === undefined ? true : o.paid;
+  [LEGAL_SRC, BUY_TEXT_SRC, BUY_DIALOG_SRC].forEach(x => vm.runInContext(x, ctx));
   const access = o.access === undefined ? null : o.access;
   ctx.CLOUD = Object.assign({ enabled: true, ready: Promise.resolve(), user: { id: USER.id, email: USER.email }, access, accessReady: Promise.resolve(access),
     refreshAccess: async () => null, myCheckout: async () => null, myBilling: async () => ({ payments: [] }),
     startCheckout: async () => GOOD, isOwner: async () => false }, o.cloud || {});
   vm.runInContext(CHECKOUT_SRC, ctx);
   return { ctx, dom, K: ctx.CHECKOUT, listeners };
+}
+/* 購買視窗第一畫面:勾齊全部勾選、按「下一步」到確認畫面 */
+async function toConfirm(box) {
+  for (const c of box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'checkbox')) { c.checked = true; await c.fire('change'); }
+  const next = box.byClass('buy-next')[0];
+  if (next) await next.fire('click');
+  await settle();
 }
 async function runResult(D) {
   const root = new D.dom.Node('div'); root.attrs.id = 'pay-root'; D.dom.body.append(root);
@@ -233,8 +254,8 @@ const cases = {
     const p = load(w, { proxyDoc: true }); await p.ready;
     return { ok: !!p.K && p.touched.length === 0, detail: 'document ' + p.touched.length + ' 次' };
   },
-  '要顯示哪些購買區:PAID_UI、登入、老師資格、站長測試': async () => {
-    const { K } = load(makeWorld());
+  '要顯示哪些購買區:PAID_UI、登入、老師資格、站長測試(全部開賣時)': async () => {
+    const { K } = load(makeWorld({ allOnSale: true }));
     const g = o => K.groupsFor(o).join(',');
     const allowed = { teacher_purchase_allowed: true }, denied = { teacher_purchase_allowed: false };
     const checks = [
@@ -275,6 +296,97 @@ const cases = {
     return { ok: skus === server && amounts && test === 'test10' && list.length === 11, detail: skus + ' | ' + server + ' | 金額 ' + amounts };
   },
 
+  /* ---------- 停賣的品項(年繳、寫作批改) ---------- */
+  '停賣標記:畫面上每個商品的 onSale 跟伺服器價格表一樣;停賣的只有年繳與寫作批改': async () => {
+    const { K } = load(makeWorld());
+    const { PRODUCTS } = await PROD_MOD;
+    const list = K.catalog();
+    const same = list.every(x => typeof x.onSale === 'boolean' && PRODUCTS.get(x.sku).onSale === x.onSale);
+    const stopped = list.filter(x => !x.onSale).map(x => x.sku).sort().join();
+    const want = ['correction_five', 'correction_one', 'student_year', 'teacher10_year', 'teacher30_year', 'teacher60_year'].join();
+    return { ok: same && stopped === want, detail: stopped };
+  },
+  '停賣時要顯示的購買區:PAID_UI 開或關都不會出現寫作批改': async () => {
+    const { K } = load(makeWorld());
+    const allowed = { teacher_purchase_allowed: true };
+    const g = o => K.groupsFor(o).join(',');
+    const checks = [
+      g({ paidUi: true, signedIn: true, access: allowed, owner: false, paytest: false }) === 'student,teacher',
+      g({ paidUi: true, signedIn: false, access: null, owner: false, paytest: false }) === 'student,teacher',
+      g({ paidUi: true, signedIn: true, access: allowed, owner: true, paytest: true }) === 'student,teacher,test',
+      g({ paidUi: false, signedIn: true, access: allowed, owner: true, paytest: true }) === 'test',
+      g({ paidUi: false, signedIn: true, access: allowed, owner: false, paytest: false }) === '',
+    ];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
+  },
+  '停賣時的購買視窗:學生只有一個月,老師只有各級一個月,寫作批改不開視窗': async () => {
+    const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', server_now: '2026-11-05T00:00:00Z',
+      teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null };
+    const opts = group => {
+      const D = domLoad({ access });
+      D.K.buyDialog(group, null);
+      const box = D.dom.body.byClass('modal-buy')[0];
+      return box ? box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'radio').map(x => x.attrs.value).join() : null;
+    };
+    const comp10 = Object.assign({}, access, { teacher_source: 'comp', teacher_active: true, seats: 10, teacher_until: null,
+      plan_starts: { teacher10: null, teacher30: '2026-11-05T00:00:00Z', teacher60: '2026-11-05T00:00:00Z' } });
+    const D2 = domLoad({ access: comp10 });
+    D2.K.buyDialog('teacher', null);
+    const box2 = D2.dom.body.byClass('modal-buy')[0];
+    const t2 = box2 ? box2.find(n => n.tagName === 'INPUT' && n.attrs.type === 'radio').map(x => x.attrs.value).join() : null;
+    const r = { student: opts('student'), teacher: opts('teacher'), credits: opts('credits'), comp10: t2 };
+    const checks = [r.student === 'student_month', r.teacher === 'teacher10_month,teacher30_month,teacher60_month', r.credits === null,
+      r.comp10 === 'teacher30_month,teacher60_month'];
+    return { ok: checks.every(Boolean), detail: JSON.stringify(r) };
+  },
+  'pay:停賣的代號不呼叫伺服器、不送表單': async () => {
+    const out = [];
+    for (const sku of ['student_year', 'teacher30_year', 'correction_one', 'correction_five']) {
+      const w = makeWorld({ paid: true, fetch: () => okJson(200, GOOD) });
+      const p = load(w); await p.ready;
+      let err = '';
+      try { await p.K.pay(sku, AGREE); } catch (e) { err = e.message; }
+      out.push(w.fetchCalls.length === 0 && w.doc.made.filter(n => n.tag === 'form').length === 0 && /這個方案目前不開放購買/.test(err) && p.K.busy() === false);
+    }
+    return { ok: out.every(Boolean), detail: out.join() };
+  },
+  '價格頁畫面:PAID_UI 開或關(站長 ?paytest=1)都沒有停賣品項的按鈕或選項': async () => {
+    const run = async (paid, search, owner) => {
+      const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', server_now: '2026-11-05T00:00:00Z',
+        teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null };
+      const D = domLoad({ paid, search, access, cloud: { isOwner: async () => owner } });
+      const N = D.dom.Node;
+      const main = new N('main'); main.className = 'pricing';
+      const ids = ['pricing-student', 'pricing-teacher', 'pricing-correction'];   // 舊版價格頁還有寫作批改那一段:就算有也不放按鈕
+      ids.forEach(id => { const sec = new N('section'); const h2 = new N('h2'); h2.attrs.id = id; h2.closest = () => sec; sec.append(h2); main.append(sec); });
+      D.dom.body.append(main);
+      const q = D.dom.document.querySelector;
+      D.dom.document.querySelector = s => (s === 'main.pricing' ? main : q(s));
+      for (const l of D.dom.document.listeners.filter(l => l.t === 'DOMContentLoaded')) await l.fn({});
+      await settle(); await settle();
+      const btns = main.byClass('pricing-buy-btn');
+      const opened = [];
+      for (const b of btns) {
+        await b.fire('click'); await settle();
+        const box = D.dom.body.byClass('modal-buy')[0];
+        if (box) opened.push(...box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'radio').map(x => x.attrs.value));
+        const mask = D.dom.body.byClass('modal-mask')[0];
+        if (mask) mask.remove();
+      }
+      return { btns: btns.map(b => b.textContent), opened };
+    };
+    const on = await run(true, '', false);
+    const off = await run(false, '?paytest=1', true);
+    const offPlain = await run(false, '', false);
+    const STOP = /_year$|^correction_/;
+    const checks = [
+      on.btns.join() === '購買學生方案,購買老師方案', !on.opened.some(s => STOP.test(s)), on.opened.includes('student_month') && on.opened.includes('teacher60_month'),
+      off.btns.join() === '購買測試項目', off.opened.join() === 'test10',
+      offPlain.btns.length === 0,
+    ];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ on, off, offPlain }) };
+  },
+
   /* ---------- 伺服器回應檢查 ---------- */
   '藍新表單:只接受藍新兩個付款網址、四個欄位,而且環境對得上訂單編號': async () => {
     const { K } = load(makeWorld());
@@ -303,21 +415,25 @@ const cases = {
   },
 
   /* ---------- cloud.js:呼叫 newebpay-checkout ---------- */
-  'startCheckout:POST 到 newebpay-checkout,帶登入憑證,內容只有 sku、consent: true、consent_at': async () => {
+  'startCheckout:POST 到 newebpay-checkout,帶登入憑證,內容只有 sku、mode、consents、version(沒有金額)': async () => {
     const w = makeWorld({ fetch: () => okJson(200, GOOD) });
     const p = load(w); await p.ready;
-    const at = '2026-11-01T01:30:00.000Z';
-    const r = await p.C.startCheckout('student_month', at);
+    const r = await p.C.startCheckout('student_month', AGREE);
     const [url, init] = w.fetchCalls[0] || [];
     const body = init ? JSON.parse(init.body) : {};
     const h = (init && init.headers) || {};
+    const w2 = makeWorld({ fetch: () => okJson(200, GOOD) });
+    const p2 = load(w2); await p2.ready;
+    let e2 = ''; try { await p2.C.startCheckout('student_month', '2026-11-01T01:30:00.000Z'); } catch (e) { e2 = e.message; }
     const checks = [
       w.fetchCalls.length === 1,
       url === 'https://x.supabase.co/functions/v1/newebpay-checkout',
       init.method === 'POST',
       h.Authorization === 'Bearer jwt-abc', h.apikey === 'anon-k', /application\/json/.test(h['Content-Type']),
-      Object.keys(body).sort().join() === 'consent,consent_at,sku',
-      body.sku === 'student_month' && body.consent === true && body.consent_at === at,
+      Object.keys(body).sort().join() === 'consents,mode,sku,version',
+      body.sku === 'student_month' && body.mode === 'single' && body.version === VERSION && body.consents.join() === AGREE.consents.join(),
+      /* 舊的呼叫法(第二個參數是同意時間)不送 */
+      w2.fetchCalls.length === 0 && e2 === '請重新整理頁面後再購買',
       !/amount|amt|price/i.test(init.body),
       r && r.order_no === ORDER,
     ];
@@ -326,11 +442,11 @@ const cases = {
   'startCheckout:沒登入不送;伺服器的錯誤訊息照登,401 請重新登入,連不上講網路': async () => {
     const w0 = makeWorld({ loggedIn: false, fetch: () => okJson(200, GOOD) });
     const p0 = load(w0); await p0.ready;
-    let e0 = ''; try { await p0.C.startCheckout('student_month', '2026-11-01T01:30:00.000Z'); } catch (e) { e0 = e.message; }
+    let e0 = ''; try { await p0.C.startCheckout('student_month', AGREE); } catch (e) { e0 = e.message; }
     const msg = async (fetchImpl) => {
       const w = makeWorld({ fetch: fetchImpl });
       const p = load(w); await p.ready;
-      try { await p.C.startCheckout('student_month', '2026-11-01T01:30:00.000Z'); return 'ok'; } catch (e) { return e.message; }
+      try { await p.C.startCheckout('student_month', AGREE); return 'ok'; } catch (e) { return e.message; }
     };
     const m409 = await msg(() => okJson(409, { error: '一小時內有太多筆還沒完成的付款' }));
     const m401 = await msg(() => okJson(401, { error: 'Invalid JWT' }));
@@ -342,10 +458,10 @@ const cases = {
   },
 
   /* ---------- checkout.js:付款 ---------- */
-  'pay:送出表單到藍新(POST、四個隱藏欄位、送一次),記下訂單編號': async () => {
-    const w = makeWorld({ paid: true, fetch: () => okJson(200, GOOD) });
+  'pay:送出表單到藍新(POST、四個隱藏欄位、送一次),記下訂單編號(全部開賣時)': async () => {
+    const w = makeWorld({ paid: true, allOnSale: true, fetch: () => okJson(200, GOOD) });
     const p = load(w); await p.ready;
-    const o = await p.K.pay('student_year', '2026-11-01T01:30:00.000Z');
+    const o = await p.K.pay('student_year', AGREE);
     const forms = w.doc.made.filter(n => n.tag === 'form');
     const f = forms[0] || { children: [] };
     const inputs = f.children.filter(n => n.tag === 'input');
@@ -364,8 +480,8 @@ const cases = {
     let release;
     const w = makeWorld({ paid: true, fetch: () => new Promise(r => { release = () => r({ ok: true, status: 200, json: () => Promise.resolve(GOOD) }); }) });
     const p = load(w); await p.ready;
-    const a = p.K.pay('student_month', '2026-11-01T01:30:00.000Z');
-    const b = await p.K.pay('student_month', '2026-11-01T01:30:00.000Z');
+    const a = p.K.pay('student_month', AGREE);
+    const b = await p.K.pay('student_month', AGREE);
     await tick();
     const n1 = w.fetchCalls.length;
     release(); await a;
@@ -374,31 +490,34 @@ const cases = {
     let n = 0;
     const w2 = makeWorld({ paid: true, fetch: () => (++n === 1 ? okJson(409, { error: '太多筆' }) : okJson(200, GOOD)) });
     const p2 = load(w2); await p2.ready;
-    let e1 = ''; try { await p2.K.pay('student_month', '2026-11-01T01:30:00.000Z'); } catch (e) { e1 = e.message; }
-    const o2 = await p2.K.pay('student_month', '2026-11-01T01:30:00.000Z');
+    let e1 = ''; try { await p2.K.pay('student_month', AGREE); } catch (e) { e1 = e.message; }
+    const o2 = await p2.K.pay('student_month', AGREE);
     const checks = [b === null, n1 === 1, busyAfter === true, e1 === '太多筆', o2 === ORDER, w2.fetchCalls.length === 2];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
   },
-  'pay:沒有同意時間、不認得的方案、回應不對,都不送出表單': async () => {
-    const run = async (sku, at, resp) => {
+  'pay:同意項目不齊、條款版本不同、購買方式不對、不認得的方案、回應不對,都不送出表單': async () => {
+    const run = async (sku, ag, resp) => {
       const w = makeWorld({ paid: true, fetch: () => okJson(200, resp || GOOD) });
       const p = load(w); await p.ready;
       let err = '';
-      try { await p.K.pay(sku, at); } catch (e) { err = e.message; }
+      try { await p.K.pay(sku, ag); } catch (e) { err = e.message; }
       return { err, fetched: w.fetchCalls.length, forms: w.doc.made.filter(n => n.tag === 'form').length, busy: p.K.busy() };
     };
-    const a = await run('student_month', null);
-    const b = await run('student_month', 'yesterday');
-    const c = await run('student_lifetime', '2026-11-01T01:30:00.000Z');
-    const d = await run('student_month', '2026-11-01T01:30:00.000Z', { action: 'https://evil.example/x', fields: FIELDS, order_no: ORDER });
-    const checks = [a.fetched === 0 && a.forms === 0 && /勾選/.test(a.err), b.fetched === 0, c.fetched === 0 && c.forms === 0,
-      d.fetched === 1 && d.forms === 0 && !!d.err && d.busy === false];
-    return { ok: checks.every(Boolean), detail: [a.err, b.err, c.err, d.err].join(' | ') };
+    const bad = [null, '2026-11-01T01:30:00.000Z', Object.assign({}, AGREE, { consents: ['terms', 'age_single'] }),
+      Object.assign({}, AGREE, { consents: ['terms', 'exclusion_single', 'age_single', 'terms'] }), Object.assign({}, AGREE, { version: 'terms-2020-01-01' }),
+      Object.assign({}, AGREE, { mode: 'auto', consents: ['terms', 'exclusion_auto', 'auto_renew', 'age_auto'] }), Object.assign({}, AGREE, { mode: undefined })];
+    const r = [];
+    for (const ag of bad) r.push(await run('student_month', ag));
+    const c = await run('student_lifetime', AGREE);
+    const d = await run('student_month', AGREE, { action: 'https://evil.example/x', fields: FIELDS, order_no: ORDER });
+    const checks = [r.every(x => x.fetched === 0 && x.forms === 0 && x.err === '請重新整理頁面後再購買' && x.busy === false),
+      c.fetched === 0 && c.forms === 0, d.fetched === 1 && d.forms === 0 && !!d.err && d.busy === false];
+    return { ok: checks.every(Boolean), detail: checks.map(x => (x ? 'o' : 'x')).join('') + ' ' + r.map(x => x.err).concat([c.err, d.err]).join(' | ') };
   },
   'pageshow(從藍新按上一頁回來):可以再按一次': async () => {
     const w = makeWorld({ paid: true, fetch: () => okJson(200, GOOD) });
     const p = load(w); await p.ready;
-    await p.K.pay('student_month', '2026-11-01T01:30:00.000Z');
+    await p.K.pay('student_month', AGREE);
     const before = p.K.busy();
     p.listeners.filter(l => l[0] === 'pageshow').forEach(l => l[1]({ persisted: true }));
     return { ok: before === true && p.K.busy() === false, detail: before + ' → ' + p.K.busy() };
@@ -560,8 +679,8 @@ const cases = {
     ];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
   },
-  '老師方案按鈕:被站長改成學生的寫聯絡站長;無期限的既有或贈送老師寫不用買;站長與讀不到使用權不放;沒登入照樣放': async () => {
-    const { K } = load(makeWorld());
+  '老師方案按鈕:被站長改成學生的寫聯絡站長;無期限的既有或贈送老師寫不用買;站長與讀不到使用權不放;沒登入照樣放(全部開賣時)': async () => {
+    const { K } = load(makeWorld({ allOnSale: true }));
     const s = (a, signedIn) => K.slotFor('teacher', { signedIn: signedIn !== false, access: a });
     const ASK = '老師方案請寫信到 ' + CONTACT_EMAIL + ' 聯絡客服';
     const demoted = { teacher_purchase_allowed: false, is_owner: false, teacher_source: null };
@@ -603,10 +722,10 @@ const cases = {
     ];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + [tiers(comp10), tiers(withStarts), tiers(allNull)].join(' | ') };
   },
-  '購買視窗:無期限 10 位的老師只看到 30、60 位的選項': async () => {
+  '購買視窗:無期限 10 位的老師只看到 30、60 位的選項(全部開賣時)': async () => {
     const access = { active: true, source: 'legacy', until: null, server_now: '2026-11-05T00:00:00Z', teacher_purchase_allowed: true, teacher_source: 'comp',
       teacher_active: true, seats: 10, teacher_until: null, plan_starts: { teacher10: null, teacher30: '2026-11-05T00:00:00Z', teacher60: '2026-11-05T00:00:00Z' } };
-    const D = domLoad({ access });
+    const D = domLoad({ access, allOnSale: true });
     D.K.buyDialog('teacher', null);
     const box = D.dom.body.byClass('modal-buy')[0];
     const vals = box ? box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'radio').map(x => x.attrs.value) : [];
@@ -625,7 +744,7 @@ const cases = {
   },
 
   /* ---------- 購買視窗:起算日、開始使用的定義、送出中 ---------- */
-  '起算說明:學生接在試用或已付的期間之後;老師買較多人從今天開始不退差額,同人數或較少接在後面;到期了不寫': async () => {
+  '起算說明:學生接在試用或已付的期間之後;老師買較多人(升級)不寫,同人數或較少接在後面;到期了不寫': async () => {
     const { K } = load(makeWorld());
     const now = '2026-11-05T00:00:00Z';
     const n = (sku, a) => K.startNote(sku, Object.assign({ server_now: now }, a));
@@ -639,7 +758,7 @@ const cases = {
     const u4 = n('teacher30_month', Object.assign({}, T, { teacher_active: false, teacher_until: '2026-11-03T15:59:59Z' }));
     const c = n('correction_five', T);
     const checks = [/接在 2026\/11\/08 之後開始/.test(t1 || ''), /接在 2026\/11\/30 之後開始/.test(t2 || ''), t3 === null,
-      u1 === '改買人數較多的方案從今天開始\n原本的方案剩下的天數不退差額', /接在 2026\/11\/30 之後開始/.test(u2 || ''),
+      u1 === null, /接在 2026\/11\/30 之後開始/.test(u2 || ''),
       /接在 2026\/11\/30 之後開始/.test(u3 || ''), u4 === null, c === null, K.startNote('student_month', null) === null];
     return { ok: checks.every(Boolean), detail: [t1, t2, t3, u1, u2, u3, u4, c].join(' | ') };
   },
@@ -652,12 +771,12 @@ const cases = {
     const r = ['teacher30_month', 'teacher10_year', 'teacher60_month', 'student_month'].map(s => K.startNote(s, a));
     const b = Object.assign({}, a, { plan_starts: { student: '2026-12-01T00:00:00Z' } });
     const checks = [r[0] === '這次買的方案接在 2026/11/17 之後開始。', r[1] === '這次買的方案接在 2027/10/17 之後開始。',
-      r[2] === '改買人數較多的方案從今天開始\n原本的方案剩下的天數不退差額',
+      r[2] === null,
       /* 學生:伺服器說今天開始(例如還沒開始的贈送接不上),就不寫接在已付期間之後 */
       r[3] === null, K.startNote('student_month', b) === '這次買的方案接在 2026/12/01 之後開始。'];
     return { ok: checks.every(Boolean), detail: r.concat([K.startNote('student_month', b)]).join(' | ') };
   },
-  '購買視窗:勾選框下面寫怎樣算開始使用,小字連到退款政策;起算說明跟著選項換;送出中寫正在前往付款頁並標忙碌,出錯恢復並顯示伺服器的話': async () => {
+  '購買視窗:兩個畫面,送出中寫正在前往付款頁並標忙碌,出錯在確認畫面恢復並顯示伺服器的話;焦點留在視窗裡;外框可以捲動': async () => {
     let reject;
     const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', paid_through: null, server_now: '2026-11-05T00:00:00Z',
       teacher_purchase_allowed: true, teacher_source: 'paid', teacher_active: true, seats: 10, teacher_until: '2026-11-30T15:59:59Z' };
@@ -665,42 +784,25 @@ const cases = {
     D.K.buyDialog('teacher', null);
     const box = D.dom.body.byClass('modal-buy')[0];
     if (!box) return { ok: false, detail: '沒有視窗' };
-    const def = box.byClass('buy-def')[0];
-    const agree = box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'checkbox')[0];
-    const note = () => box.byClass('buy-note')[0];
-    const note1 = note() ? note().textContent : '';
-    const r30 = box.find(n => n.tagName === 'INPUT' && n.attrs.value === 'teacher30_month')[0];
-    box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'radio').forEach(x => { x.checked = false; });
-    r30.checked = true;
-    await r30.fire('change'); await settle();
-    const note2 = note() ? note().textContent : '';
-    agree.checked = true; await agree.fire('change');
+    await toConfirm(box);
     const submit = box.byClass('buy-submit')[0];
     submit.focus();
-    box.byClass('auth-form')[0].fire('submit'); await settle();
+    submit.fire('click'); await settle();
     const sending = { text: submit.textContent, busy: box.getAttribute('aria-busy'), dis: submit.disabled };
     D.dom.body.focus();   // 瀏覽器在按鈕停用時把焦點丟到 body,這裡照做
     if (reject) reject(new Error('11 月 1 日開放購買。'));
     await settle();
     const after = { text: submit.textContent, busy: box.getAttribute('aria-busy'), dis: submit.disabled, msg: box.byClass('auth-msg')[0].textContent };
-    const links = box.find(n => n.tagName === 'A').map(a => a.attrs.href);
     let inBox = D.dom.document.activeElement;
     while (inBox && inBox !== box) inBox = inBox.parentNode;
     const mask = box.parentNode;
     const checks = [
-      /* 這裡開的是老師方案的視窗:老師方案另外寫自己的定義(學生方案、批改的視窗照舊) */
-      !!def && def.textContent === '老師方案開始計算後，用過任何一項需要方案的練習功能、有學生用邀請碼加入你的班級，或在教師後台查看過班上學生的練習進度，就算開始使用。',
-      /* 被拒絕後焦點回到視窗裡 */
       inBox === box && D.dom.document.activeElement === submit,
-      /* 視窗比畫面高時可以捲動 */
       !!mask && /\bbuy-mask\b/.test(mask.className),
-      !!def && agree.attrs['aria-describedby'] === def.attrs.id,
-      links.includes('refund.html') && links.includes('terms.html'),
-      /接在 2026\/11\/30 之後開始/.test(note1), /人數較多/.test(note2),
       sending.text === '正在前往付款頁…' && sending.busy === 'true' && sending.dis === true,
-      after.text === '前往付款' && after.busy !== 'true' && after.dis === false && after.msg === '11 月 1 日開放購買。',
+      after.text === '確認並前往付款' && after.busy !== 'true' && after.dis === false && after.msg === '11 月 1 日開放購買。',
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ note1, note2, sending, after, links }) };
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ sending, after }) };
   },
   /* ---------- 2026-10-17 追加的案例 ---------- */
   '學生方案:老師方案在期內的人,按鈕旁寫老師方案已經包含練習功能;購買視窗照 plan_starts 寫接在老師方案之後': async () => {
@@ -736,21 +838,20 @@ const cases = {
     ];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify([n(a), n(old)]) };
   },
-  '購買視窗:老師方案的「開始使用」寫老師方案的功能,退款政策也寫;學生方案照舊;條款版本換新': async () => {
+  '購買視窗:開始使用之說明照方案(老師寫老師方案的情形);寫作批改不開視窗;前端與伺服器的條款版本一樣': async () => {
     const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', server_now: '2026-11-05T00:00:00Z',
       teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null };
-    const defOf = group => { const D = domLoad({ access }); D.K.buyDialog(group, null); const box = D.dom.body.byClass('modal-buy')[0]; return { K: D.K, def: box ? box.byClass('buy-def')[0].textContent : '' }; };
+    const defOf = group => { const D = domLoad({ access, allOnSale: true }); D.K.buyDialog(group, null); const box = D.dom.body.byClass('modal-buy')[0] || null;
+      return { L: D.ctx.LEGAL, box, def: box ? box.byClass('buy-def')[0].textContent : '' }; };
     const t = defOf('teacher'), s = defOf('student'), c = defOf('credits');
     const { CONSENT_VERSION } = await PROD_MOD;
-    const refund = text('refund.html');
     const checks = [
-      t.def === t.K.CONSENT_DEF_TEACHER && /有學生用邀請碼加入你的班級/.test(t.def) && /查看過班上學生的練習進度/.test(t.def) && /需要方案的練習功能/.test(t.def),
-      s.def === s.K.CONSENT_DEF && !/邀請碼/.test(s.def), c.def === s.K.CONSENT_DEF_CREDITS,
-      /老師方案開始計算後，有學生用邀請碼加入你的班級，或在教師後台查看過班上學生的練習進度，就算開始使用。/.test(refund),
-      CONSENT_VERSION === 'terms-2026-10-17',
-      copyProblems(t.K.CONSENT_DEF_TEACHER).length === 0,
+      t.def === t.L.startUse.teacher && /班級學生經由本人之老師方案/.test(t.def),
+      s.def === s.L.startUse.student && !/教師後台/.test(s.def),
+      c.box === null,
+      CONSENT_VERSION === t.L.version,
     ];
-    return { ok: checks.every(Boolean), detail: checks.map(x => (x ? 'o' : 'x')).join('') + ' ' + JSON.stringify([t.def, s.def, CONSENT_VERSION]) };
+    return { ok: checks.every(Boolean), detail: checks.map(x => (x ? 'o' : 'x')).join('') + ' ' + JSON.stringify([t.def.slice(0, 20), s.def.slice(0, 20), CONSENT_VERSION]) };
   },
   '購買視窗:送出中焦點移到視窗標題(按鈕停用時不會掉到頁面後面),提示區寫正在前往付款頁': async () => {
     const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', server_now: '2026-11-05T00:00:00Z' };
@@ -758,11 +859,10 @@ const cases = {
     D.K.buyDialog('student', null);
     const box = D.dom.body.byClass('modal-buy')[0];
     if (!box) return { ok: false, detail: '沒有視窗' };
-    const agree = box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'checkbox')[0];
-    agree.checked = true; await agree.fire('change');
+    await toConfirm(box);
     const submit = box.byClass('buy-submit')[0];
     submit.focus();
-    box.byClass('auth-form')[0].fire('submit'); await settle();
+    submit.fire('click'); await settle();
     const head = box.find(n => n.attrs && n.attrs.id === 'buy-h')[0];
     const msg = box.byClass('auth-msg')[0];
     const active = D.dom.document.activeElement;
@@ -800,20 +900,6 @@ const cases = {
       .map(([s, bg]) => { const c = resolve(prop(rule(s), 'color')); return [s, c, bg, Math.round(ratio(c, bg) * 100) / 100]; });
     return { ok: got.every(g => g[3] >= 4.5), detail: JSON.stringify(got) };
   },
-  '購買視窗:學生方案與寫作批改各寫自己的「開始使用」,跟退款政策的那一句一字不差': async () => {
-    const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', server_now: '2026-11-05T00:00:00Z',
-      teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null };
-    const defOf = group => { const D = domLoad({ access }); D.K.buyDialog(group, null); const box = D.dom.body.byClass('modal-buy')[0]; return box ? box.byClass('buy-def')[0].textContent : ''; };
-    const s = defOf('student'), c = defOf('credits');
-    const refund = text('refund.html');
-    const norm = x => x.split(NB).join(' ');
-    const checks = [
-      !!s && refund.includes(norm(s)) && /需要方案的練習功能/.test(s) && !/批改/.test(s),
-      !!c && refund.includes(norm(c)) && /5 篇批改服務批改過其中一篇，就算開始使用。/.test(norm(c)) && !/練習功能/.test(c),
-      copyProblems(s).length === 0 && copyProblems(c).length === 0,
-    ];
-    return { ok: checks.every(Boolean), detail: checks.map(x => (x ? 'o' : 'x')).join('') + ' ' + JSON.stringify([s, c]) };
-  },
   '購買視窗:送出中「正在前往付款頁」畫面上只出現一次(提示區照樣朗讀,但看不到)': async () => {
     const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', server_now: '2026-11-05T00:00:00Z' };
     let reject;
@@ -821,9 +907,8 @@ const cases = {
     D.K.buyDialog('student', null);
     const box = D.dom.body.byClass('modal-buy')[0];
     if (!box) return { ok: false, detail: '沒有視窗' };
-    const agree = box.find(n => n.tagName === 'INPUT' && n.attrs.type === 'checkbox')[0];
-    agree.checked = true; await agree.fire('change');
-    box.byClass('auth-form')[0].fire('submit'); await settle();
+    await toConfirm(box);
+    box.byClass('buy-submit')[0].fire('click'); await settle();
     const css = read('css/style.css');
     const hiddenCls = ((/\.auth-msg\.([\w-]+)\s*\{[^}]*clip:\s*rect\(0 0 0 0\)[^}]*\}/.exec(css)) || [])[1] || '';
     const isHidden = n => { for (let x = n; x && x !== box; x = x.parentNode) if (hiddenCls && x.className && new RegExp('\\b' + hiddenCls + '\\b').test(x.className)) return true; return false; };
@@ -858,17 +943,11 @@ const cases = {
     ];
     return { ok: checks.every(Boolean), detail: checks.map(x => (x ? 'o' : 'x')).join('') + ' ' + JSON.stringify([prim(tea), prim(five), five.lines, prim(stu)]) };
   },
-  '條款:老師購買學生方案,接在自己的老師方案後面(跟資料庫 _plan_start 同一個規則)': async () => {
-    const t = text('terms.html');
-    const li = (/<li>方案從開通當天開始計算。[\s\S]*?<\/li>/.exec(html('terms.html')) || [''])[0];
-    const checks = [/老師購買學生方案，接在自己的老師方案後面。/.test(li), copyProblems(t).length === 0];
-    return { ok: checks.every(Boolean), detail: checks.map(x => (x ? 'o' : 'x')).join('') + ' ' + li.slice(0, 200) };
-  },
   'startCheckout:新的回應形狀 { error: 代碼, message: 中文 } 顯示 message;只有英文代碼時不顯示代碼': async () => {
     const msg = async (fetchImpl) => {
       const w = makeWorld({ fetch: fetchImpl });
       const p = load(w); await p.ready;
-      try { await p.C.startCheckout('student_month', '2026-11-01T01:30:00.000Z'); return 'ok'; } catch (e) { return e.message; }
+      try { await p.C.startCheckout('student_month', AGREE); return 'ok'; } catch (e) { return e.message; }
     };
     const a = await msg(() => okJson(409, { error: 'not_open', message: '11 月 1 日開放購買。' }));
     const b = await msg(() => okJson(409, { error: 'not_allowed', message: '你的帳號已經可以使用，不需要購買這個方案。' }));
@@ -887,7 +966,7 @@ const cases = {
       s({ status: 'paid', via: 'billing', item: 'credits', credits: 1, amount: 10 }), s({ status: 'failed', via: 'billing' }), s({ status: 'pending', via: 'billing' })];
     return { ok: r.join() === 'unapplied,paid,paid,test,test,slow,failed,pending', detail: r.join() };
   },
-  '付款結果的文字:成功寫使用到哪天;沒有套用寫站長處理;取消付款的主要按鈕回方案與價格;期間寫一個月/一年': async () => {
+  '付款結果的文字:舊資料庫的成功寫使用到哪天(屆滿日);沒有套用照「已收到付款，尚未開通」寫;取消付款的主要按鈕回方案與價格;期間寫一個月/一年': async () => {
     const { K } = load(makeWorld());
     const v = (state, row, extra) => K.stateView(Object.assign({ state }, row ? { row } : {}, extra || {}));
     const stu = v('paid', { status: 'paid', sku: 'student_year', item: 'student', months: 12, amount: 1990, applied: true, access: { until: '2027-11-16T15:59:59Z', paid_through: '2027-11-16T15:59:59Z' } });
@@ -907,7 +986,9 @@ const cases = {
       stu.lines[0] === '學生方案 一年 · NT$' + NB + '1,990' && stu.lines[1] === '已經開通 · 使用到 2027/11/16',
       tea.lines[0] === '老師方案 30' + NB + '位以內 一個月 · NT$' + NB + '890' && tea.lines[1] === '已經開通 · 使用到 2026/12/01',
       cre.lines[1] === '已經加入 1' + NB + '篇批改。',   // 以前寫「已經開通。」
-      un.title === '已收到付款' && un.lines.includes('開通需要客服處理') && un.lines.includes('客服會寫信給你') && !un.lines.some(l => /^已收到付款/.test(l))
+      /* 沒有開通:標題與那一句照條文的「已收到付款，尚未開通」 */
+      un.title === '已收到付款，尚未開通' && un.lines[0] === '學生方案 一個月 · NT$' + NB + '199' && un.lines.length === 2
+        && un.lines[1] === '本站未於付款完成後開通所購方案者，使用者得依退款政策第六條請求返還已支付之全部授權使用費，或請求本站開通所購方案或延長使用期間。聯絡信箱：' + CONTACT_EMAIL
         && !/我們/.test(un.lines.join('')) && !/已經開通/.test(un.lines.join('')),
       later.lines[1] === '已經開通 · 2026/11/17 開始 · 使用到 2026/12/17',
       today.lines[1] === '已經開通 · 使用到 2026/11/17',
@@ -994,40 +1075,6 @@ const cases = {
   },
 
   /* ---------- 頁面與文案 ---------- */
-  '價格頁:不寫全站免費公告、不寫過期的日期;載入購買程式;同意句子一字不差': async () => {
-    const pr = html('pricing.html');
-    const t = text('pricing.html');
-    const order = ['js/cloud-config.js', 'js/plans-config.js', 'js/common.js', 'js/cloud.js', 'js/profile.js', 'js/checkout.js'].map(s => pr.indexOf('src="' + s + '"'));
-    const checks = [
-      !/全站免費/.test(t), !/11 月 1 日起收費/.test(t), !/開始收費的日期/.test(t), !/線上付款準備中/.test(t),
-      order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])),
-      CHECKOUT_SRC.includes("'" + CONSENT_TEXT + "'"),
-    ];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + order.join(',') };
-  },
-  '條款:2026 年 10 月 31 日以前免費、11 月 1 日起收費;只收信用卡;同意的地方寫本站付款前;解除權後面補(7 天猶豫期),跟勾選句對得上': async () => {
-    const t = text('terms.html');
-    const checks = [t.includes('不適用這 7 天的解除權（7 天猶豫期）'), text('refund.html').includes('不適用 7 天的解除權（7 天猶豫期）'),
-      /href="refund\.html"/.test((/消費者權益[\s\S]*?<\/ul>/.exec(html('terms.html')) || [''])[0]),
-      text('pricing.html').includes('新帳號可以免費試用 7 天，從信箱驗證完成那天起算。'),t.includes('2026 年 10 月 31 日以前全站免費開放，2026 年 11 月 1 日起收費。'), !/目前全站免費開放/.test(t),
-      /信用卡/.test(t), !/付款頁會請你勾選/.test(t), /勾選同意/.test(t)];
-    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
-  },
-  '價格、條款、隱私、退款頁都不提 ATM、WebATM、付款銀行代碼;退款寫退回原信用卡': async () => {
-    const pages = ['pricing.html', 'terms.html', 'privacy.html', 'refund.html'];
-    const bad = pages.filter(p => /ATM|WebATM|網路銀行|付款銀行代碼|轉帳付款/i.test(text(p)));
-    const refund = text('refund.html');
-    const checks = [bad.length === 0, /退回原信用卡/.test(refund), /信用卡/.test(text('pricing.html'))];
-    return { ok: checks.every(Boolean), detail: '還有 ATM:' + (bad.join('、') || '無') };
-  },
-  '條款的適用日期跟伺服器記的同意版本(CONSENT_VERSION)是同一天': async () => {
-    const { CONSENT_VERSION } = await PROD_MOD;
-    const m = /(\d{4}) 年 (\d{1,2}) 月 (\d{1,2}) 日起適用/.exec(text('terms.html'));
-    const day = m ? 'terms-' + m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : '';
-    const refund = /(\d{4}) 年 (\d{1,2}) 月 (\d{1,2}) 日起適用/.exec(text('refund.html'));
-    const rday = refund ? 'terms-' + refund[1] + '-' + refund[2].padStart(2, '0') + '-' + refund[3].padStart(2, '0') : '';
-    return { ok: day === CONSENT_VERSION && rday === CONSENT_VERSION, detail: day + ' / ' + rday + ' / ' + CONSENT_VERSION };
-  },
   'pay-result.html:noindex、沒有分頁列、載入順序對,外殼標題、版面檢查都有登記': async () => {
     const pr = html('pay-result.html');
     const order = ['js/cloud-config.js', 'js/plans-config.js', 'js/common.js', 'js/cloud.js', 'js/profile.js', 'js/checkout.js', 'js/pay-result.js'].map(s => pr.indexOf('src="' + s + '"'));
@@ -1045,14 +1092,14 @@ const cases = {
     const rule = (/\.modal-mask\.buy-mask\s*\{([^}]*)\}/.exec(css) || [])[1] || '';
     const inner = (/\.modal-mask\.buy-mask\s*>\s*\.modal\s*\{([^}]*)\}/.exec(css) || [])[1] || '';
     const checks = [/overflow-y:\s*auto/.test(rule), /align-items:\s*flex-start/.test(rule), /margin:\s*auto/.test(inner),
-      /class: 'modal-mask buy-mask'/.test(CHECKOUT_SRC)];
+      /class: 'modal-mask buy-mask'/.test(BUY_DIALOG_SRC)];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + rule.trim() };
   },
   '新寫的文案沒有 emoji、破折號、「不是…而是」、半形標點': async () => {
-    const srcs = { 'js/checkout.js': CHECKOUT_SRC, 'js/pay-result.js': RESULT_SRC };
+    const srcs = { 'js/checkout.js': CHECKOUT_SRC, 'js/pay-result.js': RESULT_SRC, 'js/buy-text.js': BUY_TEXT_SRC, 'js/buy-dialog.js': BUY_DIALOG_SRC };
     const probs = [];
     Object.entries(srcs).forEach(([f, s]) => jsStrings(s).forEach(x => { const p = copyProblems(x); if (p.length) probs.push(f + ':' + p.join('/') + ':' + x.slice(0, 30)); }));
-    ['pricing.html', 'terms.html', 'privacy.html', 'refund.html', 'pay-result.html'].forEach(f => {
+    ['pricing.html', 'terms.html', 'privacy.html', 'refund.html', 'pay-result.html'].concat(NEXT_PAGES).forEach(f => {
       const p = copyProblems(text(f));
       if (p.length) probs.push(f + ':' + p.join('/'));
     });
@@ -1067,8 +1114,8 @@ const cases = {
       foreignEmails('寫信到 ' + CONTACT_EMAIL + ' 或 ' + CONTACT_EMAIL.toUpperCase()).length === 0,
       foreignEmails('寫信到 someone@example.com').length === 1,
     ];
-    const files = ['js/checkout.js', 'js/pay-result.js', 'js/paywall.js', 'js/profile.js', 'js/cloud.js',
-      'pay-result.html', 'pricing.html', 'terms.html', 'privacy.html', 'refund.html', 'me.html'];
+    const files = ['js/checkout.js', 'js/pay-result.js', 'js/paywall.js', 'js/profile.js', 'js/cloud.js', 'js/buy-text.js', 'js/buy-dialog.js', 'js/legal-text.js',
+      'pay-result.html', 'pricing.html', 'terms.html', 'privacy.html', 'refund.html', 'me.html'].concat(NEXT_PAGES);
     const probs = [];
     files.forEach(f => {
       const s = tryRead(f);

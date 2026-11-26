@@ -159,6 +159,7 @@
     if (p.teacher) return '';
     return p.others.map(n => '他是「' + n + '」的成員，那個班的老師之後看得到他寫給自己學生的備註，建議先在帳號清單把他移出。').join('');
   }
+  const WITHDRAW_NOTE = '這筆沒有購買時的勾選：使用期間起算日之次日起7日內，使用者即使已開始使用，仍得解除並全額退款。';
   async function record(d, from, ownerId) {
     const p = who(d, ownerId);
     const k = sendKey('record', p.uid, NET_RECORD);
@@ -173,6 +174,8 @@
         check: v => (intIn(v, 1, 1000) ? '' : '名額要是 1 到 1000 的整數。') },
       { name: 'credits', label: '篇數', type: 'number', maxlength: 3, value: '5', quick: [{ label: '1 篇', value: '1' }, { label: '5 篇', value: '5' }],
         show: v => v.item === 'credits', check: v => (intIn(v, 1, 100) ? '' : '篇數要是 1 到 100 的整數。') },
+      /* 記帳的付款沒有購買時排除解除權的勾選(退款政策第二條第三項):解除期限內用過也要全額退 */
+      { name: 'withdrawNote', type: 'info', show: v => v.item !== 'credits', text: () => WITHDRAW_NOTE },
       { name: 'teacherNote', type: 'info', show: isTeacher, text: () => teacherNote(p) },
       { name: 'oldMembers', type: 'info', show: isTeacher, text: v => oldMembersNote(p, v.seats) },
       { name: 'otherTeachers', type: 'info', show: isTeacher, text: () => othersNote(p) },

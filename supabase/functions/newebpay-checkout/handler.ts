@@ -1,5 +1,5 @@
 // newebpay-checkout 的處理邏輯(不碰 Deno,測試用 Node 直接跑:node tools/test_newebpay.js)。
-// 瀏覽器(已登入)送 {sku, consent: true} → 查伺服器價格表 → 產生新的訂單編號 → 組好藍新表單欄位 →
+// 瀏覽器(已登入)送 {sku, mode, consents, version} → 檢查購買方式與勾選項目 → 查伺服器價格表 → 產生新的訂單編號 → 組好藍新表單欄位 →
 // 用 service role 在資料庫建一筆待付款(newebpay_begin_checkout)→ 回 {action, fields, order_no},
 // 瀏覽器再把 fields 用 <form method=post> 整頁送到 action(藍新付款頁)。
 //
@@ -9,12 +9,17 @@
 //     不寫在程式裡、不印在 log、不回給瀏覽器。
 //   * 只開信用卡一次付清(CREDIT = 1)。
 //   * test10(站長 NT$10 測試)由資料庫檢查是不是站長,不是就擋。
-//   * 開始收費前(預設 2026-11-01 00:00 台北)除了 test10 什麼都不賣,正式、測試環境都一樣,回 409 {error: 'not_open', message}。
+//   * 開賣時間只看 Secret NEWEBPAY_SALES_START。沒設、空白或格式錯都當成還沒開賣;開賣前除了 test10 什麼都不賣,
+//     正式、測試環境都一樣,回 409 {error: 'not_open', message}。
+//   * 停賣的商品(products.ts 的 STOPPED_SKUS)任何時候都回 409 {error: 'not_on_sale', message}。
 //   * 資料庫自己 raise 的訊息(P0001)回 409 {error: 'not_allowed', message: 原文}。
+//   * 購買方式與勾選項目(checkAgreement):沒有 mode 這個鍵(舊頁面)409 page_old;mode 不對 400 mode_bad;
+//     自動續訂沒開放 409 auto_not_open;項目不是剛好那一組 400 consent_missing;條款版本不同 409 version_changed。
+//     資料庫 newebpay_begin_checkout 會再檢查一次(_paid_consent_ok),記下購買方式、排序過的項目、版本與伺服器時間。
 // 錯誤回應都帶 message(給人看的中文);error 是代碼(not_open、not_allowed)或跟 message 相同的文字。
 
 import { MPG_GATEWAY, makeMpgFields, type Env } from '../_shared/newebpay.ts';
-import { CONSENT_VERSION, findProduct, type Product } from '../_shared/products.ts';
+import { AUTO_RENEW_OPEN, CONSENT_ITEMS, CONSENT_VERSION, findProduct, type Product, type PurchaseMode } from '../_shared/products.ts';
 import { getAuthUser, makeRpc, type FetchLike, type RestError } from '../_shared/supabase_rest.ts';
 import { SITE as LIVE_SITE, SITE_ORIGINS } from '../_shared/site.ts';
 
@@ -28,12 +33,18 @@ export const ALLOWED_ORIGINS: readonly string[] = Object.freeze([
 const MAX_BODY = 4096;
 const MSG_LOGIN = '請先登入';
 const MSG_SKU = '找不到這個方案，請重新整理頁面再試';
-const MSG_CONSENT = '請先勾選同意線上服務開始使用後不適用 7 天猶豫期';
+const MSG_PAGE_OLD = '購買頁面已更新，請重新整理頁面後再購買。';
+const MSG_MODE = '請選擇購買方式。'; // 下面三句跟資料庫 newebpay_begin_checkout 擋下時同一句
+const MSG_AUTO = '自動續訂尚未開放。';
+const MSG_ITEMS = '請勾選全部應勾選之項目後再購買。';
+const MSG_VERSION = '條款已更新，請重新整理頁面後再購買。';
 const MSG_RETRY = '暫時無法建立付款，請稍後再試';
-// 開始收費的時間(11/1 起收費)。這之前只賣站長的 test10,不分正式或測試環境。
-// 可以用 Secret NEWEBPAY_SALES_START 改(ISO 時間,要帶時區)。資料庫 newebpay_begin_checkout 也有同一道檢查,
-// 日期寫死在 SQL 裡:用了這個 Secret,SQL 的日期也要改成一樣,不然以資料庫比較晚的那一個為準。
-export const DEFAULT_SALES_START = '2026-11-01T00:00:00+08:00';
+const MSG_NOT_OPEN = '目前還沒開放購買。'; // 跟資料庫 newebpay_begin_checkout 擋下時同一句
+const MSG_NOT_ON_SALE = '這個方案目前不開放購買。'; // 同上
+// 開始收費的時間:只從 Secret NEWEBPAY_SALES_START 讀(帶時區的 ISO 時間,例如 2026-12-10T21:00:00+08:00)。
+// 沒有預設值:沒設、空白、格式錯都當成還沒開賣(只賣站長的 test10),不會因為忘了設就開賣。
+// 資料庫 newebpay_begin_checkout 也有同一道檢查,兩邊的時間要一樣,不然以比較晚的那一個為準。
+const SALES_START_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$/;
 
 export type Log = { info: (...a: unknown[]) => void; warn: (...a: unknown[]) => void; error: (...a: unknown[]) => void };
 export type CheckoutDeps = {
@@ -53,7 +64,8 @@ type Config = {
   hashIV: string;
   notifyUrl: string;
   returnUrl: string;
-  salesStart: number;
+  salesStart: number | null; // null = 沒設或格式錯,當成還沒開賣
+  salesStartBad: boolean;
 };
 
 class ConfigError extends Error {}
@@ -69,6 +81,19 @@ function notifyBase(supabaseUrl: string, override: string | undefined): string {
     throw new ConfigError('NEWEBPAY_NOTIFY_URL 要是 https、不帶 port、查詢字串或 #');
   }
   return u.href.replace(/\/+$/, '');
+}
+
+// 讀開賣時間。日期、時間要真的存在(2 月 30 日、24 點都不算),否則回 null
+export function parseSalesStart(raw: string | undefined): number | null {
+  const text = (raw ?? '').trim();
+  const m = SALES_START_RE.exec(text);
+  if (!m) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x ?? 0));
+  const back = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d
+    || back.getUTCHours() !== h || back.getUTCMinutes() !== mi || back.getUTCSeconds() !== s) return null;
+  const at = Date.parse(text);
+  return Number.isFinite(at) ? at : null;
 }
 
 function readConfig(env: (name: string) => string | undefined): Config {
@@ -87,12 +112,12 @@ function readConfig(env: (name: string) => string | undefined): Config {
   if (!/^[A-Za-z0-9]{1,15}$/.test(merchantId)) throw new ConfigError('NEWEBPAY_MERCHANT_ID 格式不對');
   const supabaseUrl = get('SUPABASE_URL');
   const notifyUrl = notifyBase(supabaseUrl, env('NEWEBPAY_NOTIFY_URL'));
-  const startRaw = get('NEWEBPAY_SALES_START') || DEFAULT_SALES_START;
-  const salesStart = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(startRaw) ? Date.parse(startRaw) : NaN;
-  if (!Number.isFinite(salesStart)) throw new ConfigError('NEWEBPAY_SALES_START 要是帶時區的 ISO 時間,例如 2026-11-01T00:00:00+08:00');
+  const startRaw = get('NEWEBPAY_SALES_START');
+  const salesStart = parseSalesStart(startRaw);
   return {
     env: e, supabaseUrl, serviceKey: get('SUPABASE_SERVICE_ROLE_KEY'), anonKey: get('SUPABASE_ANON_KEY') || null,
     merchantId, hashKey, hashIV, notifyUrl, returnUrl: `${notifyUrl}/return`, salesStart,
+    salesStartBad: startRaw !== '' && salesStart === null,
   };
 }
 
@@ -115,8 +140,9 @@ export function makeOrderNo(env: Env, now: Date): string {
   return (env === 'production' ? 'S' : 'T') + stamp + rnd;
 }
 
-// 「11 月 1 日開放購買。」:日期照台北時間(跟資料庫 newebpay_begin_checkout 的訊息同一句)
-function notOpenMessage(start: number): string {
+// 「12 月 10 日開放購買。」:日期照台北時間(跟資料庫 newebpay_begin_checkout 的訊息同一句);沒設開賣時間就不寫日期
+function notOpenMessage(start: number | null): string {
+  if (start === null) return MSG_NOT_OPEN;
   const t = new Date(start + 8 * 3600 * 1000);
   return `${t.getUTCMonth() + 1} 月 ${t.getUTCDate()} 日開放購買。`;
 }
@@ -142,6 +168,32 @@ function json(status: number, body: unknown, origin: string | null): Response {
     status,
     headers: { ...corsHeaders(origin), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
+}
+
+export type Agreement = { mode: PurchaseMode; items: string[] };
+type AgreementFail = { status: number; code: string; message: string };
+
+// 勾選的項目:陣列、6 項以內、每項是小寫英文與底線、不重複,而且剛好是那個購買方式的必填組合
+function itemsOk(mode: PurchaseMode, v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length > 6) return null;
+  if (!v.every((x) => typeof x === 'string' && /^[a-z_]{1,20}$/.test(x))) return null;
+  const items = [...(v as string[])].sort();
+  if (new Set(items).size !== items.length) return null;
+  const want = [...CONSENT_ITEMS[mode]].sort();
+  return items.length === want.length && items.every((x, i) => x === want[i]) ? items : null;
+}
+
+// 購買方式與勾選的同意。回 { ok, agreement } 或 { ok: false, 失敗的狀態碼、代碼、訊息 }
+export function checkAgreement(body: Record<string, unknown>): { ok: true; agreement: Agreement } | ({ ok: false } & AgreementFail) {
+  const no = (status: number, code: string, message: string) => ({ ok: false as const, status, code, message });
+  if (!Object.prototype.hasOwnProperty.call(body, 'mode')) return no(409, 'page_old', MSG_PAGE_OLD);
+  const mode = body.mode;
+  if (mode !== 'single' && mode !== 'auto') return no(400, 'mode_bad', MSG_MODE);
+  if (mode === 'auto' && AUTO_RENEW_OPEN !== true) return no(409, 'auto_not_open', MSG_AUTO);
+  const items = itemsOk(mode, body.consents);
+  if (!items) return no(400, 'consent_missing', MSG_ITEMS);
+  if (body.version !== CONSENT_VERSION) return no(409, 'version_changed', MSG_VERSION);
+  return { ok: true, agreement: { mode, items } };
 }
 
 function emailForNewebpay(email: string | null): string | undefined {
@@ -190,8 +242,9 @@ export function createCheckoutHandler(deps: CheckoutDeps): (req: Request) => Pro
   const log: Log = deps.log ?? console;
   const now = deps.now ?? (() => new Date());
   let warnedLength = false;
+  let warnedStart = false;
 
-  async function beginOnce(cfg: Config, userId: string, email: string | null, p: Product) {
+  async function beginOnce(cfg: Config, userId: string, email: string | null, p: Product, ag: Agreement) {
     const orderNo = makeOrderNo(cfg.env, now());
     // 先組欄位、後建單:欄位有問題(例如設定錯)就不會在資料庫留下一筆永遠不會付的單
     const fields = await makeMpgFields({
@@ -214,6 +267,7 @@ export function createCheckoutHandler(deps: CheckoutDeps): (req: Request) => Pro
     const { error } = await rpc('newebpay_begin_checkout', {
       p_user: userId, p_sku: p.sku, p_item: p.item, p_months: p.months, p_seats: p.seats, p_credits: p.credits,
       p_amount: p.amount, p_order_no: orderNo, p_env: cfg.env, p_consent: CONSENT_VERSION,
+      p_mode: ag.mode, p_items: ag.items,
     });
     return { orderNo, fields, error };
   }
@@ -234,6 +288,10 @@ export function createCheckoutHandler(deps: CheckoutDeps): (req: Request) => Pro
       warnedLength = true;
       log.warn(`newebpay-checkout: NotifyURL/ReturnURL longer than 50 chars (${cfg.notifyUrl.length}/${cfg.returnUrl.length})`);
     }
+    if (!warnedStart && cfg.salesStartBad) {
+      warnedStart = true;
+      log.warn('newebpay-checkout: NEWEBPAY_SALES_START 格式不對,當成還沒開賣(要寫成 2026-12-10T21:00:00+08:00 這種帶時區的時間)');
+    }
 
     try {
       const jwt = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
@@ -245,15 +303,18 @@ export function createCheckoutHandler(deps: CheckoutDeps): (req: Request) => Pro
       if (!b.ok) return fail(b.status, b.status === 413 ? MSG_RETRY : MSG_SKU, origin);
       const p = findProduct(b.body.sku);
       if (!p) return fail(400, MSG_SKU, origin);
-      if (b.body.consent !== true) return fail(400, MSG_CONSENT, origin);
-      // 開始收費前只有 test10 可以建單(是不是站長由資料庫判斷)。2026-10-16 修正:
-      // 函式部署後到 11/1 之間,不能有人從瀏覽器主控台直接呼叫、買到真的方案。
-      if (p.sku !== 'test10' && now().getTime() < cfg.salesStart) {
+      const ag = checkAgreement(b.body);
+      if (!ag.ok) return fail(ag.status, ag.message, origin, ag.code);
+      // 停賣的商品任何時候都不建單(直接呼叫函式也一樣)
+      if (!p.onSale) return fail(409, MSG_NOT_ON_SALE, origin, 'not_on_sale');
+      // 開始收費前只有 test10 可以建單(是不是站長由資料庫判斷):函式部署後到開賣之間,
+      // 不能有人從瀏覽器主控台直接呼叫、買到真的方案。沒設開賣時間就一直是開賣前。
+      if (p.sku !== 'test10' && (cfg.salesStart === null || now().getTime() < cfg.salesStart)) {
         return fail(409, notOpenMessage(cfg.salesStart), origin, 'not_open');
       }
 
-      let r = await beginOnce(cfg, user.id, user.email, p);
-      if (r.error && r.error.code === '23505') r = await beginOnce(cfg, user.id, user.email, p); // 撞號:換編號重試一次
+      let r = await beginOnce(cfg, user.id, user.email, p, ag.agreement);
+      if (r.error && r.error.code === '23505') r = await beginOnce(cfg, user.id, user.email, p, ag.agreement); // 撞號:換編號重試一次
       if (r.error) return dbError(r.error, origin);
       log.info(`newebpay-checkout: ${r.orderNo} ${p.sku} created`);
       return json(200, { action: MPG_GATEWAY[cfg.env], fields: r.fields, order_no: r.orderNo }, origin);

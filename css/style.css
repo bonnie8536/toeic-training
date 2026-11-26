@@ -2610,6 +2610,17 @@ html.is-app .auth-expired { padding-left: max(20px, env(safe-area-inset-left)); 
 .legal p a, .legal li a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .legal .result-note { margin: 4px 0 0; }
 .legal .legal-back { margin-top: 30px; }
+/* 條文式排版:條標題用 h3;款、目、編號用懸掛縮排,序號本身寫在文字裡,不另畫清單符號 */
+.legal h3 { font-size: 16px; margin: 22px 0 6px; }
+.legal h2 + h3 { margin-top: 12px; }
+.legal p + ol, .legal ol + p { margin-top: 8px; }
+.legal .legal-list { list-style: none; padding-left: 2em; }
+.legal .legal-list > li { text-indent: -2em; }
+.legal .legal-m { padding-left: 3em; }
+.legal .legal-m > li { text-indent: -3em; }
+.legal .legal-n { padding-left: 1.3em; }
+.legal .legal-n > li { text-indent: -1.3em; }
+.legal li > .legal-list { margin-top: 4px; }
 
 /* ======== 小雞(js/pet-ui.js、js/pet-roam.js,2026-10-16) ========
    網站模式:首頁每日練習下面一張卡、「我的」頁一區。App 有分頁列時卡片藏起來,小雞改在分頁列上緣走。

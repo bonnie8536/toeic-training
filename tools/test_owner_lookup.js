@@ -106,7 +106,7 @@ const cases = {
     L.a.lookup(ACC.pam.email); await settle();
     const refundedBtns = payRow('寫作批改').find(n => n.tagName === 'BUTTON').length;
     const okk = l.some(x => /方案會立刻撤銷/.test(x)) && l.some(x => /錢要另外轉回/.test(x)) && armed
-      && JSON.stringify(a) === JSON.stringify({ p_payment: pays[0].id, p_amount: 100, p_note: null })
+      && JSON.stringify(a) === JSON.stringify({ p_payment: pays[0].id, p_amount: 100, p_note: null, p_seen_first_use: null, p_seen_none: true })   // 方案付款另帶畫面上的使用狀態(2026-11-26)
       && l2.some(x => /還沒用掉的/.test(x)) && JSON.stringify(b) === JSON.stringify({ p_payment: pays[1].id, p_amount: null, p_note: null })
       && /收回 3 篇/.test(msg) && refundedBtns === 0 && onlyOwnerRpcs(w);
     return { ok: okk, detail: JSON.stringify({ l, a, l2, b, msg, refundedBtns }) };

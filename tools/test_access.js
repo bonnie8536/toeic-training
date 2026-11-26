@@ -9,6 +9,9 @@ const REPO = path.join(__dirname, '..');
 const SRC = fs.readFileSync(path.join(REPO, 'js', 'cloud.js'), 'utf8');
 const PLANS_SRC = fs.readFileSync(path.join(REPO, 'js', 'plans-config.js'), 'utf8');
 const PRICING = fs.readFileSync(path.join(REPO, 'pricing.html'), 'utf8');
+/* 開賣用的價格頁新版(pricing-<適用日>.html;開賣那天 build_legal --publish 換成 pricing.html,之後就是 pricing.html) */
+const PRICING_NEXT = (() => { const v = (/version: 'terms-(\d{4}-\d{2}-\d{2})'/.exec(fs.readFileSync(path.join(REPO, 'js/legal-text.js'), 'utf8')) || [])[1];
+  const f = path.join(REPO, 'pricing-' + v + '.html'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : PRICING; })();
 let PAYWALL_SRC = '';
 try { PAYWALL_SRC = fs.readFileSync(path.join(REPO, 'js', 'paywall.js'), 'utf8'); } catch (e) { /* 還沒寫:付費牆那兩項會失敗 */ }
 
@@ -495,10 +498,40 @@ const cases = {
     ];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
   },
+  'plans-config:價格跟開賣用的價格頁新版寫的一模一樣;停賣的品項價格頁不寫': async () => {
+    const ctx = {}; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(PLANS_SRC, ctx);
+    const P = ctx.PLANS;
+    const fmt = n => n.toLocaleString('en-US');
+    /* 價格寫成「新臺幣199元」(法定標示的寫法;幣別、單位是數字前後的小字) */
+    const has = (label, n) => new RegExp(label + '[\\s\\S]{0,80}?<small>新臺幣</small>' + fmt(n) + '<small>元</small>').test(PRICING_NEXT);
+    /* 開賣中的品項要寫、價格要對;停賣的(plans-config 的 stopped)不寫 */
+    const stop = new Set(Array.isArray(P.stopped) ? P.stopped : []);
+    const shown = (sku, yes) => (stop.has(sku) ? !yes : yes);
+    const teacherYearCol = /<th scope="col" class="num">一年<\/th>/.test(PRICING_NEXT);
+    const checks = [
+      ctx.PAID_UI === false,
+      Array.isArray(P.stopped),
+      P.student.month === 199 && P.student.year === 1990, shown('student_month', has('1個月', P.student.month)), shown('student_year', has('1年', P.student.year)),
+      P.teacherYearMonths === 10,
+      [10, 30, 60].every(s => shown('teacher' + s + '_month', has(s + ' 位以內</th><td class="num">', P.teacher[s]))
+        && shown('teacher' + s + '_year', has(s + ' 位以內</th>[\\s\\S]{0,60}?<td class="num">', P.teacher[s] * P.teacherYearMonths))),
+      [10, 30, 60].some(s => !stop.has('teacher' + s + '_year')) === teacherYearCol,
+      Object.keys(P.teacher).join(',') === '10,30,60',
+      P.correction.one === 150 && P.correction.five === 650, shown('correction_one', has('一篇', P.correction.one)), shown('correction_five', has('5\\s篇批改服務', P.correction.five)),
+      (stop.has('correction_one') && stop.has('correction_five')) === !/id="pricing-correction"/.test(PRICING_NEXT),
+    ];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
+  },
   'pricing.html 使用規則:老師試用 7 天每個帳號一次,寫在使用規則那一段,只寫一次,數字與單位不換行': async () => {
     const rules = (PRICING.match(/id="pricing-rules"[\s\S]*?<\/ul>/) || [''])[0];
     const want = '<li>老師可以免費試用 7\u00a0天，每個帳號一次。</li>';
     const checks = [rules.includes(want), PRICING.split('老師可以免費試用').length === 2, !/老師可以免費試用 7 天/.test(PRICING)];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
+  },
+  '價格頁新版 試用:老師試用 7 日每個帳號一次,寫在試用那一段,只寫一次': async () => {
+    const rules = (PRICING_NEXT.match(/id="pricing-trial"[\s\S]*?<\/ul>/) || [''])[0];
+    const want = '<li>得免費試用老師方案7日，每一帳號以1次為限，自開始試用時起算，開始試用時選擇學生名額。</li>';
+    const checks = [rules.includes(want), PRICING_NEXT.split('得免費試用老師方案').length === 2, !/老師可以免費試用/.test(PRICING_NEXT)];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
   },
 };

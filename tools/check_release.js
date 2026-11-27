@@ -28,6 +28,19 @@ if (secretHits.length) {
 const privateList = require('./private_patterns.js').loadPrivatePatterns();
 if (privateList.skipped) console.log('注意:' + privateList.skipped + ',這次的測試沒有比對字樣清單。發佈前請設好再跑一次全套測試。');
 
+/* 課程題(題目只放在雲端):公開索引 data/bank-meta-db.js 只能有題號與分類(tools/bank_meta_db.js);
+   新題的題文不得出現在 repo(tools/new_item_guard.js,指紋檔在 repo 外,RUSHUP_NEW_ITEMS_FILE 指定)。索引裡有題號而沒設指紋檔就不能上線 */
+const dbIndex = require('./bank_meta_db.js').readFile(path.join(REPO, 'data', 'bank-meta-db.js'));
+if (dbIndex.errors.length) {
+  dbIndex.errors.slice(0, 10).forEach((e) => console.log('課程題索引有問題:' + e));
+  console.log('課程題索引只能有題號與分類。執行 node tools/bank_meta_db.js --check 看詳情。');
+  process.exit(1);
+}
+let guard;
+try { guard = require('./new_item_guard.js').releaseCheck(REPO); } catch (e) { console.log('沒辦法比對新題的題文:' + String(e.message).split('\n')[0]); process.exit(1); }
+guard.lines.forEach((l) => console.log(l));
+if (guard.fail) process.exit(1);
+
 /* 網域開關(tools/domain.json):檔案跟它不一致就不能上線 */
 const dom = require('./apply_domain.js').run(REPO, true);
 if (dom.changed.length) {

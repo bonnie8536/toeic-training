@@ -564,9 +564,8 @@
     if (!W) { startQuiz(root, [{ p, n: 999 }], { wrongOnly: true }); return; }
     document.title = '聽力 ' + PARTS[p].title + ' 錯題本 - 衝衝英文';
     /* 這一回有還沒讀到的課程題:先取,取完再進來;取不到的這一回不出,整回都取不到時說原因 */
-    if (!fetched && typeof W.need === 'function' && W.need(p, g || null).length) {
+    if (!fetched && typeof W.prep === 'function' && W.prep(p, g || null, r => startReview(root, p, g, r))) {
       root.replaceChildren(h('p', { class: 'result-note', role: 'status' }, '載入中…'));
-      W.fetch([p], { round: true, g: g || null }).then(r => startReview(root, p, g, r));
       return;
     }
     const r = W.round(p, g || null);

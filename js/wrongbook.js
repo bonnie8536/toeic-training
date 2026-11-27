@@ -212,6 +212,12 @@
       return { ok: !!(r && r.ok) && (o.cacheOnly || !left), error: r && r.error ? r.error : null, missing: left, got };
     }, () => ({ ok: false, error: 'failed', missing: ids.length, got: 0 }));
   }
+  /* 錯題本複習開始前:這一回有還沒讀到的課程題就去取,取完呼叫 then(fetch 的結果)、回 true;沒有要取的回 false */
+  function prep(p, g, then) {
+    if (!need(p, g).length) return false;
+    fetch([p], { round: true, g }).then(then);
+    return true;
+  }
   /* 取不到課程題時畫面上那一句(錯題本複習、每日複習) */
   function fetchText(code) {
     return ({ day_limit: '今天的課程題已到上限', hour_limit: '取題次數已到上限，一小時後再複習', login: '登入已失效，重新整理後再登入',
@@ -313,6 +319,6 @@
 
   root.WRONGBOOK = Object.freeze({
     ROUND, MAX, SINCE, PARTS, TITLE, MULTI, unit, isSetPart,
-    ref, pick, itemsFrom, items, count, setCount, groups, round, need, attach, fetch, fetchText, cleanAns, fromAnswers, put, save, syncCloud, stem, optText,
+    ref, pick, itemsFrom, items, count, setCount, groups, round, need, prep, attach, fetch, fetchText, cleanAns, fromAnswers, put, save, syncCloud, stem, optText,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

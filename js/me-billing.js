@@ -1,6 +1,8 @@
 /* 「我的」頁「方案與付款」展開後的內容(js/paywall.js 的 fillBilling 呼叫;只在 PAID_UI 為 true 時才會展開)。
    - 資料:CLOUD.myPaidPeriods()(每一筆付款與它開通的那一期);失敗時退回 CLOUD.myBilling() 照舊畫(paywall 的 billingLines)。
-   - 使用期間那一段與付款紀錄都用條文的日期寫法(「…起至…24時止」)。
+   - 使用期間那一段與付款紀錄都用條文的日期寫法(「…起至…24時止」);屆滿不是臺北 0 時的(升級時被切短的原方案)寫到幾時幾分,
+     顯示實際之使用期間(服務條款第十三條第四項)。屆滿的寫法一律用 LEGAL.startText(0 時寫前一日 24 時)。
+   - 自動續訂的付款寫「本期金額」,解除及退款之說明之後加「自動續訂之各期，分別適用前三段。」
    - 每一筆學生、老師方案的付款一塊:方案、金額、使用期間、訂單編號、本期解除期限與屆滿、使用狀態(時間與項目)、退款狀態、
      下載本次同意之條款(只對已有固定網址頁的版本)、沒用過的期有「申請全額退款」。
    - 解除及退款之說明、開始使用之說明、聯絡信箱放在整個區塊最後一次,不每筆重複。字都從 js/legal-text.js 拿。
@@ -25,7 +27,7 @@
     const label = g.kind === 'teacher' ? (g.source === 'trial' ? '老師試用' : '老師方案') : '學生方案';
     const tags = [g.kind === 'teacher' && g.source === 'trial' ? '' : SOURCE[g.source] || '', seats].filter(Boolean).join('，');
     const from = G.startText(g.starts_at);
-    const span = g.ends_at ? from + '起至' + G.endDate(g.ends_at) + '24時止' : from + '起，無期限';
+    const span = g.ends_at ? from + '起至' + G.startText(g.ends_at) + '止' : from + '起，無期限';
     return label + (tags ? '（' + tags + '）' : '') + '：' + span + (g.revoked_at ? '（已停用）' : '');
   }
   /* 接在原方案或試用之後起算的期(起算比付款晚):解除期限寫「使用期間起算前，或至…」 */
@@ -38,15 +40,15 @@
   /* 一筆付款的各行字(不含按鈕與連結) */
   function payLines(p) {
     const G = L();
-    const out = ['方案：' + planName(p), '金額：' + money(p.amount)];
+    const out = ['方案：' + planName(p), (p.purchase_mode === 'auto' ? '本期金額：' : '金額：') + money(p.amount)];
     if (p.starts_at && p.ends_at) {
-      const span = G.startText(p.starts_at) + '起至' + G.endDate(p.ends_at) + '24時止';
+      const span = G.startText(p.starts_at) + '起至' + G.startText(p.ends_at) + '止';
       out.push('使用期間：' + span);
       if (p.merchant_trade_no) out.push('訂單編號：' + p.merchant_trade_no);
       if (p.withdraw_until) {
         out.push(queued(p)
           ? '本期解除期限：使用期間起算前，或至' + G.endDate(p.withdraw_until) + '24時；本期使用期間：' + span + '。'
-          : '本期解除期限：' + G.endDate(p.withdraw_until) + '24時；本期使用期間屆滿：' + G.endDate(p.ends_at) + '24時。');
+          : '本期解除期限：' + G.endDate(p.withdraw_until) + '24時；本期使用期間屆滿：' + G.startText(p.ends_at) + '。');
       }
     } else if (p.merchant_trade_no) out.push('訂單編號：' + p.merchant_trade_no);
     return out;
@@ -134,6 +136,7 @@
     const G = L();
     const sec = h('div', { class: 'me-bill-sec me-pay-legal' }, h('p', { class: 'me-bill-h' }, '解除及退款'));
     G.withdraw.forEach(t => sec.append(h('p', { class: 'me-pay-law' }, t)));
+    if (plans.some(p => p.purchase_mode === 'auto')) sec.append(h('p', { class: 'me-pay-law' }, G.withdrawAuto));
     ['student', 'teacher'].filter(k => plans.some(p => p.item === k)).forEach(k => sec.append(h('p', { class: 'me-pay-law' }, G.startUse[k])));
     sec.append(h('p', { class: 'me-pay-law' }, G.contact));
     return sec;

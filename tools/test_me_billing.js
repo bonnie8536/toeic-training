@@ -46,7 +46,7 @@ async function draw(o) { const L = load(o); await L.M.fill(L.panel, L.ctx.CLOUD,
 
 const STUDENT = { payment_id: 'p-stu', item: 'student', months: 1, seats: null, amount: 199, method: 'newebpay', status: 'paid',
   merchant_trade_no: 'S2611261523ABCDEFG', paid_at: '2026-11-26T07:23:00Z', created_at: '2026-11-26T07:20:00Z', refunded_at: null, refund_amount: null,
-  consent_version: 'terms-2026-10-17', purchase_mode: null, starts_at: '2026-11-26T07:23:00Z', ends_at: '2026-12-26T16:00:00Z', revoked_at: null,
+  consent_version: 'terms-2099-01-01', purchase_mode: null, starts_at: '2026-11-26T07:23:00Z', ends_at: '2026-12-26T16:00:00Z', revoked_at: null,
   withdraw_until: '2026-12-03T16:00:00Z', first_used_at: null, refund_request: null, refundable_unused: true };
 const TEACHER = Object.assign({}, STUDENT, { payment_id: 'p-tea', item: 'teacher', seats: 30, amount: 890, merchant_trade_no: 'S2611270000TEACHER',
   paid_at: '2026-11-27T02:00:00Z', starts_at: '2026-12-26T16:00:00Z', ends_at: '2027-01-26T16:00:00Z', withdraw_until: '2027-01-03T16:00:00Z',
@@ -120,10 +120,10 @@ const cases = {
   '5 下載條款連結:格式不對或沒有固定網址頁不放;有的才放(新分頁);伺服器的字是文字節點': async () => {
     const bad = Object.assign({}, STUDENT, { consent_version: 'javascript:alert(1)', merchant_trade_no: '<img src=x onerror=alert(1)>' });
     const L1 = await draw({ data: data(STUDENT, bad) });
-    const L2 = await draw({ data: data(STUDENT, bad), snapshots: ['terms-2026-10-17', 'javascript:alert(1)'] });
+    const L2 = await draw({ data: data(STUDENT, bad), snapshots: ['terms-2099-01-01', 'javascript:alert(1)'] });
     const links2 = L2.panel.byClass('me-pay-terms');
     const html = L2.panel.find(n => n._html).length;
-    const ok = L1.panel.byClass('me-pay-terms').length === 0 && links2.length === 1 && links2[0].attrs.href === 'terms-2026-10-17.html'
+    const ok = L1.panel.byClass('me-pay-terms').length === 0 && links2.length === 1 && links2[0].attrs.href === 'terms-2099-01-01.html'
       && links2[0].attrs.target === '_blank' && links2[0].attrs.rel === 'noopener' && html === 0
       && L2.panel.textContent.includes('訂單編號：<img src=x onerror=alert(1)>');
     return { ok, detail: JSON.stringify({ l1: L1.panel.byClass('me-pay-terms').length, l2: links2.map(a => a.attrs.href), html }) };
@@ -155,6 +155,30 @@ const cases = {
     const rows = sec.byClass('me-bill-list')[0].children.map(n => n.textContent);
     const ok = JSON.stringify(rows) === JSON.stringify(['學生方案（付費）：2026年11月26日15時23分起至2026年12月26日24時止', '老師方案（贈送，10位以內）：2026年11月26日15時23分起，無期限']);
     return { ok, detail: JSON.stringify(rows) };
+  },
+  '1b 升級時被切短的原方案:屆滿不是臺北 0 時的,使用期間與付款紀錄寫到幾時幾分(服務條款第十三條第四項:顯示實際之使用期間)': async () => {
+    const cut = Object.assign({}, TEACHER, { payment_id: 'p-cut', seats: 10, amount: 390, merchant_trade_no: 'S2612101530CUTTEST', paid_at: '2026-12-10T13:30:00Z',
+      starts_at: '2026-12-10T13:30:00Z', ends_at: '2026-12-12T13:30:00Z', withdraw_until: '2026-12-18T16:00:00Z', first_used_at: null, refundable_unused: false });
+    const grants = [{ kind: 'teacher', source: 'paid', seats: 10, starts_at: '2026-12-10T13:30:00Z', ends_at: '2026-12-12T13:30:00Z', revoked_at: null }];
+    const L = await draw({ data: Object.assign(data(cut), { grants }) });
+    const rows = L.panel.byClass('me-bill-sec')[0].byClass('me-bill-list')[0].children.map(n => n.textContent);
+    const lines = linesOf(L.panel.byClass('me-pay')[0]);
+    const want = ['方案：老師方案（學生名額10位）', '金額：新臺幣390元', '使用期間：2026年12月10日21時30分起至2026年12月12日21時30分止',
+      '訂單編號：S2612101530CUTTEST', '本期解除期限：2026年12月18日24時；本期使用期間屆滿：2026年12月12日21時30分。'];
+    const ok = JSON.stringify(rows) === JSON.stringify(['老師方案（付費，10位以內）：2026年12月10日21時30分起至2026年12月12日21時30分止'])
+      && JSON.stringify(lines) === JSON.stringify(want);
+    return { ok, detail: JSON.stringify({ rows, lines }) };
+  },
+  '1c 自動續訂的付款寫「本期金額」;解除及退款之說明之後加「自動續訂之各期，分別適用前三段。」;單次購買照舊': async () => {
+    const auto = Object.assign({}, STUDENT, { payment_id: 'p-auto', purchase_mode: 'auto' });
+    const L = await draw({ data: data(auto) });
+    const L2 = await draw({ data: data(STUDENT) });
+    const law = L.panel.byClass('me-pay-law').map(n => n.textContent), law2 = L2.panel.byClass('me-pay-law').map(n => n.textContent);
+    const G = L.G;
+    const ok = linesOf(L.panel.byClass('me-pay')[0])[1] === '本期金額：新臺幣199元' && linesOf(L2.panel.byClass('me-pay')[0])[1] === '金額：新臺幣199元'
+      && JSON.stringify(law) === JSON.stringify(G.withdraw.concat([G.withdrawAuto, G.startUse.student, G.contact]))
+      && JSON.stringify(law2) === JSON.stringify(G.withdraw.concat([G.startUse.student, G.contact]));
+    return { ok, detail: JSON.stringify({ a: linesOf(L.panel.byClass('me-pay')[0])[1], law: law.length, law2: law2.length }) };
   },
   '2e 全額退款的金額照伺服器算的(升級返還已退時扣掉)': async () => {
     const p = Object.assign({}, STUDENT, { refund_full_amount: 150 });

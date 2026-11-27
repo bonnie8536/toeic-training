@@ -1,0 +1,131 @@
+/* 課程題的公開索引(data/bank-meta-db.js)與產生工具(tools/bank_meta_db.js):node tools/test_bank_meta_db.js
+   假題目在 tools/fixtures/bank_db/items.json(題文都寫「測試」),產出的樣子在 tools/fixtures/bank_db/meta-db.js。 */
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const vm = require('vm');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const REPO = path.join(__dirname, '..');
+const TOOL = path.join(__dirname, 'bank_meta_db.js');
+const FIX = path.join(__dirname, 'fixtures', 'bank_db');
+const HAVE = fs.existsSync(TOOL);
+const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const J = JSON.stringify;
+const M = HAVE ? require('./bank_meta_db.js') : null;
+const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { cwd: REPO, encoding: 'utf8' });
+function tmp(fn) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bank-meta-db-'));
+  try { return fn(d); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
+function load(files) {
+  const ctx = {};
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  files.forEach((f) => vm.runInContext(read(f), ctx));
+  return ctx;
+}
+const T = {};
+
+T['用現有題庫跑同一套算法,每一筆跟 data/bank-meta.js 一樣(P7 多 ptypes),輸出格式也一樣'] = () => {
+  const c = load(['data/part5.js', 'data/part6.js', 'data/part7.js', 'data/listening.js', 'data/bank-meta.js']);
+  const L = c.TOEIC.listening;
+  const all = [].concat(L.p1, L.p2, L.p3, L.p4, c.TOEIC.part5, c.TOEIC.part6, c.TOEIC.part7);
+  const rows = all.map(M.rowOf);
+  const strip = rows.map((r) => { const o = Object.assign({}, r); delete o.ptypes; return o; });
+  const same = J(strip) === J(c.BANK_META.items);
+  const text = M.render(strip).replace('window.BANK_META_DB = ', 'window.BANK_META = ');
+  const fmt = text === read('data/bank-meta.js').replace(/\r\n/g, '\n');
+  const bad = rows.filter((r) => M.rowProblems(r).length);
+  const pt = rows.filter((r) => r.part === '7').every((r, i) => J(r.ptypes) === J(c.TOEIC.part7[i].passages.map((p) => p.type)));
+  return { ok: same && fmt && !bad.length && pt, detail: J({ same, fmt, bad: bad.slice(0, 2).map((r) => r.id), pt }) };
+};
+T['repo 裡的 data/bank-meta-db.js 是空索引,跟 --empty 產生的一樣;格式檢查通過'] = () => {
+  const a = run('--empty', '--check');
+  const b = run('--check');
+  const c = load(['data/bank-meta-db.js']);
+  return { ok: a.status === 0 && b.status === 0 && c.BANK_META_DB.v === 1 && J(c.BANK_META_DB.items) === '[]', detail: J([a.status, b.status, a.stdout.trim()]) };
+};
+T['假題目產生的索引欄位正確、照 Part 排、跟 tools/fixtures/bank_db/meta-db.js 一樣;不含題文'] = () => tmp((d) => {
+  const out = path.join(d, 'm.js');
+  const r = run('--src', path.join(FIX, 'items.json'), '--out', out);
+  const text = fs.readFileSync(out, 'utf8');
+  const items = JSON.parse(fs.readFileSync(path.join(FIX, 'items.json'), 'utf8'));
+  const leak = [];
+  const walk = (v, k) => {
+    if (typeof v === 'string') { if (['id', 'difficulty', 'category', 'type', 'format', 'passageType', 'label', 't', 'who', 'time', 's', 'accent'].indexOf(k) < 0 && text.indexOf(v) > -1) leak.push(k); return; }
+    if (Array.isArray(v)) v.forEach((x) => walk(x, k));
+    else if (v && typeof v === 'object') Object.keys(v).forEach((kk) => walk(v[kk], kk));
+  };
+  items.forEach((x) => walk(x, ''));
+  const c = {};
+  c.window = c;
+  vm.createContext(c);
+  vm.runInContext(text, c);
+  const rows = c.BANK_META_DB.items;
+  const parts = rows.map((r) => r.part).join('');
+  const ok = r.status === 0 && text === fs.readFileSync(path.join(FIX, 'meta-db.js'), 'utf8').replace(/\r\n/g, '\n') && !leak.length && parts === '1223455677'
+    && rows.find((r) => r.id === 'l2-zz02').canYou === true && J(rows.find((r) => r.id === 'p7-zz02').ptypes) === J(['email', 'text message chain'])
+    && !/測試/.test(text) && !/accent|photoAlt|title|media|answer|options/.test(text);
+  return { ok, detail: J({ status: r.status, leak, parts }) };
+});
+T['擋下:跟題庫或淘汰題號重複、自己重複、格式不對、組的小題數不對、P6 空格號不照順序;不寫檔,訊息只有題號與欄位名'] = () => tmp((d) => {
+  const items = JSON.parse(fs.readFileSync(path.join(FIX, 'items.json'), 'utf8'));
+  const base = items[5];
+  const cases = {
+    bank: Object.assign({}, base, { id: 'p5-b1-01' }),
+    retired: Object.assign({}, items[1], { id: 'l2-02' }),
+    self: base,
+    fmt: Object.assign({}, base, { id: 'P5-ZZ9' }),
+    size: Object.assign({}, items[3], { id: 'l3-zz09', questions: items[3].questions.slice(0, 2) }),
+    num: Object.assign({}, items[7], { id: 'p6-zz09', questions: items[7].questions.map((q, i) => Object.assign({}, q, { num: i === 2 ? 9 : q.num })) }),
+    p7: Object.assign({}, items[8], { id: 'p7-zz09', questions: items[8].questions.slice(0, 1) }),
+  };
+  const bad = [];
+  Object.keys(cases).forEach((k) => {
+    const f = path.join(d, k + '.json');
+    const out = path.join(d, k + '.js');
+    fs.writeFileSync(f, J(k === 'self' ? [base, base] : [base, cases[k]].filter((x, i) => k !== 'bank' || i)));
+    const r = run('--src', f, '--out', out);
+    if (r.status !== 1 || fs.existsSync(out) || /測試/.test(r.stdout + r.stderr) || !/不能放進索引/.test(r.stdout)) bad.push(k + ' ' + r.status);
+  });
+  return { ok: !bad.length, detail: bad.join(' | ') };
+});
+T['--check 抓得到手改;資料夾也能當 --src(照檔名順序讀)'] = () => tmp((d) => {
+  const out = path.join(d, 'm.js');
+  fs.copyFileSync(path.join(FIX, 'items.json'), path.join(d, 'a.json'));
+  const w = run('--src', d, '--out', out);
+  const same = run('--src', d, '--out', out, '--check');
+  fs.writeFileSync(out, fs.readFileSync(out, 'utf8').replace('"中級"', '"進階"'));
+  const diff = run('--src', d, '--out', out, '--check');
+  const fmt = run('--check', '--out', out);
+  return { ok: w.status === 0 && same.status === 0 && diff.status === 1 && fmt.status === 0, detail: J([w.status, same.status, diff.status, fmt.status]) };
+});
+T['格式檢查:手改出題文欄位、長句子、重複題號時 --check 不通過'] = () => tmp((d) => {
+  const bad = [
+    '{"id":"p5-zz01","part":"5","difficulty":"中級","category":"詞性變化","question":"測試"}',
+    '{"id":"p5-zz01","part":"5","difficulty":"中級","category":"this is a long sentence"}',
+    '{"id":"p5-zz01","part":"5","difficulty":"中級","category":"詞性變化"},\n{"id":"p5-zz01","part":"5","difficulty":"中級","category":"詞性變化"}',
+  ];
+  const r = bad.map((row, i) => {
+    const out = path.join(d, i + '.js');
+    fs.writeFileSync(out, 'window.BANK_META_DB = {"v": 1, "items": [\n' + row + '\n]};\n');
+    return run('--check', '--out', out).status;
+  });
+  return { ok: r.every((s) => s === 1), detail: J(r) };
+});
+
+(() => {
+  let pass = 0;
+  const names = Object.keys(T);
+  for (const name of names) {
+    let r;
+    try { r = T[name](); } catch (e) { r = { ok: false, detail: '丟錯:' + (e && e.message) }; }
+    if (!r.ok && !HAVE) r.detail = '(還沒有 tools/bank_meta_db.js)' + r.detail;
+    if (r.ok) pass++;
+    console.log((r.ok ? 'PASS ' : 'FAIL ') + name + '  →  ' + String(r.detail).slice(0, 400));
+  }
+  console.log(pass + ' / ' + names.length + ' 通過');
+  process.exit(pass === names.length ? 0 : 1);
+})();

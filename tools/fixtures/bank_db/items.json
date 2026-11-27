@@ -1,0 +1,352 @@
+[
+ {
+  "id": "l1-zz01",
+  "difficulty": "基礎",
+  "photoPrompt": "測試照片提示",
+  "photoAlt": "測試照片",
+  "options": [
+   "測試選項 A",
+   "測試選項 B",
+   "測試選項 C",
+   "測試選項 D"
+  ],
+  "answer": 1,
+  "explanation": "測試詳解",
+  "transcriptZh": "測試翻譯"
+ },
+ {
+  "id": "l2-zz01",
+  "difficulty": "基礎",
+  "category": "WH問句",
+  "accent": "US",
+  "question": "測試題一",
+  "options": [
+   "測試選項 A",
+   "測試選項 B",
+   "測試選項 C"
+  ],
+  "answer": 0,
+  "explanation": "測試詳解",
+  "transcriptZh": "測試翻譯"
+ },
+ {
+  "id": "l2-zz02",
+  "difficulty": "基礎",
+  "category": "WH問句",
+  "accent": "US",
+  "question": "Could you 測試題二",
+  "options": [
+   "測試選項 A",
+   "測試選項 B",
+   "測試選項 C"
+  ],
+  "answer": 0,
+  "explanation": "測試詳解",
+  "transcriptZh": "測試翻譯"
+ },
+ {
+  "id": "l3-zz01",
+  "difficulty": "基礎",
+  "title": "測試對話",
+  "dialogue": [
+   {
+    "s": "W",
+    "text": "測試對話一"
+   }
+  ],
+  "questions": [
+   {
+    "q": "測試小題1",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 0,
+    "explanation": "測試詳解1"
+   },
+   {
+    "q": "測試小題2",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 1,
+    "explanation": "測試詳解2"
+   },
+   {
+    "q": "測試小題3",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 2,
+    "explanation": "測試詳解3"
+   }
+  ],
+  "transcriptZh": "測試翻譯"
+ },
+ {
+  "id": "l4-zz01",
+  "difficulty": "基礎",
+  "type": "電話留言",
+  "speaker": "F",
+  "talk": "測試獨白",
+  "questions": [
+   {
+    "q": "測試小題1",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 0,
+    "explanation": "測試詳解1"
+   },
+   {
+    "q": "測試小題2",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 1,
+    "explanation": "測試詳解2"
+   },
+   {
+    "q": "測試小題3",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 2,
+    "explanation": "測試詳解3"
+   }
+  ],
+  "transcriptZh": "測試翻譯"
+ },
+ {
+  "id": "p5-zz01",
+  "difficulty": "中級",
+  "category": "詞性變化",
+  "question": "測試題一 -------",
+  "options": [
+   "測試選項 A",
+   "測試選項 B",
+   "測試選項 C",
+   "測試選項 D"
+  ],
+  "answer": 2,
+  "translation": "測試翻譯",
+  "explanation": "測試詳解"
+ },
+ {
+  "id": "p5-zz02",
+  "difficulty": "中級",
+  "category": "詞性變化",
+  "question": "測試題一 -------",
+  "options": [
+   "測試選項 A",
+   "測試選項 B",
+   "測試選項 C",
+   "測試選項 D"
+  ],
+  "answer": 2,
+  "translation": "測試翻譯",
+  "explanation": "測試詳解"
+ },
+ {
+  "id": "p6-zz01",
+  "passageType": "email",
+  "title": "測試文章",
+  "passage": "測試文章 {{1}} {{2}} {{3}} {{4}}",
+  "questions": [
+   {
+    "num": 1,
+    "type": "詞彙",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 0,
+    "explanation": "測試詳解"
+   },
+   {
+    "num": 2,
+    "type": "詞彙",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 1,
+    "explanation": "測試詳解"
+   },
+   {
+    "num": 3,
+    "type": "詞彙",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 2,
+    "explanation": "測試詳解"
+   },
+   {
+    "num": 4,
+    "type": "詞彙",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 3,
+    "explanation": "測試詳解"
+   }
+  ],
+  "translation": "測試翻譯"
+ },
+ {
+  "id": "p7-zz01",
+  "format": "single",
+  "passages": [
+   {
+    "type": "email",
+    "label": "",
+    "content": "測試文章 一 二 三"
+   }
+  ],
+  "questions": [
+   {
+    "q": "測試小題1",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 0,
+    "explanation": "測試詳解1"
+   },
+   {
+    "q": "測試小題2",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 1,
+    "explanation": "測試詳解2"
+   },
+   {
+    "q": "測試小題3",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 2,
+    "explanation": "測試詳解3"
+   }
+  ],
+  "translation": "測試翻譯"
+ },
+ {
+  "id": "p7-zz02",
+  "format": "double",
+  "passages": [
+   {
+    "type": "email",
+    "label": "",
+    "content": "測試文章 一 二"
+   },
+   {
+    "type": "text message chain",
+    "label": "",
+    "blocks": [
+     {
+      "t": "msg",
+      "who": "A",
+      "time": "9:00",
+      "text": "測試訊息 一"
+     }
+    ]
+   }
+  ],
+  "questions": [
+   {
+    "q": "測試小題1",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 0,
+    "explanation": "測試詳解1"
+   },
+   {
+    "q": "測試小題2",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 1,
+    "explanation": "測試詳解2"
+   },
+   {
+    "q": "測試小題3",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 2,
+    "explanation": "測試詳解3"
+   },
+   {
+    "q": "測試小題4",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 3,
+    "explanation": "測試詳解4"
+   },
+   {
+    "q": "測試小題5",
+    "options": [
+     "測試選項 A",
+     "測試選項 B",
+     "測試選項 C",
+     "測試選項 D"
+    ],
+    "answer": 0,
+    "explanation": "測試詳解5"
+   }
+  ],
+  "translation": "測試翻譯"
+ }
+]

@@ -6,15 +6,18 @@
    正規化(產生與比對共用 normalize):Unicode NFKC、轉小寫;英文只留 a–z、0–9 與 ',其他換成空白;中文只留漢字(去掉標點與空白)。
    一句話的指紋:英文 8 字以上取每個連續 8 字的窗,4–7 字整句一個窗,少於 4 字不取;中文 12 字以上取每個連續 12 字,6–11 字整句,少於 6 字不取。
      每個窗 sha256('w|' + 字數 + '|' + 文字) 或 sha256('c|' + 字數 + '|' + 文字) 取前 16 碼。
-   掃哪裡:git 追蹤的檔與沒追蹤也沒忽略的檔(整份正規化後算窗,跨行也算,換算回行號);還沒推送的提交(origin/main..HEAD,含合併提交)新增的行;
-     二進位檔不比文字,改比整檔雜湊;課程題索引(data/bank-meta-db.js)裡的題號,audio/<題號>.mp3、img/listening/<題號>.jpg 都不可以存在。
+   比對前先把 \uXXXX 轉回字、拿掉 HTML 標籤。比對不到的(已知的限制):base64 之類的編碼、只貼選項(選項太短不取窗)。
+   掃哪裡:git 追蹤的檔與沒追蹤也沒忽略的檔(整份正規化後算窗,跨行也算,換算回行號);還沒推送的提交(origin/main..HEAD,含合併提交)新增的行與提交訊息;
+     二進位檔不比文字,改比整檔雜湊;課程題索引(data/bank-meta-db.js)裡的題號,audio/<題號>.mp3、img/listening/<題號>.jpg(.webp、.png)都不可以存在。
    命中時只印檔名與行號,不印文字、不印雜湊。
-   用法:node tools/new_item_guard.js(工作目錄加還沒推送的提交);node tools/new_item_guard.js --commits -- <rev>...(只掃指定的提交)。
-   沒設環境變數、檔案不存在或是空的:略過比對並說明;課程題索引裡有題號時,略過也算失敗(有課程題就一定要比對)。 */
+   用法:node tools/new_item_guard.js(工作目錄加還沒推送的提交);node tools/new_item_guard.js --commits [--remote <遠端>] -- <rev>...(推送前:只掃要推的提交,
+     看的是要推的那個提交裡的索引、不是工作目錄;用題號命名的音檔、照片不靠指紋檔也擋)。
+   沒設環境變數、檔案不存在或是空的:略過比對並說明;課程題索引裡有題號時,略過也算失敗(有課程題就一定要比對),推送前也一樣。 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const vm = require('vm');
 const { execFileSync } = require('child_process');
 
 const REPO = path.join(__dirname, '..');
@@ -25,9 +28,15 @@ const HAN = /[㐀-䶿一-鿿豈-﫿]/g;
 const sha = typeof crypto.hash === 'function' ? (s) => crypto.hash('sha256', s) : (s) => crypto.createHash('sha256').update(s).digest('hex');
 const h16 = (s) => sha(s).slice(0, 16);
 
+/* 比對前:\uXXXX 轉回字;HTML 標籤拿掉(段落、換行這類換成空白,其他直接拿掉,字中間夾標籤也連得起來) */
+const BLOCK_TAG = /^<\/?(br|p|div|li|ul|ol|tr|td|th|h[1-6]|section|article|blockquote)\b/i;
+function plain(s) {
+  return s.replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/<\/?[a-zA-Z][^<>]{0,200}>/g, (m) => (BLOCK_TAG.test(m) ? ' ' : ''));
+}
 /* 一段文字 → { en: [英文字], zh: [漢字] } */
 function normalize(text) {
-  const t = String(text || '').normalize('NFKC').toLowerCase().replace(/[‘’ʼ]/g, "'");
+  const t = plain(String(text || '')).normalize('NFKC').toLowerCase().replace(/[‘’ʼ]/g, "'");
   const en = t.replace(/[^a-z0-9']+/g, ' ').split(' ').map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean);
   const zh = t.match(HAN) || [];
   return { en, zh };
@@ -102,21 +111,39 @@ function textHits(text, fp) {
   if (fp.tokens.length) String(text).split('\n').forEach((l, i) => { if (fp.tokens.some((t) => l.indexOf(t) > -1)) lines.add(i + 1); });
   return Array.from(lines).sort((x, y) => x - y);
 }
+/* 課程題索引(data/bank-meta-db.js 的內容)裡的題號;讀不懂回 null */
+const META_FILE = 'data/bank-meta-db.js';
+function idsOfMeta(text) {
+  const ctx = {};
+  ctx.window = ctx;
+  try { vm.runInNewContext(String(text), ctx, { timeout: 2000 }); } catch (e) { return null; }
+  const M = ctx.BANK_META_DB;
+  if (!M || !Array.isArray(M.items)) return null;
+  return M.items.map((r) => r && r.id).filter((x) => typeof x === 'string');
+}
+/* 用題號命名的音檔、照片的路徑 */
+const MEDIA_OF = (id) => ['audio/' + id + '.mp3'].concat(['jpg', 'webp', 'png'].map((x) => 'img/listening/' + id + '.' + x));
 /* 課程題索引裡的題號,音檔、照片不可以用題號放在 repo 裡 */
 function idMediaHits(repo, files) {
   let ids = [];
-  try { ids = require('./bank_meta_db.js').readFile(path.join(repo, 'data', 'bank-meta-db.js')).rows.map((r) => r.id).filter((x) => typeof x === 'string'); } catch (e) { ids = []; }
+  try { ids = idsOfMeta(fs.readFileSync(path.join(repo, META_FILE), 'utf8')) || []; } catch (e) { ids = []; }
   const have = new Set(files);
   const out = [];
-  ids.forEach((id) => ['audio/' + id + '.mp3', 'img/listening/' + id + '.jpg'].forEach((p) => {
+  ids.forEach((id) => MEDIA_OF(id).forEach((p) => {
     if (have.has(p) || fs.existsSync(path.join(repo, p))) out.push({ file: p, line: 0, why: '課程題的音檔或照片' });
   }));
   return { ids, hits: out };
 }
-/* 提交裡新增的行(含合併提交)與新增的二進位檔 → 命中 */
-function commitHits(repo, revs, fp) {
+/* 提交裡新增的行(含合併提交)、提交訊息、新增的二進位檔 → 命中;ids(選填)是要推的頭的索引題號,用題號命名的音檔、照片一律算命中 */
+function commitHits(repo, revs, fp, ids) {
   const g = gitIn(repo);
   const hits = [];
+  const msgs = g(['log', '-m', '--format=%x00%h%x01%B', ...revs, '--']).toString('utf8');
+  msgs.split('\0').filter(Boolean).forEach((part) => {
+    const cut = part.indexOf('\x01');
+    if (cut < 0) return;
+    if (textHits(part.slice(cut + 1), fp).length) hits.push({ file: '', commit: part.slice(0, cut).trim(), line: 0, msg: true });
+  });
   const log = g(['log', '-p', '-m', '--no-color', '--no-ext-diff', '--no-renames', '--format=commit %h', ...revs, '--']).toString('utf8');
   let commit = '', file = '', buf = [];
   const flush = () => {
@@ -130,17 +157,19 @@ function commitHits(repo, revs, fp) {
     if (file && l.startsWith('+')) buf.push(l.slice(1));
   });
   flush();
-  if (fp.files.size) {
+  const named = new Set([].concat(...(ids || []).map(MEDIA_OF)));
+  if (fp.files.size || named.size) {
     const raw = g(['log', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=commit %h', ...revs, '--']).toString('utf8');
     raw.split('\n').forEach((l) => {
       if (l.startsWith('commit ')) { commit = l.slice(7).trim(); return; }
       const m = /^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [AM]\t(.+)$/.exec(l);
-      if (!m || !BIN.test(m[2]) || /^0+$/.test(m[1])) return;
-      if (fp.files.has(sha(g(['cat-file', 'blob', m[1]])))) hits.push({ file: m[2], commit, line: 0 });
+      if (!m || /^0+$/.test(m[1])) return;
+      if (named.has(m[2])) { hits.push({ file: m[2], commit, line: 0, why: '課程題的音檔或照片' }); return; }
+      if (fp.files.size && BIN.test(m[2]) && fp.files.has(sha(g(['cat-file', 'blob', m[1]])))) hits.push({ file: m[2], commit, line: 0 });
     });
   }
   const seen = new Set();
-  return hits.filter((x) => { const k = x.file + '|' + x.commit; if (seen.has(k)) return false; seen.add(k); return true; });
+  return hits.filter((x) => { const k = x.file + '|' + x.commit + '|' + !!x.msg; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 /* 工作目錄(加還沒推送的提交)→ { skipped, ids, hits, unpushed } */
 function scanRepo(repo, fp, opt) {
@@ -158,7 +187,7 @@ function scanRepo(repo, fp, opt) {
   if (!(opt && opt.noCommits)) {
     let base = null;
     try { base = gitIn(repo)(['rev-parse', '--verify', '--quiet', 'origin/main']).toString('utf8').trim(); } catch (e) { base = null; }
-    if (base) { const c = commitHits(repo, [base + '..HEAD'], fp); hits.push(...c); unpushed = c.length; }
+    if (base) { const c = commitHits(repo, [base + '..HEAD'], fp, media.ids); hits.push(...c); unpushed = c.length; }
   }
   return { skipped: null, ids: media.ids, hits, unpushed };
 }
@@ -177,7 +206,7 @@ function publishedPrints(repo, ref) {
   });
   return out;
 }
-const where = (h) => (h.commit ? '提交 ' + h.commit + ' 的 ' + h.file : h.file + (h.line ? ':' + h.line : ''));
+const where = (h) => (h.msg ? '提交 ' + h.commit + ' 的提交訊息' : h.commit ? '提交 ' + h.commit + ' 的 ' + h.file : h.file + (h.line ? ':' + h.line : ''));
 /* 給 tools/check_release.js:{ lines: [要印的字], fail } */
 function releaseCheck(repo, env) {
   const fp = loadPrints(env);
@@ -192,20 +221,47 @@ function releaseCheck(repo, env) {
   return { lines, fail: r.hits.length > 0 || (!!r.skipped && r.ids.length > 0), result: r };
 }
 
-module.exports = { normalize, stringPrints, textPrints, loadPrints, scanRepo, commitHits, publishedPrints, releaseCheck, ENV_NAME, BIN };
+/* 推送前(--commits [--remote <名稱>] -- <rev>...):掃要推的提交;已經在那個遠端追蹤分支上的提交不重掃。
+   要推的頭(不帶 ^ 的 rev)的課程題索引有題號時:沒設指紋檔、檔案不存在或是空的一律失敗;索引讀不懂也失敗。→ { lines, fail } */
+function commitCheck(repo, argv, env) {
+  const sep = argv.indexOf('--');
+  const ri = argv.indexOf('--remote');
+  const remote = ri > -1 && (sep < 0 || ri < sep) ? argv[ri + 1] : '';
+  const revs = sep > -1 ? argv.slice(sep + 1) : [];
+  if (!revs.length) return { lines: ['沒有要掃的提交。'], fail: false };
+  const g = gitIn(repo);
+  const lines = [];
+  const remotes = g(['remote']).toString('utf8').split('\n').map((x) => x.trim()).filter(Boolean);
+  const not = remote && remotes.indexOf(remote) > -1 ? ['--not', '--remotes=' + remote] : [];
+  if (remote && !not.length) lines.push('注意:沒有叫 ' + remote + ' 的遠端,這次掃全部要推的提交。');
+  const ids = new Set();
+  let unreadable = false;
+  revs.filter((r) => r[0] !== '^').forEach((rev) => {
+    let text = null;
+    try { text = g(['show', rev + ':' + META_FILE]).toString('utf8'); } catch (e) { text = null; }   // 這個提交沒有索引檔
+    if (text === null) return;
+    const list = idsOfMeta(text);
+    if (!list) { unreadable = true; return; }
+    list.forEach((id) => ids.add(id));
+  });
+  if (unreadable) lines.push('要推的提交裡的 ' + META_FILE + ' 讀不懂,沒辦法確認有沒有課程題。');
+  const fp = loadPrints(env);
+  const hits = commitHits(repo, revs.concat(not), fp, Array.from(ids));
+  hits.slice(0, 30).forEach((h) => lines.push((h.why || '新題的題文') + '出現在要推的提交:' + where(h)));
+  if (fp.skipped) {
+    lines.push('注意:' + fp.skipped + ',沒有比對新題的題文。');
+    if (ids.size) lines.push('要推的課程題索引裡有 ' + ids.size + ' 個題號,一定要比對:請設定 ' + ENV_NAME + '。');
+  }
+  return { lines, fail: hits.length > 0 || unreadable || (!!fp.skipped && ids.size > 0) };
+}
+
+module.exports = { normalize, stringPrints, textPrints, loadPrints, scanRepo, commitHits, commitCheck, publishedPrints, releaseCheck, ENV_NAME, BIN };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
   let out;
   try {
-    if (argv[0] === '--commits') {
-      const sep = argv.indexOf('--');
-      const revs = sep > -1 ? argv.slice(sep + 1) : [];
-      const fp = loadPrints();
-      if (fp.skipped) { console.log('注意:' + fp.skipped + ',沒有比對新題的題文。'); process.exit(0); }
-      const hits = revs.length ? commitHits(REPO, revs, fp) : [];
-      out = { lines: hits.map((h) => '新題的題文出現在 repo:' + where(h)), fail: hits.length > 0 };
-    } else out = releaseCheck(REPO);
+    out = argv[0] === '--commits' ? commitCheck(REPO, argv.slice(1)) : releaseCheck(REPO);
   } catch (e) {
     console.log('沒辦法比對新題的題文:' + String(e.message).split('\n')[0]);
     process.exit(2);

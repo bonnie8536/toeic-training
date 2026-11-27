@@ -5,8 +5,10 @@
 # 2. 掃這次真正要推的每個 commit 裡的檔案（node tools/secret_scan.js --commits），有像金鑰的字串就拒絕，
 #    並寫出是哪個 commit、哪個檔案。已經在這個遠端追蹤分支上的 commit 不重掃。不看工作目錄與暫存區：
 #    已經 commit、之後只在工作目錄刪掉的金鑰照樣會被擋；工作目錄裡還沒 commit 的東西不影響推送。
-# 3. 同一批 commit 比對課程題的題文（node tools/new_item_guard.js --commits）：指紋檔在 repo 外，用環境變數
-#    RUSHUP_NEW_ITEMS_FILE 指定；沒設就印提醒、照常推。命中就拒絕，只寫哪個 commit、哪個檔案。
+# 3. 同一批 commit 比對課程題的題文與提交訊息（node tools/new_item_guard.js --commits）：指紋檔在 repo 外，用環境變數
+#    RUSHUP_NEW_ITEMS_FILE 指定。要推的 commit 的課程題索引（data/bank-meta-db.js）是空的時，沒設就印提醒、照常推；
+#    索引有題號而沒設（或指紋檔讀不到）就拒絕。用索引題號命名的音檔、照片不靠指紋檔也拒絕。
+#    命中就拒絕，只寫哪個 commit、哪個檔案。已經在這個遠端追蹤分支上的 commit 不重掃。
 #    這個分支沒有 tools/new_item_guard.js 時印提醒、照常推。
 # 找不到 node 或 tools/secret_scan.js、列不出要推的 commit 時一律拒絕，避免沒檢查就推出去。
 
@@ -58,7 +60,7 @@ if [ ! -f "$top/tools/new_item_guard.js" ]; then
   echo "注意：這個分支沒有 tools/new_item_guard.js，這次沒有比對課程題的題文。" >&2
   exit 0
 fi
-if ! node "$top/tools/new_item_guard.js" --commits -- $revs >&2; then
+if ! node "$top/tools/new_item_guard.js" --commits --remote "$remote" -- $revs >&2; then
   echo "拒絕推送：要推的 commit 裡有課程題的題文，或沒辦法比對。" >&2
   exit 1
 fi

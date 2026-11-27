@@ -137,6 +137,24 @@ try {
   g(work, 'reset', '-q', '--hard', beforeQ);
   const rOk = pushEnv({ [G.ENV_NAME]: fpFile }, '-q', 'origin', 'main');
   check('設了指紋檔、commit 沒有新題的題文:照常推', rOk.status === 0, rOk.stderr);
+  /* 要推的提交的課程題索引有題號:沒設指紋檔就拒絕;用題號命名的音檔設了指紋檔也拒絕 */
+  const beforeM = remoteHead('refs/heads/main');
+  fs.mkdirSync(path.join(work, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'data', 'bank-meta-db.js'), 'window.BANK_META_DB = {"v": 1, "items": [\n{"id":"l2-zz99","part":"2","difficulty":"基礎","category":"WH問句","canYou":false}\n]};\n');
+  g(work, 'add', 'data/bank-meta-db.js');
+  g(work, 'commit', '-q', '-m', 'meta');
+  const rM = spawnSync('git', ['-C', work, ...ID, 'push', '-q', 'origin', 'main'], { encoding: 'utf8', env: noEnv });
+  check('要推的課程題索引有題號、沒設指紋檔:拒絕,遠端不變', rM.status !== 0 && remoteHead('refs/heads/main') === beforeM && rM.stderr.includes('一定要比對'), rM.stderr);
+  fs.mkdirSync(path.join(work, 'audio'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'audio', 'l2-zz99.mp3'), Buffer.from([1, 2, 3]));
+  g(work, 'add', 'audio/l2-zz99.mp3');
+  g(work, 'commit', '-q', '-m', 'media');
+  const rMedia = pushEnv({ [G.ENV_NAME]: fpFile }, '-q', 'origin', 'main');
+  check('用課程題題號命名的音檔(設了指紋檔):拒絕,遠端不變', rMedia.status !== 0 && remoteHead("refs/heads/main") === beforeM && rMedia.stderr.includes("audio/l2-zz99.mp3"), rMedia.stderr);
+  g(work, 'reset', '-q', '--hard', beforeM);
+  /* 推新分支:已經在遠端追蹤分支上的提交不重掃 */
+  const hookSrc = fs.readFileSync(path.join(TOOLS, 'hooks', 'pre-push'), 'utf8');
+  check('推送前檢查把遠端名稱交給 new_item_guard(--remote)', /new_item_guard\.js" --commits --remote "\$remote"/.test(hookSrc), '');
 
   const r7 = spawnSync(process.execPath, [path.join(TOOLS, 'install_hooks.js'), '--repo', work], { encoding: 'utf8' });
   fs.writeFileSync(hookPath, '#!/bin/sh\nexit 0\n');

@@ -130,6 +130,69 @@ T['tools/check_release.js 有接上:沒設 RUSHUP_NEW_ITEMS_FILE 時印提醒,�
   return { ok: /注意.*RUSHUP_NEW_ITEMS_FILE.*沒有比對新題的題文/.test(out) && !/新題的題文出現在|一定要比對/.test(out) && /new_item_guard/.test(src), detail: out.slice(0, 300) };
 };
 
+/* 推送前(--commits):看的是要推的那個提交,不是工作目錄 */
+const META_ONE = 'window.BANK_META_DB = {"v": 1, "items": [\n{"id":"l2-zz01","part":"2","difficulty":"基礎","category":"WH問句","canYou":false}\n]};\n';
+const check = (d, argv, env) => (typeof G.commitCheck === 'function' ? G.commitCheck(d, argv, env) : { lines: ['沒有 commitCheck'], fail: null });
+T['推送前:要推的提交的課程題索引有題號、沒設指紋檔或指紋檔不存在時拒絕;索引是空的時照常(只印提醒)'] = () => repo(({ d, g, w }) => {
+  const empty = check(d, ['--', 'HEAD', '^origin/main'], {});
+  w('data/bank-meta-db.js', META_ONE); g('add', '-A'); g('commit', '-q', '-m', 'meta');
+  const none = check(d, ['--', 'HEAD', '^origin/main'], {});
+  const lost = check(d, ['--', 'HEAD', '^origin/main'], { [G.ENV_NAME]: path.join(d, 'nope.json') });
+  /* 工作目錄把索引清空也一樣:看的是要推的那個提交 */
+  w('data/bank-meta-db.js', 'window.BANK_META_DB = {"v": 1, "items": [\n]};\n');
+  const dirty = check(d, ['--', 'HEAD', '^origin/main'], {});
+  const ok = empty.fail === false && empty.lines.some((l) => /注意/.test(l)) && none.fail === true && none.lines.some((l) => /一定要比對/.test(l)) && lost.fail === true && dirty.fail === true;
+  return { ok, detail: J([empty, none.lines, lost.lines, dirty.fail]) };
+});
+T['推送前:提交新增或改了用索引題號命名的音檔、照片(mp3、jpg、webp、png)就拒絕,不管有沒有設指紋檔;不是索引裡的題號不擋'] = () => repo(({ d, g, w }) => {
+  const p = prints(d, [SENT]);
+  w('data/bank-meta-db.js', META_ONE); g('add', '-A'); g('commit', '-q', '-m', 'meta');
+  const base = g('rev-parse', 'HEAD');
+  w('audio/l2-zz01.mp3', Buffer.from([0, 1, 2])); w('img/listening/l2-zz01.webp', Buffer.from([3, 4])); w('audio/l2-zz02.mp3', Buffer.from([5]));
+  g('add', '-A'); g('commit', '-q', '-m', 'media');
+  const a = check(d, ['--', 'HEAD', '^' + base], p.env);
+  g('rm', '-q', 'audio/l2-zz01.mp3', 'img/listening/l2-zz01.webp'); g('commit', '-q', '-m', 'rm');
+  const b = check(d, ['--', 'HEAD', '^origin/main'], p.env);
+  fs.rmSync(p.file);
+  const t = a.lines.join('\n');
+  const ok = a.fail === true && /audio\/l2-zz01\.mp3/.test(t) && /img\/listening\/l2-zz01\.webp/.test(t) && !/l2-zz02/.test(t) && b.fail === true && /audio\/l2-zz01\.mp3/.test(b.lines.join('\n'));
+  return { ok, detail: J([a.lines, b.lines]) };
+});
+T['推送前:提交訊息也比對,命中時寫是哪個提交的提交訊息,不印那句話'] = () => repo(({ d, g }) => {
+  const p = prints(d, [SENT]);
+  g('commit', '-q', '--allow-empty', '-m', 'fix', '-m', 'note: ' + SENT);
+  const r = check(d, ['--', 'HEAD', '^origin/main'], p.env);
+  fs.rmSync(p.file);
+  const h = g('rev-parse', '--short', 'HEAD');
+  const t = r.lines.join('\n');
+  return { ok: r.fail === true && t.indexOf('提交訊息') > -1 && t.indexOf(h.slice(0, 7)) > -1 && t.indexOf('parrot') < 0, detail: t };
+});
+T['推送前 --remote:已經在遠端追蹤分支上的提交不重掃(推新分支時不掃整段公開歷史)'] = () => repo(({ d, g, w }) => {
+  const p = prints(d, [SENT]);
+  w('pub.txt', SENT + '\n'); g('add', '-A'); g('commit', '-q', '-m', 'pub');
+  g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  g('remote', 'add', 'origin', d);
+  w('new.txt', 'clean\n'); g('add', '-A'); g('commit', '-q', '-m', 'new');
+  const head = g('rev-parse', 'HEAD');
+  const all = check(d, ['--', head], p.env);
+  const rem = check(d, ['--remote', 'origin', '--', head], p.env);
+  const odd = check(d, ['--remote', 'nope', '--', head], p.env);
+  fs.rmSync(p.file);
+  return { ok: all.fail === true && rem.fail === false && odd.fail === true, detail: J([all.lines, rem.lines, odd.lines]) };
+});
+T['比對前先拿掉 HTML 標籤、把 \\uXXXX 轉回字:字中間夾標籤、中文轉成跳脫碼照樣命中'] = () => repo(({ d, w }) => {
+  const p = prints(d, [SENT, SENT_ZH]);
+  const tagged = SENT.split(' ').map((x) => x.split('').join('<b></b>')).join(' <i></i>');
+  const esc = SENT_ZH.split('').map((c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+  w('t1.html', '<p>' + tagged + '</p>\n');
+  w('t2.json', '{"x":"' + esc + '"}\n');
+  w('t3.js', 'if (a < b && c > d) x();\n');
+  const r = G.releaseCheck(d, p.env);
+  fs.rmSync(p.file);
+  const t = r.lines.join('\n');
+  return { ok: /t1\.html:1/.test(t) && /t2\.json:1/.test(t) && !/t3\.js/.test(t), detail: t };
+});
+
 (() => {
   let pass = 0;
   const names = Object.keys(T);

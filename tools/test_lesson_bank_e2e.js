@@ -293,6 +293,26 @@ T['按開始時取不到題:斷線、逾時、登入失效不寫進度、回總�
   return '回總覽:login、offline、timeout;照常開:' + fell.join('、');
 };
 
+T['按開始時碰到雲端沒有的題:只重選有那幾題的區塊,其他區塊已經取到的題原樣留著(不重新洗牌、不白取)'] = async () => {
+  const lost = ids('5', 1, 30);
+  const c = bankCloud({ bank: { items: FAKE.items.filter((it) => lost.indexOf(it.id) < 0) } });   // 索引有、雲端沒有(例如匯入順序錯了)
+  const { u } = await learner(54, { cloud: c, allDone: true });
+  const p = await open5(u);
+  await overview(p);
+  await p.click('.lsn-go');
+  await p.wait("!document.querySelector('.lsn-steps')", '開始');
+  const first = c.bank.callsOf(u.id)[0].ids;
+  const st = await les(p, 5);
+  const kept = first.filter((id) => /^l[12]-/.test(id));
+  const now = dbIdsIn(st);
+  assert.ok(first.some((id) => lost.indexOf(id) > -1), '第一次有選到雲端沒有的題:' + J(first));
+  assert.ok(kept.length > 0 && kept.every((id) => now.indexOf(id) > -1), '聽力區塊取到的題原樣留著:' + J({ kept, now }));
+  assert.ok(!now.some((id) => lost.indexOf(id) > -1), '雲端沒有的題不在進度裡');
+  assert.strictEqual(new Set(now).size, now.length, '重選的區塊不跟留著的區塊重複:' + J(now));
+  noErrors(p, '重選');
+  return '第一次 ' + first.length + ' 題,留下聽力 ' + kept.length + ' 題,共取 ' + c.bank.callsOf(u.id).length + ' 次';
+};
+
 /* 已經開始的堂(選好的課程題這一台沒有) */
 const LIMIT_LINES = {
   day_limit: ['今天的課程題已到上限', '明天再接著上'], hour_limit: ['這一小時的課程題已到上限', '一小時後再按一次'],

@@ -318,7 +318,7 @@
     for (let k = 0; S.lesson.kind !== 'test' && LB; k++) {
       const r = await bankPrep(LB.idsOf(S.lesson, picked), btn);
       if (r.ok && (!r.gone.length || k >= 2)) break;
-      if (r.ok) { picked = await pickNew(t, pickCtx()); continue; }   // 選題時已知下架的不會再選到
+      if (r.ok) { picked = await repick(picked, r.gone); continue; }   // 選題時已知下架的不會再選到
       if (!r.retry) {
         S.note = null;   // 還沒寫進度,改用題庫題照常開,不寫通知列
         console.info('課程題取不到(' + r.error + '),這一堂改用題庫題');
@@ -343,6 +343,14 @@
     if (need && !need.some((id) => r.missing.indexOf(id) > -1)) { S.note = null; return true; }
     overview(true);
     return false;
+  }
+  /* 只重選有下架題的區塊(pickFixed 跳過已經有的區塊):其他區塊已經取到的題原樣留著 */
+  async function repick(state, gone) {
+    const pk = {};
+    Object.keys(state.pk || {}).forEach((k) => { if (!((state.pk[k].ids || []).some((id) => gone.indexOf(id) > -1))) pk[k] = state.pk[k]; });
+    const r = await P.pickFixed(S.lesson, Object.assign({}, state, { pk }), pickCtx());
+    if (r.need && r.need.length) console.info('選題不夠或放寬過：', r.need);
+    return r.state;
   }
   async function pickNew(t, c) {
     let picked;

@@ -113,6 +113,31 @@ try {
   const r6 = push('-q', 'origin', 'main');
   check('拿掉金鑰與備份 ref 之後,一般推送照常成功', r6.status === 0 && remoteHead('refs/heads/main') === g(work, 'rev-parse', 'HEAD'), r6.stderr);
 
+  /* 新題的題文(指紋檔在 repo 外,環境變數指定):沒設時印提醒、照常推;設了而要推的 commit 有那句話時拒絕,只寫檔名、不印那句話 */
+  const G = require('./new_item_guard.js');
+  fs.copyFileSync(path.join(TOOLS, 'new_item_guard.js'), path.join(work, 'tools', 'new_item_guard.js'));
+  g(work, 'add', 'tools/new_item_guard.js');
+  g(work, 'commit', '-q', '-m', 'guard');
+  const SENT = 'This sentence is a made up test line for the push check only.';
+  const fpFile = path.join(root, 'fp.json');
+  fs.writeFileSync(fpFile, JSON.stringify({ v: 1, kind: 'new-item-fingerprints', w: 8, c: 12, hashes: [...G.stringPrints(SENT)] }));
+  const pushEnv = (env, ...a) => spawnSync('git', ['-C', work, ...ID, 'push', ...a], { encoding: 'utf8', env: Object.assign({}, process.env, env) });
+  const noEnv = Object.assign({}, process.env); delete noEnv[G.ENV_NAME];
+  const rN = spawnSync('git', ['-C', work, ...ID, 'push', '-q', 'origin', 'main'], { encoding: 'utf8', env: noEnv });
+  check('沒設新題指紋檔:印提醒、照常推', rN.status === 0 && remoteHead('refs/heads/main') === g(work, 'rev-parse', 'HEAD') && rN.stderr.includes(G.ENV_NAME), rN.stderr);
+  const beforeQ = remoteHead('refs/heads/main');
+  fs.writeFileSync(path.join(work, 'q.txt'), 'note: ' + SENT + '\n');
+  g(work, 'add', 'q.txt');
+  g(work, 'commit', '-q', '-m', 'q');
+  fs.rmSync(path.join(work, 'q.txt'));
+  g(work, 'rm', '-q', '--cached', 'q.txt');
+  g(work, 'commit', '-q', '-m', 'rm q');
+  const rQ = pushEnv({ [G.ENV_NAME]: fpFile }, '-q', 'origin', 'main');
+  check('要推的 commit 有新題的題文(之後又刪掉也一樣):拒絕,遠端不變,只寫檔名不印那句話', rQ.status !== 0 && remoteHead('refs/heads/main') === beforeQ && rQ.stderr.includes('q.txt') && !rQ.stderr.includes('made up test line'), rQ.stderr);
+  g(work, 'reset', '-q', '--hard', beforeQ);
+  const rOk = pushEnv({ [G.ENV_NAME]: fpFile }, '-q', 'origin', 'main');
+  check('設了指紋檔、commit 沒有新題的題文:照常推', rOk.status === 0, rOk.stderr);
+
   const r7 = spawnSync(process.execPath, [path.join(TOOLS, 'install_hooks.js'), '--repo', work], { encoding: 'utf8' });
   fs.writeFileSync(hookPath, '#!/bin/sh\nexit 0\n');
   const r8 = spawnSync(process.execPath, [path.join(TOOLS, 'install_hooks.js'), '--repo', work], { encoding: 'utf8' });

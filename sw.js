@@ -3,7 +3,7 @@
    拿快取版頁面的那一頁,它的 JS、CSS 也先拿快取,而且那次晚到的新版頁面不存(頁面和 JS 要一起更新)。圖片先給快取、背景更新。
    快取以檔名為準,不同頁面共用的 JS、CSS 只會留最後抓到的那一版:所以**每次上線只要改到網頁檔案就把 V 換新**
    (node tools/check_release.js 會檢查,--fix 自動換),舊快取整批作廢,不會拿新版共用檔配舊版頁面。
-   不經手:跨網域(Supabase、jsDelivr、Google Fonts、Cloudflare)、非 GET、Range 請求、音檔、帶登入參數的頁面。
+   不經手:跨網域(Supabase、jsDelivr、Google Fonts、Cloudflare)、非 GET、Range 請求、音檔、/media/(課程題的音檔與照片)、帶登入參數的頁面。
    這裡不讀寫學生的進度資料,只刪自己 ss- 開頭的快取。 */
 const V = 'v20261127-0225';
 const PAGES = 'ss-pages-' + V;
@@ -68,6 +68,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (req.headers.has('range') || req.destination === 'audio' || req.destination === 'video' || url.pathname.startsWith('/audio/')) return;
+  if (url.pathname.startsWith('/media/')) return;   // 課程題的音檔與照片(之後放在同網域時):不進圖片快取
   if (req.mode === 'navigate') {
     if (AUTH_QS.test(url.search)) {   // 登入回來的網址:照樣走網路、不進快取;要用掉預先載入,不然瀏覽器會抓兩次
       event.respondWith((async () => (event.preloadResponse && (await event.preloadResponse.catch(noop))) || fetch(req))());

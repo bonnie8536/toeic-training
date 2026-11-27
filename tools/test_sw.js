@@ -146,6 +146,21 @@ async function t(name, fn) {
     ];
     for (const r of cases) { const ev = await fire(r); assert.strictEqual(ev.responded, null, 'responded to ' + r.url); }
   });
+  await t('course items: Supabase rpc POST/GET and a media host are not handled; same-origin /media/ image and audio not handled; /img/ still cached, /audio/ still passthrough', async () => {
+    const pass = [
+      mkReq('https://abc.supabase.co/rest/v1/rpc/bank_get', { method: 'POST', destination: '' }),
+      mkReq('https://abc.supabase.co/rest/v1/rpc/bank_rev', { destination: '' }),
+      mkReq('https://media.example.net/zz/p1.jpg', { destination: 'image' }),
+      mkReq('https://media.example.net/zz/a1.mp3', { destination: 'audio' }),
+      mkReq('/media/zz/p1.jpg', { destination: 'image' }),
+      mkReq('/media/zz/a1.mp3', { destination: '' }),
+      mkReq('/audio/l1-01.mp3', { destination: '' }),
+    ];
+    for (const r of pass) { const ev = await fire(r); assert.strictEqual(ev.responded, null, 'responded to ' + r.url); }
+    const ev = await fire(mkReq('/img/listening/l1-01.jpg', { destination: 'image' }));
+    assert.ok(ev.responded, '/img/ handled');
+    await ev.responded; await settle(ev);
+  });
   await t('navigate online: network response returned, cached under normalized key', async () => {
     net = { online: true, delay: 0, routes: {} };
     const ev = await fire(mkReq('/grammar?u=7#top', { mode: 'navigate', destination: 'document' }));

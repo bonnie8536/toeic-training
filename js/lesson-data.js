@@ -334,6 +334,7 @@
   }
   function secondsOf(e, meta) {
     const R = rules(), S = R.PRACTICE_SECONDS;
+    if (!e.k && meta.get(e.id) && meta.get(e.id).db) return Infinity;   // 課程題的錯題重做不排進回顧(個人段只用題庫題)
     if (e.k) { const w = R.bankWhere(e.k), p = w ? w.part : '5'; return S[p] * (R.isGroupKey(e.k) ? 1 : 3); }
     const p = String(e.m || '').replace(/^p/, ''), row = meta.get(e.id);
     return /^[3467]$/.test(p) && row && row.size ? S[p] / row.size : S[p] || 0;

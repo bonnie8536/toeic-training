@@ -73,13 +73,25 @@
     logAttempt('l' + p, id, oi, ok);
   }
 
+  /* 音檔、照片的網址:課程頁問 js/bank.js、其他頁問 js/bank-db.js(課程題拿不到時是 null,不交給 Audio 或 img);都沒載就照題號的路徑 */
+  function mediaUrl(id, kind) {
+    const B = window.BANK || window.BANK_DB;
+    if (B && typeof B[kind] === 'function') return B[kind](id);
+    return kind === 'audioUrl' ? 'audio/' + id + '.mp3' : 'img/listening/' + id + '.jpg';
+  }
+  function photoOf(id) {
+    const src = mediaUrl(id, 'photoUrl');
+    if (!src) return h('div', { class: 'photo-missing' }, '照片準備中');
+    return h('img', { src, alt: '聽力照片', onerror: e => e.target.replaceWith(h('div', { class: 'photo-missing' }, '照片準備中')) });
+  }
+
   function makePlayer(id, state, limit) {
     const max = limit || 2;   // 作答前最多播幾次(課程頁可以給 opts.plays)
     state.plays = state.plays || 0;
     /* 每按一次都換全新的 Audio 從第 0 秒解碼,不靠 seek 回頭:
        手機瀏覽器對 mp3 的 seek 表很脆弱,重播時容易只播一半就停。 */
     let audio = null;
-    const src = 'audio/' + id + '.mp3';
+    const src = mediaUrl(id, 'audioUrl');
     const speedSel = h('select', { class: 'cfg-select speed-sel' },
       [['0.75', '慢速 0.75x'], ['1', '正常 1x'], ['1.25', '快速 1.25x']].map(([v, t]) => {
         const o = h('option', { value: v }, t);
@@ -93,6 +105,7 @@
     /* 作答畫面的實色按鈕只有底部的主按鈕,播放鈕用描邊 */
     const btn = h('button', { class: 'btn player-btn', type: 'button' }, '▶ 播放');
     function refresh() {
+      if (!src) { label.textContent = '找不到音檔'; btn.disabled = true; return; }
       const free = state.done;
       const left = max - state.plays;
       label.textContent = free ? '可重複播放' : (left > 0 ? '還可播放 ' + left + ' 次' : '播放次數已用完');
@@ -100,7 +113,7 @@
       btn.textContent = state.plays > 0 ? '▶ 再播一次' : '▶ 播放';
     }
     btn.addEventListener('click', () => {
-      if (!state.done && state.plays >= max) return;
+      if (!src || (!state.done && state.plays >= max)) return;
       state.plays++;
       if (audio) audio.pause();
       audio = new Audio(src);
@@ -277,10 +290,7 @@
 
     function drawP1(q, state) {
       const rec = state.done ? state.answers : null;
-      const img = h('img', {
-        src: 'img/listening/' + q.id + '.jpg', alt: '聽力照片',
-        onerror: e => e.target.replaceWith(h('div', { class: 'photo-missing' }, '照片準備中')),
-      });
+      const img = photoOf(q.id);
       root.append(h('div', { class: 'q-block' },
         h('div', { class: 'meta', style: 'margin-bottom:8px' }, h('span', { class: 'badge cat' }, 'Part 1 照片描述')),
         h('div', { class: 'listen-photo' }, img),
@@ -471,10 +481,7 @@
           const q = u.item;
           return h('div', { class: 'q-block' },
             h('div', { class: 'meta', style: 'margin-bottom:8px' }, h('span', { class: 'badge cat' }, 'Part 1 照片描述')),
-            h('div', { class: 'listen-photo' }, h('img', {
-              src: 'img/listening/' + q.id + '.jpg', alt: '聽力照片',
-              onerror: e => e.target.replaceWith(h('div', { class: 'photo-missing' }, '照片準備中')),
-            })),
+            h('div', { class: 'listen-photo' }, photoOf(q.id)),
             rp.el,
             letterButtons(4, state.answers, q.answer, () => {}),
             reveal(q, state.answers, q.options.map((o, oi) => LETTERS[oi] + '. ' + o).join('\n'), 'l1'));

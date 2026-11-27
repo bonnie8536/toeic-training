@@ -44,9 +44,18 @@
   const catText = (c) => (typeof root.catLabel === 'function' ? root.catLabel(c) : String(c || ''));
   const partBadge = (p, name) => el('div', { class: 'meta lsn-t-meta' }, [el('span', { class: 'badge cat' }, [name || 'Part ' + p])]);
 
+  /* 音檔、照片的網址:問 js/bank.js(課程題拿不到時是 null);沒載就照題號的路徑 */
+  function mediaUrl(id, kind) {
+    const B = root.BANK;
+    if (B && typeof B[kind] === 'function') return B[kind](id);
+    return kind === 'audioUrl' ? 'audio/' + id + '.mp3' : 'img/listening/' + id + '.jpg';
+  }
+
   /* ---------- 作答(不對答) ---------- */
   function photo(id) {
-    const img = el('img', { src: 'img/listening/' + id + '.jpg', alt: WORD.photo });
+    const src = mediaUrl(id, 'photoUrl');
+    if (!src) return el('div', { class: 'listen-photo' }, [el('div', { class: 'photo-missing' }, [WORD.noPhoto])]);
+    const img = el('img', { src, alt: WORD.photo });
     img.addEventListener('error', () => img.replaceWith(el('div', { class: 'photo-missing' }, [WORD.noPhoto])));
     return el('div', { class: 'listen-photo' }, [img]);
   }
@@ -143,6 +152,8 @@
     const label = el('span', null);
     const btn = el('button', { class: 'btn player-btn lsn-once', type: 'button' }, [icon, label]);
     let audio = null;
+    const src = mediaUrl(id, 'audioUrl');
+    if (!src) s.failed = true;
     function paint() {
       const off = !!(s.played || s.failed);
       label.textContent = s.failed ? X.noAudio : s.played ? X.played : X.play;
@@ -155,7 +166,7 @@
       s.played = 1;
       paint();
       try {
-        audio = new root.Audio('audio/' + id + '.mp3');
+        audio = new root.Audio(src);
         audio.addEventListener('error', fail);
         const r = audio.play();
         if (r && typeof r.catch === 'function') r.catch(() => { if (audio && audio.error) fail(); });
@@ -171,10 +182,13 @@
     const label = el('span', null, [WORD.play]);
     const btn = el('button', { class: 'btn player-btn', type: 'button' }, [el('span', { class: 'lsn-play-icon', 'aria-hidden': 'true' }, ['▶']), label]);
     let audio = null;
+    const src = mediaUrl(id, 'audioUrl');
+    if (!src) { label.textContent = WORD.noAudio; btn.disabled = true; }
     btn.addEventListener('click', () => {
       if (audio) audio.pause();
+      if (!src) return;
       try {
-        audio = new root.Audio('audio/' + id + '.mp3');
+        audio = new root.Audio(src);
         audio.addEventListener('error', () => { label.textContent = WORD.noAudio; btn.disabled = true; });
         const r = audio.play();
         if (r && typeof r.catch === 'function') r.catch(() => {});

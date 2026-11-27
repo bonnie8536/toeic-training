@@ -98,6 +98,12 @@
       missing: (names) => '這次沒有' + [].concat(names).join('、') + '的題' },
     wrapup: { kicker: lessonNo, next: '繼續', wrong: (k) => '錯題 ' + k + ' 題', checkpoint: '小檢核', checkpointReview: '小檢核解析', met: '達標', hold: '持平', weak: '弱點', none: '沒有出題', point: POINT_NAME },
     admin: { col: '目前堂號', at: lessonNo, done: '完成', none: '—' },
+    /* 課程題取不到、再按一次就會好的時候,段落總覽通知列的兩行(發生什麼、怎麼辦);missing 是本堂結果裡沒有載入的題 */
+    bank: {
+      offline: ['連不上網路', '連線後再按一次'], reload: ['連不上網路', '重新整理後再按一次'], timeout: ['題目載入太久', '稍後再按一次'],
+      login: ['登入已失效', '重新整理後再登入'],
+      missing: (n) => '另有 ' + n + ' 題沒有載入，連線後再看',
+    },
   });
 
   const VERDICT = freeze({

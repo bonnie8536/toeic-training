@@ -301,7 +301,8 @@
      mode 是 'review'(考點回顧要新題)時順序是:沒做過的非預留題 → 沒做過的遠的預留題 → 放寬 14 天內做過的 → 近的預留題 */
   async function pickBankIds(part, n, where, plan, ctx, avoid, within, hold) {
     const B = bankOf(ctx);
-    const base = { part, within, records: ctx.records ? ctx.records[part] || {} : undefined, random: ctx.random };
+    /* 課程題(js/bank.js 的 db):同一狀態裡題庫題先選,只補題庫題不夠的地方;ctx.db 是 false 時只用題庫題(取不到課程題時改用) */
+    const base = { part, within, records: ctx.records ? ctx.records[part] || {} : undefined, random: ctx.random, db: ctx.db !== false };
     const got = [];
     const take = async (w, k, extraAvoid) => {
       if (k <= 0) return;

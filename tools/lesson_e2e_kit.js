@@ -46,15 +46,25 @@ async function advance(ms) {
 }
 
 /* ---------- 伺服器 ---------- */
-const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null };   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
+const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null, bankMeta: null, bankConfig: null, bankDelay: 0 };   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
+/* 課程題:bankMeta、bankConfig 換掉 /data/bank-meta-db.js、/js/bank-config.js 的內容(null 用 repo 的檔);bankDelay:bank_get 慢幾毫秒才回;
+   /__media/ 底下的 .mp3、.jpg 回 repo 裡第一個音檔、照片(假的媒體位置) */
+const MEDIA_DIR = { '.mp3': 'audio', '.jpg': 'img/listening' };
+function mediaFile(ext) {
+  const dir = path.join(REPO, MEDIA_DIR[ext]);
+  return path.join(dir, fs.readdirSync(dir).filter((f) => path.extname(f) === ext)[0]);
+}
 function serve(root, port) {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
-      if (SV.cloud && STUB.serveCloud(SV.cloud, req, res, SV.classDelay)) return;
+      if (SV.cloud && STUB.serveCloud(SV.cloud, req, res, SV.classDelay, SV.bankDelay)) return;
       let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       if (p === '/') p = '/index.html';
       const send = (body, type) => { res.writeHead(200, { 'Content-Type': type || TYPES['.js'], 'Cache-Control': 'no-store' }); res.end(body); };
       if (p === '/js/cloud-config.js') return send("window.CLOUD_CONFIG = { url: 'https://fakeproj.supabase.co', anonKey: 'x' };");
+      if (p === '/data/bank-meta-db.js' && SV.bankMeta !== null) return send(SV.bankMeta);
+      if (p === '/js/bank-config.js' && SV.bankConfig !== null) return send(SV.bankConfig);
+      if (p.startsWith('/__media/') && MEDIA_DIR[path.extname(p)]) return send(fs.readFileSync(mediaFile(path.extname(p))), TYPES[path.extname(p)]);
       if (p === '/sw.js' || (SV.failPacks && p.startsWith('/data/packs/')) || (SV.notFound && SV.notFound.test(p))) { res.writeHead(404); return res.end(); }
       const file = path.join(root, p);
       if (!path.resolve(file).startsWith(root)) { res.writeHead(403); return res.end(); }

@@ -685,6 +685,18 @@ T['C29 清單或題庫少了題時預留題不整份換:少了一題沒被挑中
   return '比了 ' + n + ' 種少一題的清單';
 };
 
+T['C30 課程題:固定段選題向題庫要題時都允許課程題(db 是 true);選題 ctx 的 db 是 false 時一律不要(改用題庫題重選、個人段用);選出來的題一樣'] = async () => {
+  const l = P.compose(PACKS, { listening: 'threshold', reading: 'entry' }, 3);
+  const spy = (seen) => Object.assign({}, CTX.BANK, { pick: (spec) => { seen.push(spec.db); return CTX.BANK.pick(spec); } });
+  const on = [], off = [];
+  const a = await P.pickFixed(l, P.newState(l, NOW), ctxOf({ bank: spy(on), random: rng(3) }));
+  const b = await P.pickFixed(l, P.newState(l, NOW), ctxOf({ bank: spy(off), random: rng(3), db: false }));
+  assert.ok(on.length > 0 && on.every((x) => x === true), JSON.stringify(on));
+  assert.ok(off.length === on.length && off.every((x) => x === false), JSON.stringify(off));
+  assert.deepStrictEqual(plain(b.state.pk), plain(a.state.pk), '沒有課程題時兩種選法結果一樣');
+  return '向題庫要了 ' + on.length + ' 次';
+};
+
 (async () => {
   let pass = 0;
   const names = Object.keys(T);

@@ -56,7 +56,7 @@
     const gram = new Set((T.grammar || []).map((u) => u.id));
     const tips = new Set(tipCards().map((c) => c.id));
     return (kind, id) => {
-      if (kind === 'bank') { const r = meta.get(id); return r ? r.size || 1 : false; }
+      if (kind === 'bank') { const r = meta.get(id); return r && !(r.db && unusable(id)) ? r.size || 1 : false; }   // 下架、這一頁略過的課程題當作找不到
       if (kind === 'ear') return ear.has(id);
       if (kind === 'grammar') return gram.has(id);
       if (kind === 'tip') return tips.has(id);
@@ -70,7 +70,9 @@
     await ctx.data.flush();
     return ctx.data.inputs(ctx.now());
   }
-  const selCtx = (ctx) => ctx.data.ctx(ctx.lesson, ctx.now());
+  /* 個人段只用題庫題(db: false):不用連網就能上完 */
+  const selCtx = (ctx) => Object.assign({}, ctx.data.ctx(ctx.lesson, ctx.now()), { db: false });
+  const unusable = (id) => { const L = root.LESSON_BANK, B = root.BANK; return L ? L.unusable(id) : !!(B && typeof B.gone === 'function' && B.gone(id)); };
   async function mark(ctx, slot, st) { return set(ctx, await ctx.data.segment(ctx.no, ctx.lesson, slot, st, ctx.now())); }
   async function skip(ctx, slot) { await mark(ctx, slot, 'skip'); return 'done'; }
 
@@ -346,14 +348,31 @@
     const got = new Map(C.verdictsOf(pts, keyOf(ctx) + ':cp').map((v) => [v.key, v.verdict]));
     return cpKeys(ctx.lesson).filter((k) => got.has(k) || miss.has(k)).map((k) => ({ name: C.pointName(k), verdict: got.has(k) ? got.get(k) : 'none' }));
   }
+  /* 逐題解析的題。課程題只讀這台的快取(重看本堂結果不取題):拿不到的(沒下架)題號放在 later */
   async function unitsOf(ids) {
-    const list = ids.filter((id, i) => ids.indexOf(id) === i);
-    const got = list.length ? await root.BANK.get(list) : [];
-    return got.map((item, i) => (item ? { p: core().partOfId(list[i]), item } : null)).filter(Boolean);
+    const B = root.BANK, list = ids.filter((id, i) => ids.indexOf(id) === i);
+    if (list.length && typeof B.prepare === 'function') await B.prepare(list, { cacheOnly: true });
+    const got = list.length ? await B.get(list, { soft: true }) : [];
+    const units = got.map((item, i) => (item ? { p: core().partOfId(list[i]), item } : null)).filter(Boolean);
+    units.ids = list;
+    units.later = list.filter((id, i) => !got[i] && typeof B.isDb === 'function' && B.isDb(id) && !B.gone(id));
+    return units;
   }
-  function detail(title, nodes) {
-    const d = root.UI.detail(title, nodes, { wrong: 0 });
-    d.addEventListener('toggle', () => { if (!d.open && typeof nodes.stop === 'function') nodes.stop(); });
+  /* 收合的逐題解析:make(units) 畫題;有沒載入的課程題時最後加一行,第一次打開才去取,取到了重畫 */
+  function detail(title, units, make) {
+    const draw = (us) => { const n = make(us); return { n, list: n.concat(us.later && us.later.length ? [node('p', 'result-note lsn-later', [TX().bank.missing(us.later.length)])] : []) }; };
+    let cur = draw(units), tried = false;
+    const d = root.UI.detail(title, cur.list, { wrong: 0 });
+    d.addEventListener('toggle', async () => {
+      if (!d.open && typeof cur.n.stop === 'function') cur.n.stop();
+      if (!d.open || tried || !units.later.length) return;
+      tried = true;
+      const r = await root.BANK.prepare(units.later);
+      if (!r || !r.ready || !r.ready.some((id) => units.later.indexOf(id) > -1)) return;
+      cur = draw(await unitsOf(units.ids));
+      const body = d.querySelector('.result-detail-body');
+      if (body) body.replaceChildren(...cur.list);
+    });
     return d;
   }
   /* 答對數:這一堂題庫、文法、英語耳、單字小考的作答,同一小題只算一次;不含小檢核的題與前測 */
@@ -375,7 +394,7 @@
     const cpIds = [].concat(...cpBlocks(ctx.lesson).map((b) => idsIn(b, st, has)));
     const units = cpIds.length ? await unitsOf(cpIds) : [];
     return { list: list.length ? I.verdicts(list) : null,
-      review: () => (cpIds.length ? detail(W.checkpointReview, I.review(units, I.answersOf(units, (st.a || []).filter((x) => cpIdx.has(x[0]))))) : null) };
+      review: () => (cpIds.length ? detail(W.checkpointReview, units, (us) => I.review(us, I.answersOf(us, (st.a || []).filter((x) => cpIdx.has(x[0]))))) : null) };
   }
   async function cpResult(ctx) {
     const p = await cpParts(ctx, await metaMap());
@@ -400,7 +419,7 @@
     const wrong = rows.filter((x) => (x[4] & 1) !== 1 && meta.has(x[1]));
     if (wrong.length) {
       const units = await unitsOf(wrong.map((x) => x[1]));
-      more.append(detail(W.wrong(wrong.length), I.review(units, I.answersOf(units, rows))));
+      more.append(detail(W.wrong(wrong.length), units, (us) => I.review(us, I.answersOf(us, rows))));
     }
     const review = cp.review();
     if (review) more.append(review);

@@ -4,13 +4,14 @@
    - 頁面這一邊:sdkScript(user) 是注入頁面的假 supabase-js(js/cloud.js 看到 window.supabase 就不去 CDN 載),
      每個查詢用 fetch 送到同一個網域的 /__cloud,由上面的 handle 回答。window.__cloudOff = true 時每個請求都失敗(離線)。
    - clockScript(offsetMs) 是注入頁面的假時鐘:Date 往後撥 offsetMs;window.__clockAdd(ms) 在開著的頁面再往後撥。
+   opt.bank 有給時另外回答課程題的 bank_get、bank_rev(tools/fixtures/bank_cloud_stub.js),cloud.bank 是那一份。
    只支援 js/cloud.js、js/classes.js、js/admin.js 用到的寫法:select().eq().in().order().limit()、upsert、delete、rpc。 */
 'use strict';
 
 const J = JSON.stringify;
 const PATH = '/__cloud';
 
-/* opt = { teachers: [帳號 id], members: { 帳號 id: [{ id, name }] }, access: { 帳號 id: my_access 的回應 }, now: () => 毫秒 } */
+/* opt = { teachers: [帳號 id], members: { 帳號 id: [{ id, name }] }, access: { 帳號 id: my_access 的回應 }, now: () => 毫秒, bank(選填,見 bank_cloud_stub.js) } */
 function createCloud(opt) {
   const o = opt || {};
   const db = [];                 // { user_id, k, v, updated_at }
@@ -19,6 +20,7 @@ function createCloud(opt) {
   const members = Object.assign({}, o.members);
   const access = Object.assign({}, o.access);
   let now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const bank = o.bank ? require('./bank_cloud_stub.js').makeBank(o.bank) : null;
 
   const iso = (ms) => new Date(ms).toISOString();
   const find = (uid, k) => db.find((r) => r.user_id === uid && r.k === k);
@@ -51,6 +53,7 @@ function createCloud(opt) {
     const b = body || {};
     if (b.op === 'rpc') {
       log.push({ as: b.as, op: 'rpc', keys: [b.fn] });
+      if (bank && (b.fn === 'bank_get' || b.fn === 'bank_rev')) return bank.handle(b.fn, b.args, b.as);
       return { data: b.fn === 'my_access' ? access[b.as] || null : null, error: null };
     }
     if (b.t === 'progress') return progress(b);
@@ -63,7 +66,7 @@ function createCloud(opt) {
     return { data: [], error: null };
   }
   return {
-    db, log, handle, put, teachers, members, access,
+    db, log, handle, put, teachers, members, access, bank,
     get: (uid, k) => { const r = find(uid, k); return r ? r.v : undefined; },
     setNow(fn) { now = fn; },
     count: (op, as) => log.filter((x) => x.op === op && (!as || x.as === as)).length,
@@ -71,7 +74,7 @@ function createCloud(opt) {
 }
 
 /* Node 的 http 伺服器裡接 /__cloud:是的話回 true(已經回應了)。classDelay:班級名單慢這麼多毫秒才回 */
-function serveCloud(cloud, req, res, classDelay) {
+function serveCloud(cloud, req, res, classDelay, bankDelay) {
   if (new URL(req.url, 'http://x').pathname !== PATH) return false;
   let raw = '';
   req.on('data', (c) => { raw += c; });
@@ -79,7 +82,9 @@ function serveCloud(cloud, req, res, classDelay) {
     let body = {}, out;
     try { body = JSON.parse(raw || '{}'); out = cloud.handle(body); } catch (e) { out = { data: null, error: { message: String(e && e.message) } }; }
     const reply = () => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(J(out)); };
-    if (body.t === 'memberships' && classDelay > 0) setTimeout(reply, classDelay); else reply();
+    if (body.t === 'memberships' && classDelay > 0) setTimeout(reply, classDelay);
+    else if (body.fn === 'bank_get' && bankDelay > 0) setTimeout(reply, bankDelay);   // 課程題取題慢回(逾時)
+    else reply();
   });
   return true;
 }

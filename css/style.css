@@ -3846,6 +3846,7 @@ html.is-quiz main .write-area { font-size: var(--fs-md); }
 .review-todo:hover { border-color: var(--line); box-shadow: none; }
 .review-todo .review-todo-t { margin: 0; font-family: var(--round); font-size: var(--fs-lg); font-weight: 700; color: var(--ink-soft); }
 .review-todo-t b { margin: 0 2px; font-size: var(--fs-3xl); line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; }
+.review-todo-more { display: block; margin-top: 4px; font-size: var(--fs-sm); font-weight: 500; }
 .review-todo .btn.primary { width: 100%; max-width: 320px; min-height: 48px; border-radius: var(--r-md); font-size: var(--fs-btn); }
 @media (min-width: 600px) { .review-todo { padding: 36px 24px; } }
 /* 其他待複習:整列可點的清單,名稱、數字、右箭頭 */

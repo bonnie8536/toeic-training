@@ -302,8 +302,10 @@
   }
 
   /* 課程題、這台沒有快取:列上寫「課程題」;點開才取這一題(題組整組),取到了換成一般的內容 */
-  const DB_FAIL = { day_limit: '今天的課程題已到上限，明天再看', hour_limit: '取題次數已到上限，一小時後再看',
-    login: '登入已失效，重新整理後再登入', reload: '連不上網路，重新整理後再看' };
+  /* 取不到的那一句;retry 是會自己好的(斷線、暫停、逾時、回應不對),後面放「再試一次」。收合再展開會重取 */
+  const DB_FAIL = { day_limit: '今天的課程題已到上限，明天再看', hour_limit: '這一小時的課程題已到上限，一小時後再看',
+    login: '登入已失效，重新整理後再登入', reload: '連不上網路，重新整理後再看', account: '這個帳號已經在別的分頁登出，重新整理這一頁' };
+  const DB_RETRY = { offline: '這一題要連線才看得到', other: '課程題暫時取不到，稍後再看' };
   function dbRow(rec, mod, sid) {
     const picked = rec.c === -1 || rec.c === undefined ? '未作答' : Number.isInteger(rec.c) && rec.c >= 0 ? LETTERS[rec.c] : String(rec.c);
     const stem = h('span', { class: 'hist-stem' }, '課程題');
@@ -313,10 +315,11 @@
       h('span', { class: 'hist-caret', 'aria-hidden': 'true' }, '▾'));
     const body = h('div', { class: 'hist-row-body', style: 'display:none' });
     const wrap = h('div', { class: 'hist-row' + (rec.ok ? '' : ' wrong') }, head, body);
-    let busy = false;
+    let busy = false, failed = false;
     const load = () => {
       if (busy) return;
       busy = true;
+      failed = false;
       body.replaceChildren(h('p', { class: 'result-note', role: 'status' }, '載入中…'));
       BD.prepare([sid]).then(r => {
         busy = false;
@@ -324,13 +327,16 @@
         const info = resolve(rec);
         if (info) { stem.textContent = String(info.stem).length > 90 ? String(info.stem).slice(0, 90) + '…' : info.stem; body.replaceChildren(detail(rec, info)); return; }
         if (BD.gone(sid)) { body.replaceChildren(h('p', { class: 'result-note' }, '題目已移除')); return; }
-        const text = DB_FAIL[r && r.error] || '這一題要連線才看得到';
-        body.replaceChildren(h('p', { class: 'result-note' }, text,
-          DB_FAIL[r && r.error] ? null : h('button', { class: 'btn-text hist-retry', type: 'button', onclick: load }, '再試一次')));
+        const code = r && r.error;
+        const fixed = DB_FAIL[code];
+        failed = true;
+        body.replaceChildren(h('p', { class: 'result-note', role: 'status' }, fixed || DB_RETRY[code === 'offline' ? 'offline' : 'other'],
+          fixed ? null : h('button', { class: 'btn-text hist-retry', type: 'button', onclick: load }, '再試一次')));
       }, () => { busy = false; });
     };
     const toggle = () => {
       const open = body.style.display === 'none';
+      if (!open && failed && !busy) { failed = false; body.replaceChildren(); }   // 上次沒取到:收合時清掉,下次展開再取
       if (open && !body.childNodes.length) load();
       body.style.display = open ? '' : 'none';
       wrap.classList.toggle('open', open);

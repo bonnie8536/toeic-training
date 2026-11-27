@@ -2,7 +2,7 @@
    - 可即練:P5 錯題、聽力 P1/P2 錯題、片語錯題(答對就從錯題池移出,越早錯的越先出),用專心模式一題一題做。
    - 題組類(P6/P7/聽力對話)與單字漏接、文法待補、自然發音待補,導向各自的複習入口。
    - 課程題(題目在雲端,js/wrongbook.js 的 fetch):待複習數照算;按「開始」時先取這一輪還沒讀到的,取不到的這一輪不出,
-     題數那一行後面寫「其中 n 題要連線才能練」。 */
+     題數下面另起一行照原因寫(斷線寫「其中 n 題要連線才能練」,上限寫今天或這一小時已到上限)。 */
 (function () {
   const root = $('#review-root');
   const T = window.TOEIC || {};
@@ -59,7 +59,10 @@
   }
 
   let onHome = false;
-  let offline = 0;   // 上一次按「開始」時沒取到的課程題
+  let offline = 0, why = null;   // 上一次按「開始」時沒取到的課程題與原因
+  /* 沒取到的那一行(另起一行):照原因寫,只有斷線才寫要連線 */
+  const MISS = { offline: '要連線才能練', reload: '要連線才能練', day_limit: '是課程題，今天已到上限', hour_limit: '是課程題，這一小時已到上限', login: '要重新登入才能練' };
+  const missLine = () => h('span', { class: 'review-todo-more' }, '其中 ' + offline + ' 題' + (MISS[why] || '是課程題，暫時取不到'));
   renderHome();
   /* 開頁先跟雲端對齊模擬考錯題(js/wrongbook.js syncCloud):別台考的錯題合併進來時,還在首頁就重畫題數 */
   if (WB && typeof WB.syncCloud === 'function') WB.syncCloud().then(r => { if (r.changed && onHome) renderHome(); });
@@ -95,7 +98,7 @@
     }
     if (items.length) {
       root.append(h('section', { class: 'part-card review-todo' },
-        h('p', { class: 'review-todo-t' }, '待複習 ', h('b', null, String(items.length)), ' 題', offline ? '，其中 ' + offline + ' 題要連線才能練' : ''),
+        h('p', { class: 'review-todo-t' }, '待複習 ', h('b', null, String(items.length)), ' 題', offline ? missLine() : null),
         h('button', { class: 'btn primary', type: 'button', onclick: () => start(todo) }, '開始')));
     }
     if (links.length) {
@@ -112,6 +115,7 @@
     if (!ids.length || !WB || typeof WB.fetch !== 'function') { runner(todo); return; }
     WB.fetch(null, { ids }).then(r => {
       offline = r.missing || 0;
+      why = r.error || null;
       const list = collect().filter(x => x.q).slice(0, 20);
       if (list.length && onHome) runner(list); else if (onHome) renderHome();
     });

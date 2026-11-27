@@ -346,17 +346,21 @@
     return capQueue(rest.concat([Object.assign({}, cur, { step: next, due: addDays(cur.d0, next) })]), today);
   }
 
-  /* 開回顧段時選項目。opt = { today, seconds, maxUnits, secondsOf(e), keyOf(e)(錯題重做那題的考點鍵), accuracy(key) }
-     回 { units, rvq }:逾期超過 14 天的錯題重做只留最近答錯的 30 題,其餘改成考點回顧(rvq 是整理過的佇列) */
+  /* 開回顧段時選項目。opt = { today, seconds, maxUnits, secondsOf(e), keyOf(e)(錯題重做那題的考點鍵), accuracy(key), usable(e)(選填) }
+     回 { units, rvq }:逾期超過 14 天的錯題重做只留最近答錯的 30 題,其餘改成考點回顧(rvq 是整理過的佇列)。
+     usable(e) 回 false 的錯題重做(回顧段不出的題,例如課程題)不算進 30 題,到期就改成那一題考點的考點回顧 */
   function pickReview(rvq, opt) {
     const { today, seconds, maxUnits } = opt;
     checkDate(today);
     const secondsOf = opt.secondsOf, keyOf = opt.keyOf || (() => null), acc = opt.accuracy || (() => 1);
-    const old = live(rvq).filter((e) => !e.k && daysBetween(e.due, today) > OVERDUE_DAYS)
+    const usable = typeof opt.usable === 'function' ? opt.usable : () => true;
+    const stuck = live(rvq).filter((e) => !e.k && e.due <= today && !usable(e));
+    const old = live(rvq).filter((e) => !e.k && usable(e) && daysBetween(e.due, today) > OVERDUE_DAYS)
       .sort((a, b) => (a.d0 < b.d0 ? 1 : a.d0 > b.d0 ? -1 : 0));
-    const drop = new Set(old.slice(OVERDUE_KEEP).map(idOf));
+    const swap = old.slice(OVERDUE_KEEP).concat(stuck);
+    const drop = new Set(swap.map(idOf));
     let queue = (rvq || []).filter((e) => e && !(drop.has(idOf(e)) && !e.x));
-    old.slice(OVERDUE_KEEP).forEach((e) => {
+    swap.forEach((e) => {
       const k = legacyKey(keyOf(e));
       if (k && !live(queue).some((x) => x.k === k)) queue = queue.filter((x) => x.k !== k).concat([{ k, due: today, step: 7, d0: addDays(today, -7) }]);
     });

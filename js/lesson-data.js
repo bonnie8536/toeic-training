@@ -345,6 +345,7 @@
     return {
       today: inp.today, seconds: seg.minutes * 60, maxUnits: seg.maxUnits || 12,
       secondsOf: (e) => secondsOf(e, inp.meta), keyOf: (e) => keyOfEntry(e, inp.meta), accuracy: (k) => R.accuracyOf(inp.pts[k], inp.today),
+      usable: (e) => !!e.k || !(inp.meta.get(e.id) && inp.meta.get(e.id).db),   // 課程題的錯題重做到期就換成考點回顧(個人段只用題庫題)
     };
   }
   /* 回顧已經凍結的秒數(換裝置時從 80–84 重算;沒有凍結是 0) */

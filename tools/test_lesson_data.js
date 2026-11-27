@@ -331,6 +331,17 @@ T['fillFixed:一般堂補還沒凍結的、沒變不寫;前測缺一格只補那
   eq([e.store.sets.length, await e.D.fillFixed(1, l1, null, c1)], [m, null]);
 };
 
+T['reviewOpt:課程題(索引標 db)的錯題重做回顧段選不到(usable 是 false),到期就換成考點回顧;題庫題與考點回顧照常'] = async () => {
+  const { e } = await started();
+  const today = day(e, NOW);
+  const meta = new Map([['p5-zz01', { id: 'p5-zz01', part: '5', category: '詞性變化', db: true }], ['p5-b1-01', { id: 'p5-b1-01', part: '5', category: '詞性變化' }]]);
+  const opt = e.D.reviewOpt({ minutes: 8 }, { today, meta, pts: {} });
+  assert.equal(typeof opt.usable, 'function');
+  eq([opt.usable({ m: 'p5', id: 'p5-zz01', sub: null }), opt.usable({ m: 'p5', id: 'p5-b1-01', sub: null }), opt.usable({ k: 'P2.wh' })], [false, true, true]);
+  const q = [{ m: 'p5', id: 'p5-zz01', sub: null, due: today, step: 1, d0: e.R.addDays(today, -1) }];
+  const r = e.R.pickReview(q, opt);
+  eq(r.rvq.map((x) => (x.k ? 'k' : x.id)), ['k']);
+};
 T['trial:試排個人段不寫任何鍵;沒有到期回顧是 0、有就算題數;已做完或已凍結的段是 null'] = async () => {
   const { e, l, s } = await started();
   const today = day(e, NOW);

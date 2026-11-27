@@ -252,6 +252,28 @@ T['L14 開回顧段:到期的才出,錯題重做在前、到期日舊的先、�
   return 'ok';
 };
 
+T['L14b 開回顧段:選不到的錯題重做(usable 回 false,例如課程題)不佔逾期 30 題的名額,到期就改成那一題考點的考點回顧;沒給 usable 跟以前一樣'] = () => {
+  const pub = Array.from({ length: 30 }, (_, i) => ({ m: 'p5', id: 'p5-o' + i, sub: null, due: R.addDays('2026-10-01', i % 5), step: 1, d0: R.addDays('2026-09-01', i) }));
+  const db = Array.from({ length: 30 }, (_, i) => ({ m: 'p5', id: 'p5-zz' + i, sub: null, due: R.addDays('2026-10-03', i % 5), step: 1, d0: R.addDays('2026-10-02', i) }));
+  const usable = (e) => !/-zz/.test(e.id);
+  const t = R.pickReview(pub.concat(db), { today: D, seconds: 0, maxUnits: 0, secondsOf: (e) => (usable(e) ? 40 : Infinity), keyOf: () => 'P5.tense', usable });
+  assert.equal(t.rvq.filter((e) => !e.k && usable(e)).length, 30, '題庫題的錯題重做 30 筆都留著');
+  assert.equal(t.rvq.filter((e) => !e.k && !usable(e)).length, 0, '選不到的錯題重做都換掉了');
+  assert.deepEqual(t.rvq.filter((e) => e.k).map((e) => e.k), ['P5.cat:動詞時態與語態']);
+  /* 剛到期(沒逾期)的也換;還沒到期的留著 */
+  const q2 = [{ m: 'p5', id: 'p5-zz1', sub: null, due: D, step: 1, d0: R.addDays(D, -1) }, { m: 'p5', id: 'p5-zz2', sub: null, due: R.addDays(D, 1), step: 1, d0: D }];
+  const t2 = R.pickReview(q2, { today: D, seconds: 480, maxUnits: 12, secondsOf: (e) => (e.k ? 40 : Infinity), keyOf: () => 'P2.wh', usable });
+  assert.deepEqual(t2.units.map((e) => e.k || e.id), ['P2.wh'], '換成的考點回顧當天就出');
+  assert.deepEqual(t2.rvq.filter((e) => !e.k).map((e) => e.id), ['p5-zz2']);
+  /* 考點已經在佇列裡:不重複排;認不得考點:只拿掉 */
+  const q3 = [{ k: 'P2.wh', due: R.addDays(D, 3), step: 7, d0: R.addDays(D, -4) }, { m: 'p5', id: 'p5-zz1', sub: null, due: D, step: 1, d0: R.addDays(D, -1) }, { m: 'p5', id: 'p5-zz3', sub: null, due: D, step: 1, d0: R.addDays(D, -1) }];
+  const t3 = R.pickReview(q3, { today: D, seconds: 0, maxUnits: 0, secondsOf: () => 40, keyOf: (e) => (e.id === 'p5-zz1' ? 'P2.wh' : null), usable });
+  assert.deepEqual(t3.rvq.map((e) => e.k || e.id), ['P2.wh']);
+  const same = R.pickReview(pub.concat(db), { today: D, seconds: 0, maxUnits: 0, secondsOf: () => 40, keyOf: () => 'P5.tense' });
+  assert.equal(same.rvq.filter((e) => !e.k).length, 30, '沒給 usable:照舊只留最近 30 題');
+  return 'ok';
+};
+
 T['L15 兩台的回顧佇列合併:同一項取新的(d0 晚、一樣時 step 大),總數最多 300(留最近答錯的)'] = () => {
   const a = [{ m: 'p5', id: 'p5-a', sub: null, due: '2026-11-30', step: 7, d0: '2026-11-23' }];
   const b = [{ m: 'p5', id: 'p5-a', sub: null, due: '2026-11-25', step: 1, d0: '2026-11-24' }, { k: 'P2.wh', due: '2026-11-26', step: 7, d0: '2026-11-19' }];

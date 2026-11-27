@@ -126,6 +126,21 @@ T['快取只放在 IndexedDB:不寫 localStorage、sessionStorage(那裡的鍵�
   return { ok: !/localStorage\.(setItem|removeItem)|sessionStorage|store\.set/.test(src), detail: '' };
 };
 
+T['登出(forgetAccount)會送出刪除 rushup-bank,在重新載入之前;登出的其他行為不變(帳號資料夾清掉、重新載入)'] = async () => {
+  const h = require('./sync_harness.js');
+  const w = h.makeWorld(3);
+  const dev = h.makeDevice(w, 'a');
+  await h.signIn(dev);
+  const dels = [];
+  const pg = dev.pg;
+  pg.ctx.indexedDB = { deleteDatabase: (n) => { dels.push([n, dev.reloads]); return {}; } };
+  const r0 = dev.reloads;
+  const done = await h.logout(dev);
+  const left = Array.from({ length: dev.local.length }, (_, i) => dev.local.key(i)).filter((k) => k && k.startsWith(h.PREFIX));
+  const ok = done && J(dels) === J([['rushup-bank', r0]]) && !h.loggedIn(dev) && left.length === 0;
+  return { ok, detail: J({ done, dels, r0, left: left.length, loggedIn: h.loggedIn(dev) }) };
+};
+
 (async () => {
   let pass = 0;
   const names = Object.keys(T);

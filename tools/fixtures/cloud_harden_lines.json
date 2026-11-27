@@ -53,5 +53,6 @@
  "-    const val = (raw) => { try { return raw === null || raw === undefined ? null : JSON.parse(raw); } catch (e) { return undefined; } };",
  "+    const val = (raw) => { try { return raw === null || raw === undefined ? null : JSON.parse(raw, noProtoKey); } catch (e) { return undefined; } };",
  "-    const parse = raw => { try { return raw === null ? undefined : JSON.parse(raw); } catch (e) { return undefined; } };",
- "+    const parse = raw => { try { return raw === null ? undefined : JSON.parse(raw, noProtoKey); } catch (e) { return undefined; } };"
+ "+    const parse = raw => { try { return raw === null ? undefined : JSON.parse(raw, noProtoKey); } catch (e) { return undefined; } };",
+ "+    try { if (window.indexedDB) indexedDB.deleteDatabase('rushup-bank'); } catch (e) { /* 課程題的快取(js/bank-db.js);刪不掉就等下次開頁時補刪 */ }"
 ]

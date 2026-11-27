@@ -597,6 +597,7 @@
       const k = localStorage.key(i);
       if (k && k.startsWith(prefix)) localStorage.removeItem(k);   // 共用電腦不留個資
     }
+    try { if (window.indexedDB) indexedDB.deleteDatabase('rushup-bank'); } catch (e) { /* 課程題的快取(js/bank-db.js);刪不掉就等下次開頁時補刪 */ }
   }
 
   /* 顯示名稱:Email 註冊時填的暱稱(user_metadata.name);Google 登入沒填過暱稱,

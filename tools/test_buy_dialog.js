@@ -664,6 +664,23 @@ const cases = {
     const checks = [/font-size: ?14\.5px/.test(def), /color: ?var\(--ink\)/.test(def), /text-wrap: ?balance/.test(sum), /min-height: ?44px/.test(sum)];
     return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ def, sum }) };
   },
+  '字級:第二畫面的解除及退款之說明與開始使用之說明跟其他行同字級、墨色(排除解除權的告知不以小字、淡字顯示)': async () => {
+    const css = read('css/paid.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+    /* 選擇器清單裡有這個選擇器的每一條規則,依出現順序取最後一個宣告 */
+    const last = (sel, prop) => {
+      let v = '';
+      for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        if (!m[1].split(',').map(s => s.trim()).includes(sel)) continue;
+        const d = new RegExp('(?:^|;)\\s*' + prop + ':\\s*([^;]+)').exec(m[2]);
+        if (d) v = d[1].trim();
+      }
+      return v;
+    };
+    const law = { size: last('.buy-law', 'font-size'), color: last('.buy-law', 'color') };
+    const ln = { size: last('.buy-line', 'font-size'), color: last('.buy-line', 'color') };
+    const checks = [!!ln.size && law.size === ln.size, law.color === 'var(--ink)'];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ law, ln }) };
+  },
   '新寫的文案沒有 emoji、破折號、「不是…而是」、半形標點、驚嘆號': async () => {
     const L = open({ auto: true });
     await tick(modeRadio(L.box, 'auto'));

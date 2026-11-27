@@ -56,7 +56,7 @@
     const gram = new Set((T.grammar || []).map((u) => u.id));
     const tips = new Set(tipCards().map((c) => c.id));
     return (kind, id) => {
-      if (kind === 'bank') { const r = meta.get(id); return r && !(r.db && unusable(id)) ? r.size || 1 : false; }   // 下架、這一頁略過的課程題當作找不到
+      if (kind === 'bank') { const r = meta.get(id); return r && !(r.db && unusable(id)) ? r.size || 1 : false; }   // 下架的課程題當作找不到
       if (kind === 'ear') return ear.has(id);
       if (kind === 'grammar') return gram.has(id);
       if (kind === 'tip') return tips.has(id);

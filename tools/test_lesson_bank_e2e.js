@@ -248,7 +248,13 @@ T['按開始時取不到題:斷線、逾時、登入失效不寫進度、回總�
     if (mode === 'timeout') SV.bankDelay = 16000;
     const n = c.bank.callsOf(u.id).length;
     await p.click('.lsn-go');
+    if (mode === 'timeout') {
+      await sleep(1000);
+      const busy = await p.eval("(() => { const b = document.querySelector('.lsn-go'); return b ? [b.textContent.trim(), b.getAttribute('aria-busy'), b.disabled] : null; })()");
+      assert.deepStrictEqual(busy, ['載入中…', 'true', true], '向雲端取題時按鈕寫載入中');
+    }
     await failScreen(p, mode, '開始');
+    assert.strictEqual(await p.eval("document.querySelector('.lsn-go').getAttribute('aria-busy')"), null, mode + ' 失敗後不再是載入中');
     assert.strictEqual(await les(p, 5), null, mode + ' 本機沒有這一堂的進度');
     assert.strictEqual(c.get(u.id, 'les_t1_05'), undefined, mode + ' 雲端沒有這一堂的進度');
     await shot(p, '課程題_開始_' + mode);
@@ -288,7 +294,11 @@ T['按開始時取不到題:斷線、逾時、登入失效不寫進度、回總�
 };
 
 /* 已經開始的堂(選好的課程題這一台沒有) */
-T['按繼續時取不到題:斷線、要重新整理、逾時、登入失效回總覽寫兩行、進度不變,恢復後接著上;上限時那幾題這一頁先略過、照常上'] = async () => {
+const LIMIT_LINES = {
+  day_limit: ['今天的課程題已到上限', '明天再接著上'], hour_limit: ['這一小時的課程題已到上限', '一小時後再按一次'],
+  closed: ['課程題暫時取不到', '稍後再按一次'], failed: ['題目載入失敗', '稍後再按一次'],
+};
+T['按繼續時取不到題:斷線、要重新整理、逾時、登入失效回總覽寫兩行、進度不變,恢復後接著上;上限、暫停、回應不對也不略過,到要用課程題的段回總覽寫兩行'] = async () => {
   const { c, u } = await learner(57, {});
   const swap = { 4: ids('2', 1, 3), 13: ids('5', 1, 5) };
   await seedStarted(c, u, TT, 5, swap);
@@ -330,21 +340,41 @@ T['按繼續時取不到題:斷線、要重新整理、逾時、登入失效回�
   await r.click('.lsn-go');
   await r.wait("!document.querySelector('.lsn-steps')", '重新整理後接著上');
   assert.ok(c.bank.callsOf(w.u.id).length > n0, '重新整理後取到');
-  /* 每天上限:進得去,沒拿到的題這一頁略過 */
+  /* 每天上限、每小時上限、暫停、回應不對:沒備好的課程題不略過、不記成交卷。前面沒有課程題的段照常上,
+     到要用課程題的段回總覽寫兩行(每天上限旁邊一顆 ⓘ),段維持作答中;恢復後接著上完,課程題都有作答 */
   const v = await learner(58, { cloud: c });
   await seedStarted(c, v.u, TT, 5, swap);
   c.bank.mode = 'day_limit';
-  const q = await open5(v.u);
+  const q = await open5(v.u, { mobile: true });
   await overview(q);
-  await q.click('.lsn-go');
-  await q.wait("!document.querySelector('.lsn-steps')", '上限時照常上');
-  await drive(q, { pace: 60, until: (s) => s === 'overview' || s === 'result' });
-  assert.strictEqual(await q.screen() === 'result' ? 'result' : await runAll(q), 'result');
-  const st = await les(q, 5);
-  assert.ok(st.doneAt && !st.a.some((x) => /-zz\d\d$/.test(x[1])), '上完、課程題沒作答');
+  assert.deepStrictEqual(await runAll(q), LIMIT_LINES.day_limit, '每天上限:回總覽寫兩行');
+  const s1 = await les(q, 5);
+  assert.ok(!s1.doneAt && s1.seg.listening.st !== 'done' && s1.seg.listening.st !== 'skip' && !s1.a.some((x) => /-zz\d\d$/.test(x[1])), '要用課程題的段沒有記成交卷:' + J(s1.seg));
+  assert.strictEqual(await solid(q), 1, '一顆實色主按鈕');
+  await q.eval("document.querySelector('.lsn-note .lsn-info').click(); true");
+  await q.wait("document.querySelector('.ui-sheet .ui-sheet-h') && document.querySelector('.ui-sheet .ui-sheet-h').textContent === '課程題上限' && document.querySelectorAll('.ui-sheet .lsn-info-line').length === 3", 'ⓘ 的說明');
+  await shot(q, '課程題_繼續_day_limit');
+  await q.eval("document.querySelector('.ui-sheet .ui-sheet-close').click(); true");
+  const seen = [];
+  for (const mode of ['hour_limit', 'closed', 'failed']) {
+    c.bank.mode = mode;
+    const was = J((await les(q, 5)).seg);
+    await q.click('.lsn-go');
+    await q.wait("document.querySelector('.lsn-note') && document.querySelector('.lsn-go') && !document.querySelector('.lsn-go').disabled", mode + ' 的通知列', 25000);
+    assert.deepStrictEqual(await noteLines(q), LIMIT_LINES[mode], mode);
+    assert.strictEqual(J((await les(q, 5)).seg), was, mode + ' 段的狀態不變');
+    assert.ok(!(await les(q, 5)).doneAt, mode + ' 沒有上完');
+    await shot(q, '課程題_繼續_' + mode);
+    seen.push(mode);
+  }
+  q.errors = q.errors.filter((e) => e !== '取題失敗:bank:bad_ids(PT400)');
   c.bank.mode = 'ok';
+  assert.strictEqual(await runAll(q), 'result', '恢復後接著上完');
+  const st = await les(q, 5);
+  const want = [].concat(...Object.values(swap));
+  assert.ok(st.doneAt && want.every((id) => st.a.some((x) => x[1] === id)), '課程題都有作答');
   noErrors(q, '上限');
-  return '回總覽四種;上限時略過 ' + dbIdsIn(st).length + ' 題';
+  return '回總覽四種;上限、暫停、回應不對回總覽:day_limit、' + seen.join('、');
 };
 
 T['登出再登入、換帳號:登出後這台沒有課程題快取;同一台換另一個帳號要重新取、讀不到上一位的;原帳號再登入重新取'] = async () => {

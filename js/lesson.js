@@ -9,8 +9,9 @@
      wrong(false 不排錯題), first(false 時一律不是第一次作答), result(false 交卷後不出區塊結果), onItems(rows, result), opener(按下的按鈕) }。
    開頁時:第 1 堂呼叫 LESSON_TEST.expire(作答中的段超過 24 小時或時間用完就交卷),有小檢核的堂呼叫 LESSON_PERSONAL.judge(判定前關頁的補判)。
    時間:now 是 epoch 秒,作答紀錄與學習記錄是毫秒(LESSON_CORE 換算)。
-   課程題(題目在雲端):開頁先讀停用清單(BANK.ready),按「開始」「繼續」、進回合之前先備好(js/lesson-bank.js);斷線、逾時、登入失效就回段落總覽、
-     通知列寫兩行,不寫進度;上限、暫停取題時按「開始」改用題庫題照常開。個人段(回顧、弱點補練、前測檢討)只用題庫題。
+   課程題(題目在雲端):開頁先讀停用清單(BANK.ready),按「開始」「繼續」、進回合之前先備好(js/lesson-bank.js);取不到就回段落總覽、
+     通知列寫兩行,不寫進度、不把沒備好的題當成做完;只有按「開始」碰到上限、暫停取題時改用題庫題照常開(還沒寫進度,可以換題)。
+     「繼續」時目前那一段的題都備好就照常進,後面的段到時候再備。個人段(回顧、弱點補練、前測檢討)只用題庫題。
    lesson.html?no=4&cp=1:獨立小檢核(每週 1 堂的學生沒上的第 4k 堂,首頁那一列連過來):沒有進度就照「開始」建立、直接進小檢核,
    交卷後做第 4 堂後的程度調整、出小檢核的結果卡(js/lesson-week.js);小檢核已經交卷直接出結果。第 5 堂以後開頁先做程度調整(條件不成立就不做)。 */
 (function (root) {
@@ -53,12 +54,19 @@
   const progressKey = () => C.lessonKey(termNow(), S.no);
   const histNow = () => D.hist();   // 學習記錄(只讀)
   function fail(e) { console.error(e); empty(e && e.code === 'bank_not_ready' ? 'itemsFailed' : 'badData', true); }
-  /* 課程題:備好 ids 裡的課程題。再按一次就會好的(斷線、逾時、登入失效):通知列的字留給下一次畫總覽;
-     其他取不到的:opt.skip 時那幾題這一頁先略過(已經選好的堂沒辦法換題),沒給 skip 由呼叫的一方處理(按「開始」改用題庫題重選) */
-  async function bankPrep(ids, opt) {
-    const r = LB ? await LB.prepare(ids) : { ok: true, gone: [] };
-    if (!r.ok && r.retry) S.note = r.lines;
-    if (!r.ok && !r.retry && opt && opt.skip) { LB.skip(r.missing); return Object.assign({}, r, { ok: true }); }
+  /* 課程題:備好 ids 裡的課程題。取不到時通知列的兩行留給下一次畫總覽(按「開始」碰到上限、暫停時由 startLesson 改用題庫題、拿掉這兩行)。
+     btn:要向雲端取題時把這顆按鈕寫成「載入中…」,備完換回原字 */
+  async function bankPrep(ids, btn) {
+    let label = null;
+    const onWait = () => {
+      if (!btn || label !== null) return;
+      label = btn.textContent;
+      btn.textContent = T.bank.loading;
+      btn.setAttribute('aria-busy', 'true');
+    };
+    const r = LB ? await LB.prepare(ids, { onWait }) : { ok: true, gone: [] };
+    if (label !== null) { btn.textContent = label; btn.removeAttribute('aria-busy'); }
+    if (!r.ok) S.note = r.lines;
     return r;
   }
 
@@ -293,25 +301,30 @@
     const btn = e && e.currentTarget;
     if (hold(btn)) return;
     if (btn) btn.disabled = true;
-    if (S.soloRetry) { S.soloRetry = false; await openSolo(); return; }   // 獨立小檢核取不到題回總覽之後,再按一次照樣進小檢核
-    if (!(S.state && S.state.startedAt)) { if (!(await startLesson())) return; }
-    else if (!(await resumeReady(LB ? LB.openIds(S.lesson, S.state) : []))) return;
+    if (S.soloRetry) { S.soloRetry = false; await openSolo(btn); return; }   // 獨立小檢核取不到題回總覽之後,再按一次照樣進小檢核
+    if (!(S.state && S.state.startedAt)) { if (!(await startLesson(btn))) return; }
+    else if (!(await resumeReady(LB ? LB.openIds(S.lesson, S.state) : [], btn, true))) return;
     const slot = await skipEmpty();
     if (slot) await enterSegment(slot);
     else overview(true);
   }
   /* 按「開始」:重算能不能上,選題(第 1 堂組卷)、備好課程題,再建立進度(同一次寫)。下架的換掉重選(最多 2 次);
      斷線、逾時、登入失效:不寫進度、回總覽寫通知列,選好的那一份留著(再按一次沿用,不重新洗牌);其他取不到的(上限、暫停):改用題庫題重選、照常開 */
-  async function startLesson() {
+  async function startLesson(btn) {
     const st = statusNow();
     if (st.status !== 'open') { showStatus(st, true); return false; }
     const t = nowSec();
     let picked = S.pending && LB ? LB.rebase(S.pending, t) : await pickNew(t, pickCtx());
     for (let k = 0; S.lesson.kind !== 'test' && LB; k++) {
-      const r = await bankPrep(LB.idsOf(S.lesson, picked));
+      const r = await bankPrep(LB.idsOf(S.lesson, picked), btn);
       if (r.ok && (!r.gone.length || k >= 2)) break;
       if (r.ok) { picked = await pickNew(t, pickCtx()); continue; }   // 選題時已知下架的不會再選到
-      if (!r.retry) { console.info('課程題取不到(' + r.error + '),這一堂改用題庫題'); picked = await pickNew(t, Object.assign(pickCtx(), { db: false })); break; }
+      if (!r.retry) {
+        S.note = null;   // 還沒寫進度,改用題庫題照常開,不寫通知列
+        console.info('課程題取不到(' + r.error + '),這一堂改用題庫題');
+        picked = await pickNew(t, Object.assign(pickCtx(), { db: false }));
+        break;
+      }
       S.pending = picked;
       overview(true);
       return false;
@@ -320,9 +333,14 @@
     S.state = await D.start(S.no, S.lesson, t, S.classId, picked);
     return true;
   }
-  /* 按「繼續」(換裝置、重新整理後):先備好還沒交卷的段的課程題;斷線、逾時、登入失效回總覽寫通知列 */
-  async function resumeReady(ids) {
-    if ((await bankPrep(ids, { skip: true })).ok) return true;
+  /* 按「繼續」(換裝置、重新整理後):先備好還沒交卷的段的課程題(一起取,少叫幾次)。取不到時回總覽寫通知列,進度不變;
+     例外:上限、暫停這類一時不會好的,目前那一段的題都備好了就照常進目前那一段(後面的段進回合前會再備、到時候再回總覽) */
+  async function resumeReady(ids, btn, atCurrent) {
+    const r = await bankPrep(ids, btn);
+    if (r.ok) return true;
+    const cur = atCurrent && !r.retry ? stepsNow().filter((s) => s.st === 'current')[0] : null;
+    const need = cur && LB ? LB.idsOf(S.lesson, S.state, [cur.slot]) : null;
+    if (need && !need.some((id) => r.missing.indexOf(id) > -1)) { S.note = null; return true; }
     overview(true);
     return false;
   }
@@ -376,9 +394,9 @@
     await toOverview();
   }
   /* ---------- 獨立小檢核 ---------- */
-  async function openSolo() {
-    if (!(S.state && S.state.startedAt)) { if (!(await startLesson())) { S.soloRetry = !!S.pending; return; } }
-    else if (!(await resumeReady(LB ? LB.idsOf(S.lesson, S.state, ['checkpoint']) : []))) { S.soloRetry = true; return; }
+  async function openSolo(btn) {
+    if (!(S.state && S.state.startedAt)) { if (!(await startLesson(btn))) { S.soloRetry = !!S.pending; return; } }
+    else if (!(await resumeReady(LB ? LB.idsOf(S.lesson, S.state, ['checkpoint']) : [], btn))) { S.soloRetry = true; return; }
     const cp = S.state.seg.checkpoint;
     if (cp && cp.st === 'done') return showSolo();
     return enterSegment('checkpoint');
@@ -456,7 +474,7 @@
     return new Set((list || []).map((q) => q.id));
   }
   function has(kind, id) {
-    if (kind === 'bank') { const r = S.meta.get(id); return r && !(r.db && LB && LB.unusable(id)) ? (SINGLE[r.part] ? 1 : r.size || false) : false; }   // 下架、這一頁略過的課程題當作找不到
+    if (kind === 'bank') { const r = S.meta.get(id); return r && !(r.db && LB && LB.unusable(id)) ? (SINGLE[r.part] ? 1 : r.size || false) : false; }   // 下架的課程題當作找不到
     if (kind === 'ear') return Object.keys(EAR_LIST).some((s) => earSet(s).has(id));
     if (kind === 'grammar') return !!(root.TOEIC && (root.TOEIC.grammar || []).some((u) => u.id === id));
     if (kind === 'word') return !!wordOf(id);
@@ -599,7 +617,7 @@
     const run = S.run;
     loading();
     await D.sync(C.syncKeys({ kind: 'bank', parts: partsOfIds(ids) }));
-    const prep = await bankPrep(ids, { skip: true });   // 平常進段前已經備好,這裡只是保險
+    const prep = await bankPrep(ids);   // 這一段的課程題進回合前備好;取不到就回總覽寫兩行,這一段維持作答中
     if (run !== S.run) return 'gone';
     if (!prep.ok) return 'exit';
     const job = await roundJob(blocks, feedback);

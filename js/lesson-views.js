@@ -218,10 +218,13 @@
   }
 
   /* ---------- 通知、載入中、空狀態 ---------- */
+  /* lines.info = { label, title, lines } 時第一行後面放一顆 ⓘ(js/lesson-week.js 的 infoButton) */
   function note(lines) {
     const list = [].concat(lines || []).filter(Boolean);
     if (!list.length) return null;
-    return el('p', { class: 'lsn-note', tabindex: '-1', [FOCUS]: '' }, list.map((s) => el('span', { class: 'lsn-note-line' }, [s])));
+    const info = lines && lines.info, W = root.LESSON_WEEK;
+    const btn = info && W && typeof W.infoButton === 'function' ? W.infoButton(info.label, info.title, info.lines) : null;
+    return el('p', { class: 'lsn-note', tabindex: '-1', [FOCUS]: '' }, list.map((s, i) => el('span', { class: 'lsn-note-line' }, i === 0 && btn ? [s, ' ', btn] : [s])));
   }
   function loading() {
     return el('p', { class: 'result-note lsn-loading', role: 'status' }, [TX().home.loading]);

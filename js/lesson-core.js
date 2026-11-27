@@ -98,10 +98,15 @@
       missing: (names) => '這次沒有' + [].concat(names).join('、') + '的題' },
     wrapup: { kicker: lessonNo, next: '繼續', wrong: (k) => '錯題 ' + k + ' 題', checkpoint: '小檢核', checkpointReview: '小檢核解析', met: '達標', hold: '持平', weak: '弱點', none: '沒有出題', point: POINT_NAME },
     admin: { col: '目前堂號', at: lessonNo, done: '完成', none: '—' },
-    /* 課程題取不到、再按一次就會好的時候,段落總覽通知列的兩行(發生什麼、怎麼辦);missing 是本堂結果裡沒有載入的題 */
+    /* 課程題取不到時段落總覽通知列的兩行(發生什麼、怎麼辦);每天上限旁邊一顆 ⓘ(info);missing 是本堂結果裡沒有載入的題 */
     bank: {
       offline: ['連不上網路', '連線後再按一次'], reload: ['連不上網路', '重新整理後再按一次'], timeout: ['題目載入太久', '稍後再按一次'],
       login: ['登入已失效', '重新整理後再登入'],
+      day_limit: ['今天的課程題已到上限', '明天再接著上'], hour_limit: ['這一小時的課程題已到上限', '一小時後再按一次'],
+      closed: ['課程題暫時取不到', '稍後再按一次'], failed: ['題目載入失敗', '稍後再按一次'],
+      info: { label: '課程題上限的說明', title: '課程題上限',
+        lines: ['每個帳號每天能取的課程題有上限', '已經取到的題不受影響，可以照常作答與複習', '台北時間每天 0 點重新計算'] },
+      loading: '載入中…',
       missing: (n) => '另有 ' + n + ' 題沒有載入，連線後再看',
     },
   });

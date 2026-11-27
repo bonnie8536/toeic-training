@@ -70,6 +70,8 @@
 .legal .legal-sum h2 { margin-top: 12px; }
 .legal .legal-sum h3 { font-size: 15px; margin: 14px 0 2px; }
 .legal [id] { scroll-margin-top: 72px; }
+/* 清單一項底下接著的說明段(隱私權政策「連線資料」各款之後那一段):跟該項文字對齊,不跟著項目編號凸排 */
+.legal .legal-info { margin: 6px 0 0; text-indent: 0; }
 
 @media print {
   .legal ~ .legal, .legal + .legal { break-before: page; }

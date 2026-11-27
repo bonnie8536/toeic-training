@@ -96,6 +96,16 @@ function hideCopy(html, file) {
     .replace(/<link rel="canonical"[^\n]*\n/, '').replace(/<meta property="og:url"[^\n]*\n/, '');
 }
 
+/* 固定網址頁裡兩份條文互相引用(「服務條款」「退款政策」的連結):連到同一頁兩份的目錄(#toc-h 服務條款、#toc-r 退款政策),
+   不連到之後會改版的 terms.html、refund.html。toc 是 false(舊版條文沒有目錄)就照舊。pageLinks 反過來,換上 terms.html、refund.html 時用 */
+function localLinks(inner, toc = true) {
+  if (!toc) return String(inner);
+  return String(inner).replace(/href="terms\.html"/g, 'href="#toc-h"').replace(/href="refund\.html"/g, 'href="#toc-r"');
+}
+function pageLinks(inner) {
+  return String(inner).replace(/href="#toc-h"/g, 'href="terms.html"').replace(/href="#toc-r"/g, 'href="refund.html"');
+}
+
 /* 固定網址頁:頁面骨架照 terms.html(nextSkeleton、hideCopy),換標題、說明,內文換成兩份條文(termsArt、refundArt 是 article 內容) */
 function snapshotHtml(termsHtml, termsArt, refundArt, version) {
   const file = version + '.html';
@@ -103,8 +113,9 @@ function snapshotHtml(termsHtml, termsArt, refundArt, version) {
   if (!termsArt || !refundArt || !dayText(version.slice(6))) throw new Error('找不到條款內文,或版本代號不是 terms-YYYY-MM-DD');
   const lf = x => String(x).replace(/\r\n/g, '\n');
   const t = nextSkeleton(lf(termsHtml));
-  const main = '<main class="container-narrow">\n  <article class="lesson-view legal">' + lf(termsArt) + '</article>\n'
-    + '  <article class="lesson-view legal">' + renameIds(lf(refundArt)) + '</article>\n</main>';
+  const toc = lf(termsArt).includes('id="toc-h"') && lf(refundArt).includes('id="toc-h"');
+  const main = '<main class="container-narrow">\n  <article class="lesson-view legal">' + localLinks(lf(termsArt), toc) + '</article>\n'
+    + '  <article class="lesson-view legal">' + renameIds(localLinks(lf(refundArt), toc)) + '</article>\n</main>';
   const desc = '衝衝英文' + dayText(version.slice(6)) + '起適用之服務條款及退款政策全文。';
   const out = hideCopy(t, file)
     .replace(/<meta name="description" content="[^"]*">/, '<meta name="description" content="' + desc + '">')
@@ -280,8 +291,8 @@ function publishPlan(files, today) {
   const oldVersion = 'terms-' + noteDay(files['terms.html']);
   const write = {};
   write[oldVersion + '.html'] = snapshotHtml(files['terms.html'], K.articleOf(files['terms.html']), K.articleOf(files['refund.html']), oldVersion);
-  write['terms.html'] = swapArticle(nextSkeleton(files['terms.html']), arts[0]);
-  write['refund.html'] = swapArticle(nextSkeleton(files['refund.html']), unrenameIds(arts[1]));
+  write['terms.html'] = swapArticle(nextSkeleton(files['terms.html']), pageLinks(arts[0]));
+  write['refund.html'] = swapArticle(nextSkeleton(files['refund.html']), unrenameIds(pageLinks(arts[1])));
   write['privacy.html'] = nextSkeleton(files['privacy.html']);
   write['pricing.html'] = unhidePricing(files[pFile], files['pricing.html'], pFile);
   Object.keys(files).filter(f => /^[^/]+\.html$/.test(f) && !write[f] && f !== pFile).forEach(f => {
@@ -339,5 +350,5 @@ if (require.main === module) {
   }
 }
 
-module.exports = { counts, countsText, dayText, noteDay, renameIds, unrenameIds, articlesOf, newFooter, nextSkeleton, hideCopy, snapshotHtml,
+module.exports = { counts, countsText, dayText, noteDay, renameIds, unrenameIds, articlesOf, newFooter, nextSkeleton, hideCopy, snapshotHtml, localLinks, pageLinks,
   snapshotDecision, salesStartOk, publishBlockers, publishPlan, unhidePricing, moveBaseline, pricingFile, DECL, snapshot, setDate, publish };

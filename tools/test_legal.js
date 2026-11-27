@@ -41,9 +41,10 @@ const PNEXT = B.pricingFile(LEGAL.version);
 const SNAP_ARTS = B.articlesOf(tryRead(SNAP));
 /* 新版條文:已經換上(頁首是適用日)就讀現行頁面,還沒就讀固定網址頁;隱私權政策新版還沒放進來時是 null */
 const isNew = f => B.noteDay(tryRead(f)) === DAY;
+/* 固定網址頁裡兩份條文互相引用用頁內錨點;換上 terms.html、refund.html 時換回各自的頁面(B.pageLinks),這裡照換上後的樣子比 */
 const SRC = {
-  terms: isNew('terms.html') ? K.articleOf(read('terms.html')) : SNAP_ARTS[0] || '',
-  refund: isNew('refund.html') ? K.articleOf(read('refund.html')) : B.unrenameIds(SNAP_ARTS[1] || ''),
+  terms: isNew('terms.html') ? K.articleOf(read('terms.html')) : B.pageLinks(SNAP_ARTS[0] || ''),
+  refund: isNew('refund.html') ? K.articleOf(read('refund.html')) : B.unrenameIds(B.pageLinks(SNAP_ARTS[1] || '')),
   privacy: isNew('privacy.html') ? K.articleOf(read('privacy.html')) : null,
 };
 const PRICE = tryRead(isNew('terms.html') ? 'pricing.html' : PNEXT);
@@ -55,7 +56,7 @@ const PRICE_QUOTES = [
   '單次購買：每次購買1個月，到期即終止，本站不再扣款。',
   '新註冊之帳號，得免費試用學生方案7日，自完成電子郵件地址之驗證時起算；註冊後72小時內未完成驗證者，自註冊時起滿72小時之時起算。試用期間之始日不算入，至起算日之次日起算第7日24時止。',
   '於2026年10月13日至本站開始收費日（服務條款第四十八條所定適用日）前一日註冊之帳號，自開始收費日起得免費使用學生方案7日。',
-  '得免費試用老師方案7日，每一帳號以1次為限，自開始試用時起算，始日不算入，至開始試用之日之次日起算第7日24時止；開始試用時選擇學生名額。已購買老師方案、曾受本站贈送老師方案、依第15點得免費使用老師方案，或經本站變更為非老師之帳號，不得試用。',
+  '得免費試用老師方案7日，每一帳號以1次為限，自開始試用時起算，始日不算入，至開始試用之日之次日起算第7日24時止；開始試用時選擇學生名額。已購買老師方案、曾受本站贈送老師方案、依服務條款第十六條第二項得免費使用老師方案，或經本站變更為非老師之帳號，不得試用。',
   '試用期間屆滿，本站不收取費用。',
   '使用者購買方案後，於使用期間起算前，或使用期間起算日之次日起7日內尚未開始使用者，得依退款政策第二條解除方案契約。',
   '名額以該老師所有班級之不重複學生人數合計計算；學生依其現仍所在該老師班級中最早加入之時間先後排列，超過名額之學生，不得由老師方案使用練習。學生退出該老師全部班級後再加入者，以再加入之時間計算。',
@@ -220,8 +221,12 @@ cases['條款:試用期間按日計算(服務條款第九條第七項);改成非
   const r2 = (/<h2 id="r2">[\s\S]*?(?=<h2)/.exec(SRC.refund) || [''])[0], r13 = (/<h2 id="r13">[\s\S]*?(?=<h2|<p class="legal-back">)/.exec(SRC.refund) || [''])[0];
   const checks = [
     plain(art(SRC.terms, 't9')).includes('第一項及第三項之試用期間，其始日不算入，自起算時起，至起算日之次日起算第7日之24時止。'),
-    plain(art(SRC.terms, 't15')).includes('本站不得將該使用者變更為非老師。但各該老師方案之方案契約均已解除或終止，且均無退款政策第五條第二項之情形者，不在此限。'),
-    plain(art(SRC.terms, 't15')).includes('除經使用者請求或有第二十九條第一項、第二項所定情形外，本站不得將該使用者變更為非老師。'),
+    /* 第十五條第七項但書寫「於使用期間屆滿前終止」:屆滿本身就是終止(第十三條第六項),不寫的話但書會蓋掉本文的 72 小時 */
+    plain(art(SRC.terms, 't15')).includes('本站不得將該使用者變更為非老師。但各該老師方案之方案契約均已解除或於使用期間屆滿前終止，且均無退款政策第五條第二項之情形者，不在此限。'),
+    plain(art(SRC.terms, 't15')).includes('除經使用者請求或有第二十九條第一項、第二項所定情形外，本站不得將該使用者變更為非老師。')
+      && plain(art(SRC.terms, 't15')).includes('不影響其依第九條第一項、第十六條第一項、第三項、本站贈送之學生方案使用期限或方案契約得使用學生方案之權利。'),
+    /* 退款政策第七條第四項:升級時原方案尚未開始使用者全額返還 */
+    plain((/<h2 id="r7">[\s\S]*?(?=<h2)/.exec(SRC.refund) || [''])[0]).includes('依服務條款第十五條第三項終止之原方案尚未開始使用者，本站返還已支付之全部授權使用費，不依第一項計算。'),
     plain(r2).includes('為非以有形媒介提供之數位內容'),
     plain(r13).includes('本站應於購買畫面或確認畫面及付款完成畫面，載明本政策第一條第三項開始使用之定義'),
     plain(art(SRC.terms, 't6')).includes('於最近2年內發布之版本。') && LEGAL.device.endsWith('於最近2年內發布之版本'),
@@ -270,6 +275,17 @@ cases['固定網址頁:就是 build_legal --snapshot 用 terms.html 的骨架組
   return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
 };
 
+cases['固定網址頁:兩份條文互相引用連到頁內(目錄),不連到之後會改版的 terms.html、refund.html(服務條款第四十一條:本次同意之條款);換上時換回'] = () => {
+  const s = tryRead(SNAP);
+  const main = (/<main[\s\S]*<\/main>/.exec(s) || [''])[0];
+  const round = SNAP_ARTS.length === 2 && B.localLinks(B.pageLinks(SNAP_ARTS[0])) === SNAP_ARTS[0] && B.localLinks(B.pageLinks(SNAP_ARTS[1])) === SNAP_ARTS[1];
+  const noToc = B.localLinks('<p><a href="terms.html">服務條款</a></p>', false);
+  const checks = [!/href="(terms|refund)\.html/.test(main), /href="#toc-r"/.test(main) && /href="#toc-h"/.test(main),
+    /id="toc-h"/.test(main) && /id="toc-r"/.test(main), round, noToc === '<p><a href="terms.html">服務條款</a></p>',
+    /href="refund\.html"/.test(SRC.terms) && !/href="#toc-r"/.test(SRC.terms)];
+  return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
+};
+
 const wrap = (a, b) => '<main><article class="lesson-view legal">' + a + '</article><article class="lesson-view legal">' + b + '</article></main>';
 cases['固定網址頁:只比條文(頁尾等骨架改了可以重做);條文不同而版本日期已到就停下來,還沒到可以覆蓋'] = () => {
   const d = B.snapshotDecision;
@@ -309,7 +325,7 @@ cases['--publish 演練(不寫檔):條文、價格頁、頁尾一次換上;現�
   const w = plan.write;
   const lt = w['js/legal-text.js'] || files['js/legal-text.js'];
   const checks = [
-    K.articleOf(w['terms.html']) === SNAP_ARTS[0] && K.articleOf(w['refund.html']) === B.unrenameIds(SNAP_ARTS[1]),
+    K.articleOf(w['terms.html']) === B.pageLinks(SNAP_ARTS[0]) && K.articleOf(w['refund.html']) === B.unrenameIds(B.pageLinks(SNAP_ARTS[1])),
     B.articlesOf(w[oldV + '.html']).join() === [K.articleOf(files['terms.html']), B.renameIds(K.articleOf(files['refund.html']))].join(),
     /rel="canonical" href="https:\/\/www\.rushuplanguage\.com\/pricing\.html"/.test(w['pricing.html']) && !/noindex/.test(w['pricing.html'])
       && !w['pricing.html'].includes(PNEXT) && K.articleOf(w['pricing.html']) === K.articleOf(files[PNEXT]),

@@ -33,11 +33,13 @@ const WANT = Object.freeze({
   feeAuto: '授權使用費：每期新臺幣【金額】元。首期於付款時扣款；第二期起，於每月【首期扣款日之日】日扣款，該月無該日者，於該月末日扣款。本站調整授權使用費者，依服務條款第十八條辦理。本站不另收取其他費用。',
   periodNow: '使用期間：1個月，自本站完成開通時起算，至次月與起算日相當日之24時止。',
   periodAfter: '使用期間：1個月，自【原方案或試用期間屆滿之日期時間】起算，至【屆滿日期】24時止。原方案於屆滿前解除或終止者，本方案提前至解除或終止時起算，其前尚有其他未屆滿之方案或試用期間者，接續其後起算；但原方案於開始使用後終止而得使用至屆滿者，仍自原方案原定之屆滿時起算；原方案因購買學生名額較多之老師方案而終止者，改自該老師方案屆滿時起算。',
-  periodUpgrade: '使用期間：1個月，自本站完成開通時起算。原方案之方案契約同時終止，本站應依退款政策第七條計算，返還原方案尚未使用之授權使用費。本方案之方案契約經解除，或因尚未開始使用而返還全部授權使用費者，原方案回復至原屆滿時，本站已返還原方案之金額，於本方案應返還之金額中扣除。原方案為自動續訂者，其自動續訂同時終止。',
+  periodUpgrade: '使用期間：1個月，自本站完成開通時起算。原方案之方案契約同時終止，本站應依退款政策第七條計算，返還原方案尚未使用之授權使用費。本方案之方案契約經解除，或因尚未開始使用而返還全部授權使用費者，原方案回復至原屆滿時，本站已返還原方案之金額，於本方案應返還之金額中扣除。',
+  /* 丁裡標示「自動續訂」的那一句(只在 PAID_AUTO_UI 打開時接上) */
+  upgradeAuto: '原方案為自動續訂者，其自動續訂同時終止。',
   periodQueued: '您另有尚未起算之【方案名稱】，其使用期間改自本方案屆滿時起，依原排定之先後依序起算。',
   periodAuto: '使用期間：每期1個月。首期自首期扣款成功時起算，至【屆滿日期】24時止；其後各期自前一期屆滿時起算。',
   trialAuto: '所選方案之試用期間原至【試用屆滿日期時間】，尚餘【X日X小時】，將於首期起算時提前屆滿，剩餘試用期間不予保留。選擇單次購買者，自試用期間屆滿時起算。',
-  periodNote: '本畫面所示之使用期間，係依開啟本畫面時之情形計算；付款完成前試用期間屆滿，或其他方案開通、屆滿、解除或終止者，依本站完成開通時之情形計算，並以付款完成畫面所示之使用期間為準。',
+  periodNote: '本畫面所示之使用期間，係依開啟本畫面時之日期及情形計算；付款完成之日與開啟本畫面之日不同，或付款完成前試用期間屆滿，或其他方案開通、屆滿、解除或終止者，依本站完成開通時之日期及情形計算，並以付款完成畫面所示之使用期間為準。',
   activation: '開通方式：付款完成後於線上開通，不寄送實體商品。',
   device: '使用本服務應具備之設備：【瀏覽器種類及最低版本】、能播放音訊及連接網際網路之裝置。',
   paySingle: '本站僅接受信用卡一次付清。使用者點選『確認並前往付款』後，應於藍新金流之付款頁輸入信用卡資料，本站不取得完整卡號。',
@@ -85,7 +87,11 @@ const WANT = Object.freeze({
 /* 把【】依序換成給的值 */
 function fill(tpl, vals) { let i = 0; return tpl.replace(/【[^】]*】/g, () => String(vals[i++])); }
 const WITHDRAW = WANT.withdraw.split('\n');
-const UPGRADE_SINGLE = WANT.periodUpgrade.replace('原方案為自動續訂者，其自動續訂同時終止。', '');
+const UPGRADE_SINGLE = WANT.periodUpgrade;
+const UPGRADE_AUTO = WANT.periodUpgrade + WANT.upgradeAuto;
+/* 丁自「原方案之方案契約同時終止」起之文字(選擇自動續訂而升級時,接在戊之後) */
+const UPGRADE_REST = UPGRADE_AUTO.replace('使用期間：1個月，自本站完成開通時起算。', '');
+const HINT = '勾選以上全部項目後，才能按「下一步」。';
 
 /* 時間:伺服器現在是臺北 2026-11-26 15:23 */
 const NOW = '2026-11-26T07:23:00Z';
@@ -274,7 +280,7 @@ const cases = {
       p3(after) === fill(WANT.periodAfter, ['2026年11月30日24時', '2026年12月31日']),
       afterSpan === fill(WANT.span, ['2026年11月30日24時', '2026年12月31日']),
       up === UPGRADE_SINGLE && !/[【】]/.test(up) && !/自動續訂/.test(up),
-      upAuto === WANT.periodUpgrade,
+      upAuto === UPGRADE_AUTO,
       same10 === fill(WANT.periodAfter, ['2026年12月10日24時', '2027年1月10日']),
       trialFirst === undefined && trialConf === WANT.periodNow,
     ];
@@ -394,7 +400,7 @@ const cases = {
       [T.modes.auto, WANT.modeAuto], [T.modes.single, WANT.modeSingle], [T.next, WANT.next],
       [T.info.fee.auto(1490, 31), fill(WANT.feeAuto, ['1,490', '31'])], [T.info.payment.auto, WANT.payAuto],
       [T.info.periodNote, WANT.periodNote], [T.info.period.queued('x'), fill(WANT.periodQueued, ['x'])], [T.confirm.more, WANT.more],
-      [T.info.period.now(), WANT.periodNow], [T.info.period.upgrade(true), WANT.periodUpgrade], [T.info.period.upgrade(false), UPGRADE_SINGLE],
+      [T.info.period.now(), WANT.periodNow], [T.info.period.upgrade(true), UPGRADE_AUTO], [T.info.period.upgrade(false), UPGRADE_SINGLE],
       [T.info.period.after('a', 'b'), fill(WANT.periodAfter, ['a', 'b'])],
       [T.consent.exclusion_auto, WANT.exclusionAuto], [T.consent.exclusion_single, WANT.exclusionSingle], [T.consent.age_auto, WANT.ageAuto], [T.ageNote.auto, WANT.ageNoteAuto],
       [T.confirm.end.auto, WANT.endAuto], [T.confirm.ok, WANT.ok], [T.confirm.back, WANT.back],
@@ -522,7 +528,7 @@ const cases = {
   '付款完成畫面每一行逐字:學生方案、付款完成時起算(解除期限與屆滿);主要按鈕照舊不導向練習頁': async () => {
     const L = load({});
     const row = { status: 'paid', sku: 'student_month', item: 'student', months: 1, amount: 199, applied: true, merchant_trade_no: 'S261126152300AB12C3D',
-      consent_version: 'terms-2026-10-17', purchase_mode: 'single', paid_at: NOW, server_now: NOW,
+      consent_version: 'terms-2099-01-01', purchase_mode: 'single', paid_at: NOW, server_now: NOW,
       plan: { starts_at: NOW, ends_at: '2026-12-26T16:00:00Z' }, withdraw_until: '2026-12-03T16:00:00Z' };
     const v = L.K.stateView({ state: 'paid', row });
     const text = x => (typeof x === 'string' ? x : x.text);
@@ -580,6 +586,83 @@ const cases = {
       !!a && a.attrs.href === 'terms-2026-10-17.html' && a.attrs.target === '_blank' && a.attrs.rel === 'noopener',
       orders.length === 1, !!card && /\bis-legal\b/.test(card.className)];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ lines: lines.slice(0, 2), law: law.length, orders: orders.length }) };
+  },
+  '現在開通在臺北 23:59 開視窗:第一畫面的屆滿日依開視窗那一天;收合區的附註寫明付款完成之日不同時以付款完成畫面為準;付款完成畫面照開通時刻': async () => {
+    const at = '2026-12-10T15:59:30Z';
+    const L = open({ access: acc({ server_now: at, plan_starts: { student: at, teacher10: at, teacher30: at, teacher60: at } }) });
+    const first = leaves(body(L.box));
+    await toConfirm(L);
+    const more = moreOf(L.box);
+    const done = L.K.stateView({ state: 'paid', row: { status: 'paid', sku: 'student_month', item: 'student', months: 1, amount: 199, applied: true,
+      merchant_trade_no: 'S261211000010AB12C3D', consent_version: 'terms-2099-01-01', purchase_mode: 'single', paid_at: '2026-12-10T16:00:10Z',
+      server_now: '2026-12-10T16:00:12Z', plan: { starts_at: '2026-12-10T16:00:10Z', ends_at: '2027-01-11T16:00:00Z' }, withdraw_until: '2026-12-18T16:00:00Z' } });
+    const span = done.lines.map(x => (typeof x === 'string' ? x : x.text)).find(t => t.indexOf('使用期間：') === 0);
+    const checks = [first[0] === fill(WANT.span, ['本站完成開通時', '2027年1月10日']),
+      cmp(more.lines, [WANT.paySingle, WANT.periodNote, WANT.ageNoteSingle]),
+      span === fill(WANT.doneSpan, ['2026年12月11日0時0分', '2027年1月11日'])];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ f: first[0], more: more.lines, span }) };
+  },
+  '開頁之後過了臺北午夜才開視窗:日期依開視窗的時刻(伺服器時間加上拿到使用權後經過的時間)': async () => {
+    const at = '2026-12-10T15:50:00Z';
+    const access = acc({ server_now: at, plan_starts: { student: at, teacher10: at, teacher30: at, teacher60: at } });
+    const L = load({ access });
+    L.ctx.BUY_DIALOG.seen(access, Date.now() - 20 * 60e3);
+    L.K.buyDialog('student', null);
+    L.box = L.dom.body.byClass('modal-buy')[0] || null;
+    const first = leaves(body(L.box));
+    const L2 = open({ access });
+    const first2 = leaves(body(L2.box));
+    const checks = [first[0] === fill(WANT.span, ['本站完成開通時', '2027年1月11日']), first2[0] === fill(WANT.span, ['本站完成開通時', '2027年1月10日'])];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify([first[0], first2[0]]) };
+  },
+  '選自動續訂而升級(服務條款第十五條第三項、第五項):第一畫面寫丁自原方案終止起的全文與另有尚未起算之期;確認畫面戊之後接同一段,附註不收合': async () => {
+    const queued = [{ item: 'teacher', seats: 10, starts_at: '2026-12-10T16:00:00Z', moves: { teacher10: false, teacher30: true, teacher60: true } }];
+    const L = open({ auto: true, access: Object.assign({}, PAID_T, { queued_paid: queued }) }, 'teacher');
+    await tick(modeRadio(L.box, 'auto'));
+    await pickSku(L, 'teacher30_month');
+    const q = fill(WANT.periodQueued, ['老師方案（學生名額10位）']);
+    const first = leaves(body(L.box));
+    const K = L.ctx.BUY_TEXT.consent;
+    const wantFirst = [UPGRADE_REST, q, WANT.exclusionAuto, WANT.startUseTeacher, WANT.linkTerms, WANT.linkRefund, WANT.linkPrivacy, WANT.terms,
+      fill(WANT.autoRenew, ['26', '890', '首期扣款成功時', '2026年12月26日']), WANT.ageAuto];
+    await toConfirm(L);
+    const conf = openLeaves(body(L.box)), more = moreOf(L.box);
+    const wantConf = [WANT.seller, fill(WANT.confirmPlan, ['老師方案（學生名額30位）']), fill(WANT.feeAuto, ['890', '26']), fill(WANT.periodAuto, ['2026年12月26日']),
+      UPGRADE_REST, q, WANT.periodNote, WANT.confirmActivation, WANT.endAuto, WANT.cancelEffect, ...WITHDRAW, WANT.withdrawAuto, WANT.startUseTeacher,
+      fill(WANT.device, [L.ctx.LEGAL.device]), WANT.complaint, fill(WANT.version, [L.ctx.LEGAL.version])];
+    const checks = [cmp(first, wantFirst), cmp(conf, wantConf), cmp(more.lines, [WANT.payAuto, WANT.ageNoteAuto]), typeof K.auto_renew === 'function'];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + diffAt(first, wantFirst) + ' ' + diffAt(conf, wantConf) };
+  },
+  '升級時另有尚未起算之期:伺服器標成不會移的期(moves)不寫;全部不會移就不寫那一句;舊資料庫沒有 moves 照舊寫': async () => {
+    const T10 = { item: 'teacher', seats: 10, starts_at: '2026-12-10T16:00:00Z' };
+    const ST = { item: 'student', seats: null, starts_at: '2027-01-10T16:00:00Z' };
+    const run = async queued => {
+      const L = open({ access: Object.assign({}, PAID_T, { queued_paid: queued }) }, 'teacher');
+      await pickSku(L, 'teacher30_month');
+      return leaves(body(L.box)).find(t => /^您另有尚未起算之/.test(t)) || null;
+    };
+    const a = await run([Object.assign({ moves: { teacher10: false, teacher30: false, teacher60: true } }, T10), Object.assign({ moves: { teacher10: false, teacher30: true, teacher60: true } }, ST)]);
+    const b = await run([Object.assign({ moves: { teacher10: false, teacher30: false, teacher60: true } }, T10)]);
+    const c = await run([T10]);
+    const checks = [a === fill(WANT.periodQueued, ['學生方案']), b === null, c === fill(WANT.periodQueued, ['老師方案（學生名額10位）'])];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify([a, b, c]) };
+  },
+  '沒勾齊時「下一步」上方寫要做什麼,按鈕的說明連到這一句;勾齊後這一句不顯示': async () => {
+    const L = open({});
+    const next = btnOf(L.box, '下一步');
+    const hintEl = L.box.find(n => n.nodeType === 1 && n.textContent === HINT)[0] || null;
+    const before = { shown: !!hintEl && !hintEl.hidden, linked: !!hintEl && (next.getAttribute('aria-describedby') || '').split(' ').indexOf(hintEl.getAttribute('id')) > -1 };
+    await checkAll(L.box);
+    const after = { hidden: !!hintEl && hintEl.hidden === true, dis: next.disabled };
+    const checks = [before.shown, before.linked, after.hidden, after.dis === false];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ before, after }) };
+  },
+  '字級:第一畫面排除勾選下的開始使用之說明跟其他行同字級、墨色;收合區標題換行平均、點擊範圍至少44px': async () => {
+    const css = read('css/paid.css').replace(/\s+/g, ' ');
+    const rule = sel => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ?\\{([^}]*)\\}').exec(css); return m ? m[1] : ''; };
+    const def = rule('.modal-buy .buy-def'), sum = rule('.buy-more-h');
+    const checks = [/font-size: ?14\.5px/.test(def), /color: ?var\(--ink\)/.test(def), /text-wrap: ?balance/.test(sum), /min-height: ?44px/.test(sum)];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ def, sum }) };
   },
   '新寫的文案沒有 emoji、破折號、「不是…而是」、半形標點、驚嘆號': async () => {
     const L = open({ auto: true });

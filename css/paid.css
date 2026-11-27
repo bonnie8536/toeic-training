@@ -26,13 +26,16 @@
 .buy-line { font-size: 14.5px; line-height: 1.7; color: var(--ink); }
 .buy-law { font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); }
 .buy-check { margin: 4px 0; }
+/* 排除解除權勾選下的開始使用之說明:要讀懂的條文,跟其他行同字級、墨色(style.css 的 .buy-def 是小一級的淡字) */
+.modal-buy .buy-def { font-size: 14.5px; color: var(--ink); }
+.buy-hint { margin: 4px 0 0; font-size: 14px; line-height: 1.6; color: var(--ink-soft); }
 .buy-links a { text-decoration: underline; text-underline-offset: 2px; }
 .buy-back { min-height: 44px; }
 .modal-buy .buy-fine { margin-top: 0; text-align: left; }
 .buy-more { margin: 0; }
-.buy-more-h { font-size: 14.5px; line-height: 1.7; color: var(--ink); cursor: pointer; }
+.buy-more-h { min-height: 44px; padding: 10px 0; box-sizing: border-box; font-size: 14.5px; line-height: 1.7; color: var(--ink); cursor: pointer; text-wrap: balance; }
 .buy-more-h:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
-.buy-more > .buy-body { margin-top: 6px; }
+.buy-more > .buy-body { margin-top: 0; }
 /* 列印購買視窗時只印視窗,而且整個印出來(遮罩平常是固定高度的捲動區,不改的話只印得到第一頁);收合區由 js/buy-dialog.js 在列印前展開 */
 @media print {
   body:has(> .buy-mask) > :not(.buy-mask) { display: none !important; }

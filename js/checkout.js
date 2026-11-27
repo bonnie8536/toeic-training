@@ -519,6 +519,7 @@
     if (!main || !C) return;
     try { await C.ready; } catch (e) { /* 照沒登入處理 */ }
     try { await C.accessReady; } catch (e) { /* 使用權不知道:老師方案不顯示 */ }
+    if (window.BUY_DIALOG && typeof window.BUY_DIALOG.seen === 'function') window.BUY_DIALOG.seen(C.access);
     const signedIn = !!C.user;
     const paytest = paytestFlag(location.search);
     const owner = signedIn && paytest ? await C.isOwner() : false;

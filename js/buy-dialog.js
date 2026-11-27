@@ -17,12 +17,22 @@
   const autoUi = () => window.PAID_AUTO_UI === true;
   const TZ_MS = 8 * 3600e3;
   const SENDING = '正在前往付款頁…';
+  const NEXT_HINT = '勾選以上全部項目後，才能按「下一步」。';
   const X_ICON = '<svg viewBox="0 0 22 22" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'
     + '<path d="M5 5 17 17M17 5 5 17"/></svg>';
 
   /* ---------- 純邏輯:起算情形與要代入的值 ---------- */
 
-  function serverNow(a) { const t = isObj(a) ? Date.parse(a.server_now) : NaN; return isFinite(t) ? t : Date.now(); }
+  /* 開視窗這一刻的伺服器時間:my_access 的 server_now 加上拿到它之後經過的時間(價格頁讀到使用權時呼叫 seen 記下那一刻);
+     開頁之後放著、過了臺北午夜才開視窗,日期也照開視窗的時刻算。沒記到的照 server_now */
+  const seenAt = new WeakMap();
+  function seen(a, at) { if (isObj(a) && !seenAt.has(a)) seenAt.set(a, typeof at === 'number' ? at : Date.now()); }
+  function serverNow(a) {
+    const t = isObj(a) ? Date.parse(a.server_now) : NaN;
+    if (!isFinite(t)) return Date.now();
+    const at = seenAt.get(a);
+    return typeof at === 'number' ? t + Math.max(0, Date.now() - at) : t;
+  }
   function keyOf(it) { return it.group === 'teacher' ? 'teacher' + it.seats : 'student'; }
   /* 舊資料庫沒有 plan_starts 時:學生接在已付或試用之後;老師同名額或較少接在現在的老師方案之後 */
   function oldStart(it, a) {
@@ -34,7 +44,10 @@
   /* 使用期間用哪一種:now 無試用及有效方案、after 接續、upgrade 老師升級(伺服器說會切短付費期才算)、auto 自動續訂、
      trialUp 老師試用或贈送的老師方案期限內買名額較多者(伺服器說現在起算;字跟 now 相同,確認畫面的附註不收合) */
   function startCase(it, a, mode) {
-    if (mode === 'auto') return { kind: 'auto', start: null };
+    if (mode === 'auto') {
+      const up = it.group === 'teacher' && isObj(a) && isObj(a.plan_cuts) && a.plan_cuts[keyOf(it)] === true;
+      return { kind: 'auto', start: null, upgrade: up };
+    }
     if (!isObj(a) || it.group === 'test') return { kind: 'now', start: null };
     const key = keyOf(it);
     if (it.group === 'teacher' && isObj(a.plan_cuts) && a.plan_cuts[key] === true) return { kind: 'upgrade', start: null };
@@ -53,10 +66,12 @@
       : it.group === 'student' && a.source === 'trial' ? Date.parse(a.trial_until) : NaN;
     return isFinite(t) && t > now ? t : NaN;
   }
-  /* 升級時另有尚未起算的付費期(my_access 的 queued_paid,依起算先後):方案名稱同名只寫一次,用「、」連起來。舊資料庫沒有這個欄位就是空字串 */
-  function queuedNames(a) {
+  /* 升級時另有尚未起算的付費期(my_access 的 queued_paid,依起算先後):方案名稱同名只寫一次,用「、」連起來。舊資料庫沒有這個欄位就是空字串。
+     moves[key] 是 false 的期(這次升級不會改接在新方案之後,例如名額比新方案多)不寫;舊資料庫沒有 moves 就照舊全寫 */
+  function queuedNames(a, key) {
     if (!isObj(a) || !Array.isArray(a.queued_paid)) return '';
-    const names = a.queued_paid.filter(q => isObj(q) && (q.item === 'student' || q.item === 'teacher')).map(q => T().planName({ item: q.item, seats: q.seats }));
+    const names = a.queued_paid.filter(q => isObj(q) && (q.item === 'student' || q.item === 'teacher') && (!isObj(q.moves) || q.moves[key] === true))
+      .map(q => T().planName({ item: q.item, seats: q.seats }));
     return names.filter((n, i) => names.indexOf(n) === i).join('、');
   }
   /* 這個項目在這種購買方式下,畫面要代入的值 */
@@ -67,7 +82,8 @@
       it, mode, kind: c.kind, name: T().planName(it), amount: it.amount, day: new Date(now + TZ_MS).getUTCDate(),
       startLabel: c.kind === 'after' ? L.startText(c.start) : c.kind === 'auto' ? '首期扣款成功時' : '本站完成開通時',
       end: L.endDate(L.periodEnd(from, 1)), use: L.startUse[it.group === 'teacher' ? 'teacher' : 'student'],
-      trial: mode === 'auto' ? trialUntil(it, a, now) : NaN, now, queued: c.kind === 'upgrade' ? queuedNames(a) : '',
+      trial: mode === 'auto' ? trialUntil(it, a, now) : NaN, now, upgrade: c.kind === 'upgrade' || c.upgrade === true,
+      queued: c.kind === 'upgrade' || c.upgrade === true ? queuedNames(a, keyOf(it)) : '',
     };
   }
   function periodLine(m) {
@@ -77,13 +93,17 @@
     if (m.kind === 'auto') return P.auto(m.end);
     return P.now();
   }
-  /* 使用期間的各句:升級時另有尚未起算之期,其後再接一句 */
+  /* 使用期間的各句:自動續訂而升級時,戊之後接丁自原方案終止起之文字;升級時另有尚未起算之期,其後再接一句 */
+  function upgradeTail(m) {
+    const P = T().info.period;
+    return (m.kind === 'auto' && m.upgrade ? [P.upgradeRest(autoUi())] : []).concat(m.upgrade && m.queued ? [P.queued(m.queued)] : []);
+  }
   function periodLines(m) {
-    return [periodLine(m)].concat(m.kind === 'upgrade' && m.queued ? [T().info.period.queued(m.queued)] : []);
+    return [periodLine(m)].concat(upgradeTail(m));
   }
   /* 使用期間之附註不收合:接續、升級、老師試用或贈送期內買名額較多、自動續訂而所選方案還在試用中(付款完成時可能不同的情形) */
   function noteOpen(m) {
-    return m.kind === 'after' || m.kind === 'trialUp' || m.kind === 'upgrade' || (m.mode === 'auto' && isFinite(m.trial));
+    return m.kind === 'after' || m.kind === 'trialUp' || m.kind === 'upgrade' || (m.mode === 'auto' && (isFinite(m.trial) || m.upgrade));
   }
   function trialLine(m) {
     if (!isFinite(m.trial)) return null;
@@ -139,7 +159,10 @@
     if (!auto) {
       els.push(line(I.span(m.startLabel, m.end)));
       if (m.kind === 'after' || m.kind === 'upgrade') periodLines(m).forEach(t => els.push(line(t)));
-    } else if (trial) els.push(line(trial));
+    } else {
+      if (trial) els.push(line(trial));
+      upgradeTail(m).forEach(t => els.push(line(t)));
+    }
     els.push(box(auto ? 'exclusion_auto' : 'exclusion_single', auto ? K.exclusion_auto : K.exclusion_single, [m.use]));
     els.push(linksLine(), box('terms', K.terms, []));
     if (auto) els.push(box('auto_renew', K.auto_renew(m.day, m.amount, m.startLabel, m.end), []));
@@ -203,8 +226,10 @@
     const cancel = h('button', { class: 'btn auth-full trial-cancel', type: 'button', onclick: onCancel }, '取消');
     const msg = h('p', { class: 'auth-msg', role: 'alert' });
     const holder = h('div', { class: 'buy-body-wrap' });
+    const hint = h('p', { class: 'buy-hint', id: 'buy-next-hint' }, NEXT_HINT);
+    next.setAttribute('aria-describedby', 'buy-next-hint');
     const ready = () => !!st.mode && T().items[st.mode].every(c => st.ticked.has(c));
-    const sync = () => { next.disabled = !ready(); };
+    const sync = () => { next.disabled = !ready(); hint.hidden = ready(); };
     const onTick = (code, on) => { if (on) st.ticked.add(code); else st.ticked.delete(code); sync(); };
     const draw = () => {
       holder.replaceChildren(st.mode ? firstBody(model(st.item, o.access, st.mode), st.ticked, onTick) : h('div', { class: 'buy-body' }));
@@ -213,7 +238,7 @@
     const picker = itemPicker(o.items, it => { st.item = it; draw(); });
     const modes = autoUi() ? modePicker(v => { st.mode = v; st.ticked.clear(); draw(); }) : null;
     next.addEventListener('click', () => { if (ready()) onNext(); });
-    const form = h('form', { class: 'auth-form buy-form', novalidate: 'novalidate' }, modes ? modes.el : null, picker.el, holder, msg, next, cancel);
+    const form = h('form', { class: 'auth-form buy-form', novalidate: 'novalidate' }, modes ? modes.el : null, picker.el, holder, msg, hint, next, cancel);
     form.addEventListener('submit', e => { e.preventDefault(); if (ready()) onNext(); });
     draw();
     const focusFirst = () => ((modes && modes.radios[0]) || picker.radios.find(r => !r.hidden) || next).focus();
@@ -308,5 +333,5 @@
     return close;
   }
 
-  window.BUY_DIALOG = Object.freeze({ open, startCase, model, periodLine, confirmLines });
+  window.BUY_DIALOG = Object.freeze({ open, seen, startCase, model, periodLine, confirmLines });
 })();

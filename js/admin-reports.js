@@ -66,8 +66,8 @@
 
   /* ---------- 看題目 ---------- */
   const byId = (list, id) => (list || []).find(x => x && x.id === id);
-  function describe(m, id) {
-    const T = window.TOEIC || {};
+  function describe(m, id, src) {
+    const T = src || window.TOEIC || {};
     const LD = T.listening || {};
     const fromQ = (q, tag, stem) => q && { tag, stem: stem !== undefined ? stem : q.q, options: q.options, answer: q.answer, explanation: q.explanation };
     const [sid, rest] = (() => { const i = id.indexOf(':'); return i < 0 ? [id, ''] : [id.slice(0, i), id.slice(i + 1)]; })();
@@ -156,12 +156,23 @@
       holder.replaceChildren();
       btn.disabled = true;
       let info = null, failed = false;
+      let dbGone = false;
       try {
         info = describe(g.m, g.id);
         if (!info && DATA_FILE[g.m]) { await load(DATA_FILE[g.m]); info = describe(g.m, g.id); }
+        /* 課程題(題目在雲端):向雲端取這一題(站長不限每天) */
+        const B = window.BANK_DB, sid = String(g.id).split(':')[0];
+        if (!info && B && typeof B.isDb === 'function' && B.isDb(sid)) {
+          await B.prepare([sid]);
+          const it = B.cached([sid])[0];
+          if (it) info = describe(g.m, g.id, { part5: [it], part6: [it], part7: [it], listening: { p1: [it], p2: [it], p3: [it], p4: [it] } });
+          else if (B.gone(sid)) dbGone = true;
+          else failed = true;
+        }
       } catch (e) { failed = true; }
       btn.disabled = false;
       if (failed) { holder.append(h('p', { class: 'rpa-note' }, '題目資料載入失敗，請稍後再試。')); return; }
+      if (dbGone) { holder.append(h('p', { class: 'rpa-note' }, '這題已下架。')); return; }
       if (!info) {
         holder.append(h('p', { class: 'rpa-note' }, '這題已淘汰。', ' ', h('a', { href: 'corrections.html?q=' + encodeURIComponent(g.id) }, '看題目更正紀錄')));
         return;

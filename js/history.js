@@ -1,6 +1,8 @@
 /* 學習記錄:每一次作答的流水帳(hist,雲端同步),按日期分組,
    每筆可展開看題目、四個選項(標出正解與你選的)、解析。
-   紀錄本身只存 {m,id,c,ok,t},題目內容在這裡依 id 從題庫查回來。 */
+   紀錄本身只存 {m,id,c,ok,t},題目內容在這裡依 id 從題庫查回來。
+   課程題(題目在雲端,js/bank-db.js):這台的快取有就照題庫題一樣顯示(開頁只讀快取、讀到再重畫);沒有的那一列寫「課程題」,
+   學生自己點開才取(自動展開的最新一筆不取);取不到寫原因,已下架寫「題目已移除」,兩種都不放題目更正紀錄。 */
 (function () {
   const root = $('#history-root');
   const T = window.TOEIC || {};
@@ -55,7 +57,18 @@
   /* 有詳解方塊、可以回報的模組(題號跟 js/report.js 的 key 同一套) */
   const REPORTABLE = { p5: 1, p6: 1, p7: 1, l1: 1, l2: 1, l3: 1, l4: 1, g: 1, r: 1, ph: 1 };
 
-  const byId = (list, id) => (list || []).find(x => x.id === id);
+  const BD = window.BANK_DB && typeof window.BANK_DB.prepare === 'function' ? window.BANK_DB : null;
+  const DBQ = new Map();   // 讀到的課程題:題號 → 題目
+  const byId = (list, id) => (list || []).find(x => x.id === id) || (DBQ.size ? DBQ.get(id) : undefined);
+  /* 這一筆是課程題的話回組(或單題)的題號 */
+  const DB_M = { p5: 1, p6: 1, p7: 1, l1: 1, l2: 1, l3: 1, l4: 1 };
+  function dbSid(rec) {
+    if (!BD || !DB_M[rec.m]) return null;
+    const sid = String(rec.id).split(':')[0];
+    return BD.isDb(sid) ? sid : null;
+  }
+  function keepDb(ids) { BD.cached(ids).forEach((it, i) => { if (it) DBQ.set(ids[i], it); }); }
+  const mediaOf = (id, kind) => (BD ? BD[kind](id) : kind === 'audioUrl' ? 'audio/' + id + '.mp3' : 'img/listening/' + id + '.jpg');
   function setQ(list, id) {
     const [sid, num] = String(id).split(':');
     const set = byId(list, sid);
@@ -84,7 +97,7 @@
       return q && {
         stem: m === 'l1' ? '照片描述題' : (q.question || '應答題'),
         options: q.options, answer: q.answer, explanation: q.explanation, zh: q.transcriptZh,
-        photo: m === 'l1' ? 'img/listening/' + q.id + '.jpg' : null, audio: q.id,
+        photo: m === 'l1' ? mediaOf(q.id, 'photoUrl') : null, audio: q.id,
       };
     }
     if (m === 'l3' || m === 'l4') {
@@ -173,6 +186,12 @@
   let wrongOnly = false;
   let shown = 150;
   render();
+  /* 課程題:這台的快取有的接上再重畫一次(不向雲端取) */
+  (() => {
+    const ids = [];
+    (store.get('hist', []) || []).forEach(r => { const s = r && dbSid(r); if (s && ids.indexOf(s) < 0) ids.push(s); });
+    if (ids.length) BD.prepare(ids, { cacheOnly: true }).then(() => { const n = DBQ.size; keepDb(ids); if (DBQ.size > n) render(); }, () => {});
+  })();
 
   function render() {
     document.title = '學習記錄 - 衝衝英文';
@@ -245,6 +264,8 @@
   function row(rec, openNow) {
     const mod = MOD[rec.m] || { label: rec.m };
     const info = resolve(rec);
+    const sid = info ? null : dbSid(rec);
+    if (sid && !BD.gone(sid)) return dbRow(rec, mod, sid);
     const stem = info ? info.stem : '題目已移除';
     const isScore = info && info.score !== undefined;
     const pickedText = !info ? '' : info.short !== undefined ? info.short : isScore ? info.score + ' / ' + info.n
@@ -258,7 +279,7 @@
       info ? h('span', { class: 'hist-caret', 'aria-hidden': 'true' }, '▾') : null);
     const body = h('div', { class: 'hist-row-body', style: 'display:none' });
     const wrap = h('div', { class: 'hist-row' + (rec.ok ? '' : ' wrong') }, head, body);
-    if (!info) wrap.append(corrSlot(rec, '題目更正紀錄'));
+    if (!info && !sid) wrap.append(corrSlot(rec, '題目更正紀錄'));
     if (info) {
       /* 用 role/tabindex 讓它跟一般的可展開列一樣能用鍵盤操作 */
       head.setAttribute('role', 'button');
@@ -280,6 +301,46 @@
     return wrap;
   }
 
+  /* 課程題、這台沒有快取:列上寫「課程題」;點開才取這一題(題組整組),取到了換成一般的內容 */
+  const DB_FAIL = { day_limit: '今天的課程題已到上限，明天再看', hour_limit: '取題次數已到上限，一小時後再看',
+    login: '登入已失效，重新整理後再登入', reload: '連不上網路，重新整理後再看' };
+  function dbRow(rec, mod, sid) {
+    const picked = rec.c === -1 || rec.c === undefined ? '未作答' : Number.isInteger(rec.c) && rec.c >= 0 ? LETTERS[rec.c] : String(rec.c);
+    const stem = h('span', { class: 'hist-stem' }, '課程題');
+    const head = h('div', { class: 'hist-row-head', role: 'button', tabindex: '0', 'aria-expanded': 'false' },
+      h('span', { class: 'hist-time' }, fmtTime(rec.t)), h('span', { class: 'badge cat', style: 'flex:none' }, mod.label), stem,
+      h('span', { class: 'hist-verdict ' + (rec.ok ? 'ok' : 'bad') }, (rec.ok ? '✓ ' : '✗ ') + picked),
+      h('span', { class: 'hist-caret', 'aria-hidden': 'true' }, '▾'));
+    const body = h('div', { class: 'hist-row-body', style: 'display:none' });
+    const wrap = h('div', { class: 'hist-row' + (rec.ok ? '' : ' wrong') }, head, body);
+    let busy = false;
+    const load = () => {
+      if (busy) return;
+      busy = true;
+      body.replaceChildren(h('p', { class: 'result-note', role: 'status' }, '載入中…'));
+      BD.prepare([sid]).then(r => {
+        busy = false;
+        keepDb([sid]);
+        const info = resolve(rec);
+        if (info) { stem.textContent = String(info.stem).length > 90 ? String(info.stem).slice(0, 90) + '…' : info.stem; body.replaceChildren(detail(rec, info)); return; }
+        if (BD.gone(sid)) { body.replaceChildren(h('p', { class: 'result-note' }, '題目已移除')); return; }
+        const text = DB_FAIL[r && r.error] || '這一題要連線才看得到';
+        body.replaceChildren(h('p', { class: 'result-note' }, text,
+          DB_FAIL[r && r.error] ? null : h('button', { class: 'btn-text hist-retry', type: 'button', onclick: load }, '再試一次')));
+      }, () => { busy = false; });
+    };
+    const toggle = () => {
+      const open = body.style.display === 'none';
+      if (open && !body.childNodes.length) load();
+      body.style.display = open ? '' : 'none';
+      wrap.classList.toggle('open', open);
+      head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    head.addEventListener('click', toggle);
+    head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    return wrap;
+  }
+
   function detail(rec, info) {
     const box = h('div', null);
     if (info.tag) box.append(h('div', { class: 'hist-tag' }, info.tag));
@@ -291,7 +352,9 @@
           class: 'btn player-btn', type: 'button',
           onclick: () => {
             if (audio) audio.pause();
-            audio = new Audio('audio/' + info.audio + '.mp3');
+            const src = mediaOf(info.audio, 'audioUrl');
+            if (!src) { box.querySelector('.player-btn').textContent = '找不到音檔'; return; }
+            audio = new Audio(src);
             audio.play().catch(() => {});
           },
         }, '▶ 重聽')));
@@ -324,7 +387,7 @@
     }
     if (info.zh) box.append(h('div', { class: 'transcript-box' }, h('b', null, '逐字稿'), h('div', { class: 'tr-zh' }, info.zh)));
     if (info.link) box.append(h('div', { class: 'drill-nav-btns' }, h('a', { class: 'btn', href: info.link }, '回到出處')));
-    if (REPORTABLE[rec.m]) box.append(corrSlot(rec, '這題有更正紀錄'));
+    if (REPORTABLE[rec.m] && !dbSid(rec)) box.append(corrSlot(rec, '這題有更正紀錄'));
     return box;
   }
 })();

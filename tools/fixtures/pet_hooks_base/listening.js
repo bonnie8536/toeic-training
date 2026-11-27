@@ -557,11 +557,21 @@
 
   /* 錯題本複習(practice.html?mode=review&part=1~4&g=組名):單元從 js/wrongbook.js 的 round 來(含模擬考答錯的題,一回有上限,
      題組裡任何一題錯就算,只答一半的題組也在);沒載到就照以前從刷題紀錄挑 */
-  function startReview(root, p, g) {
+  function startReview(root, p, g, fetched) {
     const W = window.WRONGBOOK;
     if (!W) { startQuiz(root, [{ p, n: 999 }], { wrongOnly: true }); return; }
     document.title = '聽力 ' + PARTS[p].title + ' 錯題本 - 衝衝英文';
+    /* 這一回有還沒讀到的課程題:先取,取完再進來;取不到的這一回不出,整回都取不到時說原因 */
+    if (!fetched && typeof W.need === 'function' && W.need(p, g || null).length) {
+      root.replaceChildren(h('p', { class: 'result-note', role: 'status' }, '載入中…'));
+      W.fetch([p], { round: true, g: g || null }).then(r => startReview(root, p, g, r));
+      return;
+    }
     const r = W.round(p, g || null);
+    if (fetched && !fetched.ok && !r.units.length) {
+      root.replaceChildren(UI.empty({ pose: 'sleep', text: W.fetchText(fetched.error), action: { label: '回錯題本', href: listUrl(p) } }));
+      return;
+    }
     startQuiz(root, [{ p, n: r.units.length }], { wrongOnly: true, units: r.units.map(item => ({ p, item })),
       back: listUrl(p), group: g || '', rest: r.rest });
   }

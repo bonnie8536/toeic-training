@@ -1,6 +1,8 @@
 /* 錯題本:把題庫刷題、片語、單字、文法與自然發音錯過的東西集中起來複習。
    - 可即練:P5 錯題、聽力 P1/P2 錯題、片語錯題(答對就從錯題池移出,越早錯的越先出),用專心模式一題一題做。
-   - 題組類(P6/P7/聽力對話)與單字漏接、文法待補、自然發音待補,導向各自的複習入口。 */
+   - 題組類(P6/P7/聽力對話)與單字漏接、文法待補、自然發音待補,導向各自的複習入口。
+   - 課程題(題目在雲端,js/wrongbook.js 的 fetch):待複習數照算;按「開始」時先取這一輪還沒讀到的,取不到的這一輪不出,
+     題數那一行後面寫「其中 n 題要連線才能練」。 */
 (function () {
   const root = $('#review-root');
   const T = window.TOEIC || {};
@@ -11,7 +13,7 @@
   function collect() {
     if (WB) {
       const items = [];
-      [['5', 'p5'], ['1', 'l1'], ['2', 'l2']].forEach(([p, kind]) => WB.items(p).forEach(x => items.push({ kind, q: x.q, t: x.t || 0 })));
+      [['5', 'p5'], ['1', 'l1'], ['2', 'l2']].forEach(([p, kind]) => WB.items(p).forEach(x => items.push({ kind, q: x.q, t: x.t || 0, id: x.key })));
       const pd = store.get('phrase_drill', {});
       (T.phrases || []).forEach(p => { const r = pd[p.id]; if (r && !r.ok) items.push({ kind: 'ph', q: p, t: r.t || 0 }); });
       return items.sort((a, b) => a.t - b.t);
@@ -57,6 +59,7 @@
   }
 
   let onHome = false;
+  let offline = 0;   // 上一次按「開始」時沒取到的課程題
   renderHome();
   /* 開頁先跟雲端對齊模擬考錯題(js/wrongbook.js syncCloud):別台考的錯題合併進來時,還在首頁就重畫題數 */
   if (WB && typeof WB.syncCloud === 'function') WB.syncCloud().then(r => { if (r.changed && onHome) renderHome(); });
@@ -92,8 +95,8 @@
     }
     if (items.length) {
       root.append(h('section', { class: 'part-card review-todo' },
-        h('p', { class: 'review-todo-t' }, '待複習 ', h('b', null, String(items.length)), ' 題'),
-        h('button', { class: 'btn primary', type: 'button', onclick: () => runner(todo) }, '開始')));
+        h('p', { class: 'review-todo-t' }, '待複習 ', h('b', null, String(items.length)), ' 題', offline ? '，其中 ' + offline + ' 題要連線才能練' : ''),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => start(todo) }, '開始')));
     }
     if (links.length) {
       root.append(h('h2', { class: 'rv-group-h' }, '其他待複習'),
@@ -102,6 +105,19 @@
     }
     art(root);
   }
+
+  /* 按「開始」:這一輪有還沒讀到的課程題就先取(取不到的不出,換後面讀到的補上);都讀到了直接開始 */
+  function start(todo) {
+    const ids = todo.filter(x => !x.q).map(x => x.id);
+    if (!ids.length || !WB || typeof WB.fetch !== 'function') { runner(todo); return; }
+    WB.fetch(null, { ids }).then(r => {
+      offline = r.missing || 0;
+      const list = collect().filter(x => x.q).slice(0, 20);
+      if (list.length && onHome) runner(list); else if (onHome) renderHome();
+    });
+  }
+  /* 音檔、照片的網址:有 js/bank-db.js 就問它(課程題沒有時是 null),沒有照題號的路徑 */
+  const mediaOf = (id, kind) => (window.BANK_DB ? BANK_DB[kind](id) : kind === 'audioUrl' ? 'audio/' + id + '.mp3' : 'img/listening/' + id + '.jpg');
 
   /* ================= 複習輪 ================= */
   function runner(list) {
@@ -241,18 +257,20 @@
           }), result);
       } else {
         /* 聽力 P1/P2:可重複播放(複習情境) */
-        player = new Audio('audio/' + q.id + '.mp3');
-        const playBtn = h('button', {
+        const src = mediaOf(q.id, 'audioUrl');
+        player = src ? new Audio(src) : null;
+        const playBtn = src ? h('button', {
           class: 'btn player-btn', type: 'button',
           onclick: () => { player.currentTime = 0; player.play().catch(() => {}); },
-        }, '▶ 播放');
+        }, '▶ 播放') : h('button', { class: 'btn player-btn', type: 'button', disabled: '' }, '找不到音檔');
         block.append(h('div', { class: 'meta', style: 'margin-bottom:8px' },
           h('span', { class: 'badge cat' }, item.kind === 'l1' ? '聽力 Part 1' : '聽力 Part 2')));
         if (item.kind === 'l1') {
-          block.append(h('div', { class: 'listen-photo' }, h('img', {
-            src: 'img/listening/' + q.id + '.jpg', alt: '聽力照片',
+          const photo = mediaOf(q.id, 'photoUrl');
+          block.append(h('div', { class: 'listen-photo' }, photo ? h('img', {
+            src: photo, alt: '聽力照片',
             onerror: e => e.target.replaceWith(h('div', { class: 'photo-missing' }, '照片準備中')),
-          })));
+          }) : h('div', { class: 'photo-missing' }, '照片準備中')));
         }
         block.append(h('div', { class: 'player' }, playBtn),
           h('div', { class: 'q-text', style: 'margin-top:10px' },

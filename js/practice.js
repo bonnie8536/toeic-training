@@ -604,8 +604,14 @@
      g:只複習這一組(組名,js/wrongbook.js 的分組);不給就是整個 Part。一回有上限(WRONGBOOK.ROUND),最早錯的先出。
      題目含模擬考答錯的題(mock_wrong);作答照舊寫 drill_p*(saveRec),答對那筆比模擬考那筆新,自然移出。
      每題作答當下就存、就給回饋(底部回饋條),所以離開不用確認 */
-  function startReview(p, g) {
+  function startReview(p, g, fetched) {
     if (!uiReady()) return;   // 共用元件沒載到:說一聲、給重新整理,不在這裡丟錯
+    /* 這一回有還沒讀到的課程題:先取(WRONGBOOK.fetch),取完再進來;取不到的這一回不出 */
+    if (WB && !fetched && typeof WB.need === 'function' && WB.need(p, g || null).length) {
+      root.replaceChildren(h('p', { class: 'result-note', role: 'status' }, '載入中…'));
+      WB.fetch([p], { round: true, g: g || null }).then(r => startReview(p, g, r));
+      return;
+    }
     const d = DATA[p];
     document.title = d.title + ' 錯題本 - 衝衝英文';
     const st = store.get(KEY(p), {});
@@ -628,7 +634,7 @@
       });
     }
     if (!units.length) {
-      emptyView(d.title + ' 錯題本', '沒有錯題', { label: '回錯題本', href: listUrl(p) }, 'wrongbook');
+      emptyView(d.title + ' 錯題本', fetched && !fetched.ok ? WB.fetchText(fetched.error) : '沒有錯題', { label: '回錯題本', href: listUrl(p) }, 'wrongbook');
       return;
     }
     const asked = p === '5' ? units.length : units.reduce((s, u) => s + u.wrongKeys.length, 0);

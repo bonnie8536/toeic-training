@@ -27,6 +27,8 @@
   }
   function itemRow(x) {
     const meta = [day(x.t), x.src === 'mock' ? '模擬考' : ''].filter(Boolean).join(' · ');
+    /* 課程題還沒讀到(這台沒有快取):只寫日期與「課程題」,不寫答案 */
+    if (!x.q) return h('div', { class: 'wrong-cat-item wb-item' }, meta ? h('div', { class: 'wb-meta' }, meta) : null, h('div', { class: 'wb-stem' }, W.stem(x)));
     const you = W.optText(x.q, x.c), key = W.optText(x.q, x.q.answer);
     return h('div', { class: 'wrong-cat-item wb-item' },
       meta ? h('div', { class: 'wb-meta' }, meta) : null,
@@ -111,19 +113,22 @@
       return;
     }
     const first = W.round(p);
+    const firstN = first.units.length + (typeof W.need === 'function' ? W.need(p).length : 0);   // 含還沒讀到的課程題(開始時才取)
     const total = groups.reduce((a, g) => a + g.items.length, 0);
     /* 摘要行已經寫了同樣的題數(單位是題、這一輪就是全部)時,按鈕旁不再重複 */
-    const dupCount = W.unit(p) === '題' && first.units.length === total;
+    const dupCount = W.unit(p) === '題' && firstN === total;
     root.append(h('p', { class: 'result-note wb-sum' }, summaryLine(p, groups)),
       h('div', { class: 'wb-start' },
         h('a', { class: 'btn primary wb-begin', 'data-gate': '', href: reviewUrl(p) }, '開始'),
-        dupCount ? null : h('span', { class: 'result-note' }, ' ' + first.units.length + ' ' + W.unit(p))),
+        dupCount ? null : h('span', { class: 'result-note' }, ' ' + firstN + ' ' + W.unit(p))),
       groupList(groups, { part: p, level: 2, remember: true, open: open && open[p] }));
     if (window.UI) UI.doodle(root);
   }
   function renderList(root, p) {
     paintList(root, p, null);
     keepFresh(root, () => sig([p]), (open) => paintList(root, p, open));
+    /* 課程題:這台的快取有的接上再重畫(不向雲端取) */
+    if (typeof W.fetch === 'function') W.fetch([p], { cacheOnly: true }).then((r) => { if (r.got && root.isConnected) paintList(root, p, openNow(root)); });
   }
 
   /* ---------- 從複習按上一頁回來(手機返回鍵、iPhone 往右滑) ----------

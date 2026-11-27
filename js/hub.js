@@ -5,7 +5,8 @@
    - 錯題本:待複習的題數,畫成磚右上角的數字徽章;0 題就不畫徽章,第二行維持空白。
    總課數讀磚上原本寫的數字(不載入課程資料),讀不到的就維持靜態文字。
    待複習題數只數單題(Part 5、聽力 Part 1 與 2、片語),規則跟 js/wrongbook.js 的 pick 一樣:
-   刷題紀錄與模擬考答錯紀錄取比較新的那一筆,最後一次答錯才算;題庫已淘汰的題(data/retired.json)不算。
+   刷題紀錄與模擬考答錯紀錄取比較新的那一筆,最後一次答錯才算;題庫已淘汰的題(data/retired.json)不算;
+   課程題(有載 js/bank-db.js 的頁)已知下架的不算(跟錯題本一樣)。
    不依賴 cloud.js、profile.js;沒有 store 或讀不到時什麼都不改。
    對外:HUB.paint() 重畫;HUB.pending() 回傳待複習題數的 Promise(首頁錯題本那一列用,跟徽章共用同一次計算)。 */
 (function () {
@@ -57,9 +58,10 @@
     Object.keys(ph).forEach(function (k) { if (isPlain(ph[k]) && !ph[k].ok) ids.push(k); });
     return ids;
   }
-  function pendingCount(retired) {
+  function pendingCount(retired, bankDb) {
     const gone = retired || {};
-    return pendingIds().filter(function (id) { return !own(gone, id); }).length;
+    const dbGone = bankDb && typeof bankDb.gone === 'function' ? bankDb.gone : function () { return false; };
+    return pendingIds().filter(function (id) { return !own(gone, id) && !dbGone(id); }).length;
   }
 
   function tile(href) { return doc.querySelector('a.tile[href="' + href + '"]'); }
@@ -112,6 +114,12 @@
       })
       .catch(function () { return {}; });
   }
+  /* 課程題的下架清單(js/bank-db.js 讀好之後);沒載就是 null */
+  function loadBankDb() {
+    const D = window.BANK_DB;
+    if (!D || typeof D.gone !== 'function' || typeof D.ready !== 'function') return Promise.resolve(null);
+    return Promise.resolve(D.ready()).then(function () { return D; }, function () { return D; });
+  }
   /* 待複習的題數(扣掉已淘汰的題),回傳 Promise。同一次畫面只讀一次 data/retired.json:
      paint() 開始時重算一次,之後(例如首頁的錯題本那一列)再叫 pending() 拿到的是同一個 Promise */
   let pendingP = null;
@@ -120,8 +128,8 @@
     try { raw = pendingCount({}); } catch (e) { raw = 0; }
     /* 已淘汰的題要等 data/retired.json 回來才知道;0 題就不必讀;抓不到就照原始數字 */
     if (!raw) return Promise.resolve(0);
-    return loadRetired().then(function (gone) {
-      try { return pendingCount(gone); } catch (e) { return raw; }
+    return Promise.all([loadRetired(), loadBankDb()]).then(function (got) {
+      try { return pendingCount(got[0], got[1]); } catch (e) { return raw; }
     });
   }
   function pending() {

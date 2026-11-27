@@ -40,15 +40,19 @@
       rec.sources.push('程度檢測 ' + n + ' 題');
     }
 
-    /* 刷題 P5 */
+    /* 刷題 P5(課程題用索引 data/bank-meta-db.js 的分類與難度;rec.db 記課程題的題數,學習量的刷題那一條不算) */
     const p5ById = {};
     (TOEIC.part5 || []).forEach(q => { p5ById[q.id] = q; });
+    const dbRows = (window.BANK_META_DB && Array.isArray(BANK_META_DB.items) ? BANK_META_DB.items : []).filter(r => r && typeof r.id === 'string');
+    dbRows.forEach(r => { if (r.part === '5' && !p5ById[r.id]) p5ById[r.id] = { difficulty: r.difficulty, category: r.category, db: true }; });
+    rec.db = 0;
     const st5 = store.get('drill_p5', {});
     let n5 = 0, ok5 = 0;
     Object.entries(st5).forEach(([id, r]) => {
       const q = p5ById[id];
       if (!q || !r) return;
       n5++; if (r.ok) ok5++;
+      if (q.db) rec.db++;
       addDiff(q.difficulty, r.ok);
       addCat(q.category, r.ok, { part: '5', cat: q.category });
     });
@@ -66,6 +70,15 @@
         n++; if (r.ok) ok++;
         if (p === '6' && q.type) addCat(q.type, r.ok, { part: '6' });
       }));
+      dbRows.filter(x => x.part === p && Number.isInteger(x.size) && !(TOEIC['part' + p] || []).some(s => s.id === x.id)).forEach(x => {
+        for (let i = 0; i < x.size; i++) {
+          const r = st[x.id + ':' + (p === '6' ? i + 1 : i)];
+          if (!r) continue;
+          n++; rec.db++; if (r.ok) ok++;
+          const type = p === '6' && Array.isArray(x.types) ? x.types[i] : null;
+          if (type) addCat(type, r.ok, { part: '6' });
+        }
+      });
       rec.total += n; rec.correct += ok;
       rec.parts[p] = { n, ok };
       if (n) rec.sources.push('Part ' + p + ' ' + n + ' 題');
@@ -262,6 +275,8 @@
     WBUI.keepFresh(wbBox, () => WBUI.sig(['5', '6', '7']), paintWrong);
     /* 開頁先跟雲端對齊模擬考錯題(js/wrongbook.js syncCloud):別台考的錯題合併進來時 keepFresh 重畫這一區 */
     if (typeof WB.syncCloud === 'function') WB.syncCloud();
+    /* 課程題:這台的快取有的接上再重畫這一區(不向雲端取) */
+    if (typeof WB.fetch === 'function') WB.fetch(['5', '6', '7'], { cacheOnly: true }).then(r => { if (r.got && wbBox.isConnected) paintWrong(null); });
   } else if (!wg.length) {
     root.append(emptyState({ pose: 'sleep', text: '沒有錯題' }));
   } else {
@@ -288,7 +303,7 @@
   const v = volume();
   root.append(h('div', { class: 'exercise-head' }, h('h2', null, '學習量')));
   const diagN = ((store.get('diag', null) || {}).done && diagItems.length) ? diagItems.length : 0;
-  const drillN = rec.total - diagN;
+  const drillN = rec.total - diagN - (rec.db || 0);   // 課程題不算進刷題的進度(練習頁不出課程題)
   const drillTotal = (TOEIC.part5 || []).length
     + (TOEIC.part6 || []).reduce((n, s) => n + s.questions.length, 0)
     + (TOEIC.part7 || []).reduce((n, s) => n + s.questions.length, 0);

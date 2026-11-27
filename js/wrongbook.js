@@ -8,7 +8,11 @@
      刷題紀錄沒有 t(很舊的資料)時當成最舊,不是當成沒有(以前它在錯題本,現在也在)。
    - 寫入只有 save:先合併再寫(SYNC_MERGE.mockWrong;舊快取的 sync-merge.js 沒有它就用這裡的簡單版),合併結果跟本機一樣就不寫,
      寫完讀回來確認;本機是看不懂的形狀就不寫(不拿 {} 蓋掉)。store 一律寫字面值的鍵(tools/test_move_core.js 的掃描才認得)。
-   - 同步:mock_wrong 在 js/cloud.js 的合併表上,搬家規則是 pool(js/move-rules.js)。 */
+   - 同步:mock_wrong 在 js/cloud.js 的合併表上,搬家規則是 pool(js/move-rules.js)。
+   - 課程題(題目在雲端;data/bank-meta-db.js 是索引,js/bank-db.js 是 BANK_DB):索引裡的題排在同一個 Part 的題庫題後面,
+     題目讀到之前 q 是 null、set 是 { id }(db: true),組名只看索引;已知下架的不在錯題本。attach(題目) 接上讀到的題;
+     need(p, g) 是這一回要先取的課程題題號,fetch(parts, opt) 向 BANK_DB 取(opt.cacheOnly 只讀這台的快取,opt.round 只取這一回要的)。
+     一回複習只出讀到的題。沒有課程題(索引空的)時,這個檔的結果跟以前一模一樣。 */
 (function (root) {
   'use strict';
   /* 一回最多:Part 5、聽力 1/2 跟錯題本複習一輪一樣 20 題;Part 6/7 跟隨機練習一樣最多 8 組;聽力 3/4 跟聽力隨機練習一樣最多 5 組 */
@@ -22,6 +26,7 @@
   const TITLE = Object.freeze({ '5': 'Part 5 單句填空', '6': 'Part 6 段落填空', '7': 'Part 7 閱讀理解',
     '1': '聽力 Part 1 照片描述', '2': '聽力 Part 2 應答', '3': '聽力 Part 3 簡短對話', '4': '聽力 Part 4 簡短獨白' });
   const MULTI = '多篇閱讀';
+  const DB_TALK = '課程對話', DB_STEM = '課程題';
 
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const isPlain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -50,10 +55,36 @@
     return '';
   }
 
-  /* 題庫索引(第一次用時建;題庫換了就重建):key → { p, q, set, qi, si, order, group } */
+  /* 課程題:索引的列、讀到的題(attach) */
+  const dbRows = () => { const M = root.BANK_META_DB; return M && Array.isArray(M.items) ? M.items : []; };
+  const DB = () => (root.BANK_DB && typeof root.BANK_DB.prepare === 'function' ? root.BANK_DB : null);
+  const attached = new Map();
+  let attachVer = 0;
+  function dbGroup(p, r, i) {
+    if (p === '5' || p === '2') return r.category || '其他';
+    if (p === '6') return (Array.isArray(r.types) && r.types[i]) || '其他';
+    if (p === '7') return r.format === 'single' ? (typeLabel(Array.isArray(r.ptypes) ? r.ptypes[0] : '') || '其他') : MULTI;
+    if (p === '3') return DB_TALK;
+    if (p === '4') return r.type || '其他';
+    return '';
+  }
+  /* 一筆課程題的列加進 map(題庫裡已經有這個題號就不加) */
+  function addDb(map, p, r, si, next) {
+    if (!r || r.part !== p || typeof r.id !== 'string' || map.has(r.id) || map.has(r.id + ':0') || map.has(r.id + ':1')) return;
+    const it = attached.get(r.id) || null;
+    if (!isSetPart(p)) { map.set(r.id, { p, q: it, set: null, qi: 0, si, order: next(), group: dbGroup(p, r, 0), db: true, id: r.id }); return; }
+    const size = Number.isInteger(r.size) && r.size > 0 ? r.size : 0;
+    const set = it || { id: r.id };
+    for (let qi = 0; qi < size; qi++) {
+      const q = it && Array.isArray(it.questions) ? it.questions[qi] || null : null;
+      map.set(p === '6' ? r.id + ':' + (qi + 1) : r.id + ':' + qi, { p, q, set, qi, si, order: next(), group: dbGroup(p, r, qi), db: true, id: r.id });
+    }
+  }
+
+  /* 題庫索引(第一次用時建;題庫、課程題索引、讀到的課程題換了就重建):key → { p, q, set, qi, si, order, group(, db, id) } */
   let index = null, indexOf = null;
   function build() {
-    const sig = PARTS.map(bankOf);
+    const sig = PARTS.map(bankOf).concat([dbRows(), attachVer]);
     if (index && indexOf && sig.every((b, i) => b === indexOf[i])) return index;
     const map = new Map();
     PARTS.forEach((p) => {
@@ -63,11 +94,14 @@
         if (!isSetPart(p)) { map.set(x.id, { p, q: x, set: null, qi: 0, si, order: order++, group: groupOf(p, null, x, si) }); return; }
         (x.questions || []).forEach((q, qi) => { map.set(keyOf(p, x, q, qi), { p, q, set: x, qi, si, order: order++, group: groupOf(p, x, q, si) }); });
       });
+      const base = bankOf(p).length;
+      dbRows().forEach((r, k) => addDb(map, p, r, base + k, () => order++));
     });
     index = map; indexOf = sig;
     return map;
   }
   function ref(key) { return typeof key === 'string' ? build().get(key) || null : null; }
+  const goneDb = (x) => !!(x.db && DB() && typeof root.BANK_DB.gone === 'function' && root.BANK_DB.gone(x.id));
 
   /* 一題的最後一次:d 是刷題紀錄那一筆、m 是 mock_wrong 那一筆。回 { r, src: 'drill' | 'mock' } 或 null */
   function pick(d, m) {
@@ -95,7 +129,7 @@
     const d = isPlain(drillMap) ? drillMap : {}, m = isPlain(mockMap) ? mockMap : {};
     const out = [];
     build().forEach((x, key) => {
-      if (x.p !== p) return;
+      if (x.p !== p || goneDb(x)) return;
       const pk = pick(own(d, key) ? d[key] : undefined, own(m, key) ? m[key] : undefined);
       if (!pk || pk.r.ok) return;
       out.push(Object.assign({ key }, x, { src: pk.src, c: pk.r.c, t: isNum(pk.r.t) ? pk.r.t : 0 }));
@@ -130,20 +164,65 @@
   /* 一回複習:最早錯的先出(錯題本複習的慣例),一回有上限。g 是組名(不給就是整個 Part)。
      回 { units, n: 這一回幾題, rest: 這一組還沒輪到幾題, total };units 的形狀跟各自的複習一樣:
      Part 5、聽力 1/2 是題目;Part 6/7 是 { set, wrongKeys }(只重做這一組的題);聽力 3/4 是題組(整組重答) */
-  function round(p, g) {
+  /* 這一回選到的(含還沒讀到的課程題):單題是列,題組是 { set, si, list } */
+  function chosen(p, g) {
     const all = items(p).filter((x) => g === undefined || g === null || g === '' || x.group === g);
     const max = ROUND[p] || 20;
-    if (!isSetPart(p)) {
-      const list = all.slice().sort((a, b) => a.t - b.t || a.order - b.order).slice(0, max);
-      return { units: list.map((x) => x.q), n: list.length, rest: all.length - list.length, total: all.length };
-    }
+    if (!isSetPart(p)) return { all, picks: all.slice().sort((a, b) => a.t - b.t || a.order - b.order).slice(0, max) };
     const bySet = new Map();
     all.forEach((x) => { const s = bySet.get(x.set.id) || bySet.set(x.set.id, { set: x.set, si: x.si, list: [] }).get(x.set.id); s.list.push(x); });
     const sets = Array.from(bySet.values()).map((s) => Object.assign(s, { t: Math.min(...s.list.map((x) => x.t)) }))
       .sort((a, b) => a.t - b.t || a.si - b.si).slice(0, max);
-    const n = sets.reduce((k, s) => k + s.list.length, 0);
-    const units = sets.map((s) => (p === '6' || p === '7' ? { set: s.set, wrongKeys: s.list.sort((a, b) => a.qi - b.qi).map((x) => x.key) } : s.set));
+    return { all, picks: sets };
+  }
+  const readyPick = (p, x) => (isSetPart(p) ? !!x.list[0].q : !!x.q);
+  function round(p, g) {
+    const c = chosen(p, g), all = c.all, picks = c.picks.filter((x) => readyPick(p, x));
+    if (!isSetPart(p)) return { units: picks.map((x) => x.q), n: picks.length, rest: all.length - picks.length, total: all.length };
+    const n = picks.reduce((k, s) => k + s.list.length, 0);
+    const units = picks.map((s) => (p === '6' || p === '7' ? { set: s.set, wrongKeys: s.list.sort((a, b) => a.qi - b.qi).map((x) => x.key) } : s.set));
     return { units, n, rest: all.length - n, total: all.length };
+  }
+  /* 這一回要先取的課程題題號(還沒讀到的;題組是組的題號) */
+  function need(p, g) {
+    return chosen(p, g).picks.filter((x) => !readyPick(p, x)).map((x) => (isSetPart(p) ? x.set.id : x.id));
+  }
+  /* 接上讀到的課程題(BANK_DB.cached 回的題;null 跳過) */
+  function attach(list) {
+    let n = 0;
+    (Array.isArray(list) ? list : []).forEach((it) => { if (isPlain(it) && typeof it.id === 'string' && !attached.has(it.id)) { attached.set(it.id, it); n++; } });
+    if (n) attachVer++;
+    return n;
+  }
+  /* 向 BANK_DB 取這幾個 Part 錯題本裡還沒讀到的課程題(opt.round:只取這一回要的,opt.g 是組名;opt.cacheOnly:只讀這台的快取)。
+     回 Promise<{ ok, error, missing(還是沒讀到的題數), got(這次接上幾題) }>,不會失敗;沒有要取的就不呼叫 */
+  function fetch(parts, opt) {
+    const o = opt || {};
+    const ids = Array.isArray(o.ids) ? o.ids.filter((id) => typeof id === 'string') : [];
+    if (!o.ids) (parts || []).forEach((p) => {
+      const list = o.round ? need(p, o.g) : items(p).filter((x) => x.db && !x.q).map((x) => x.id);
+      list.forEach((id) => { if (ids.indexOf(id) < 0) ids.push(id); });
+    });
+    const D = DB();
+    if (!ids.length) return Promise.resolve({ ok: true, error: null, missing: 0, got: 0 });
+    if (!D) return Promise.resolve({ ok: false, error: 'failed', missing: ids.length, got: 0 });
+    return Promise.resolve(D.prepare(ids, o.cacheOnly ? { cacheOnly: true } : undefined)).then((r) => {
+      const got = attach(D.cached(ids));
+      const left = ids.filter((id) => !attached.has(id) && !D.gone(id)).length;
+      return { ok: !!(r && r.ok) && (o.cacheOnly || !left), error: r && r.error ? r.error : null, missing: left, got };
+    }, () => ({ ok: false, error: 'failed', missing: ids.length, got: 0 }));
+  }
+  /* 取不到課程題時畫面上那一句(錯題本複習、每日複習) */
+  function fetchText(code) {
+    return ({ day_limit: '今天的課程題已到上限', hour_limit: '取題次數已到上限，一小時後再複習', login: '登入已失效，重新整理後再登入',
+      closed: '課程題暫時取不到，稍後再複習' })[code] || '這一組要連線才能複習';
+  }
+  /* 畫過課程題的頁從上一頁的快取原樣回來、這台已經換人或登出時重新載入(不讓上一位的題目留在畫面上) */
+  if (typeof root.addEventListener === 'function') {
+    root.addEventListener('pageshow', (e) => {
+      const C = root.CLOUD;
+      if (e && e.persisted && dbRows().length && C && typeof C.accountCheck === 'function' && C.accountCheck()) root.location.reload();
+    });
   }
 
   /* 分頁暫存的作答:只留 [字串, 整數],最多 400 對(完整一回約 200 題;以前上限 200,正好卡在完整一回的題數) */
@@ -162,7 +241,7 @@
       if (!Array.isArray(e)) return;
       const key = e[0], c = e[1];
       const x = ref(key);
-      if (!x || !Number.isInteger(c) || c < 0 || c >= (x.q.options || []).length) return;
+      if (!x || !x.q || !Number.isInteger(c) || c < 0 || c >= (x.q.options || []).length) return;
       if (c !== x.q.answer) { add[key] = { c, ok: false, t: T }; return; }
       const d = drills[x.p] || (drills[x.p] = drillOf(x.p));
       const pk = pick(own(d, key) ? d[key] : undefined, own(mock, key) ? mock[key] : undefined);
@@ -219,6 +298,7 @@
   const cut = (s, n) => { const t = String(s === undefined || s === null ? '' : s); return t.length > n ? t.slice(0, n) + '…' : t; };
   function stem(x, max) {
     const n = max || 90, q = x.q;
+    if (!q) return DB_STEM;
     if (x.p === '5') return cut(q.question, n);
     if (x.p === '6') return cut('空格 (' + q.num + ')' + (x.set && x.set.title ? ' · ' + x.set.title : ''), n);
     if (x.p === '2') return cut(q.question || '應答題', n);
@@ -233,6 +313,6 @@
 
   root.WRONGBOOK = Object.freeze({
     ROUND, MAX, SINCE, PARTS, TITLE, MULTI, unit, isSetPart,
-    ref, pick, itemsFrom, items, count, setCount, groups, round, cleanAns, fromAnswers, put, save, syncCloud, stem, optText,
+    ref, pick, itemsFrom, items, count, setCount, groups, round, need, attach, fetch, fetchText, cleanAns, fromAnswers, put, save, syncCloud, stem, optText,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -489,7 +489,10 @@
 
     /* 錯題清單:有 js/wrongbook.js 就用它算(學生的刷題紀錄加模擬考答錯的題 mock_wrong,2026-11-18),
        模擬考來的在描述後面加「(模擬考)」;已作答、正確率(drillStats)不變 */
-    const wrongLine = (label, d, describe) => {
+    /* 課程題(題目在雲端,老師拿不到題文):寫「課程題」 */
+    const dbKey = id => { const x = window.WRONGBOOK && typeof WRONGBOOK.ref === 'function' ? WRONGBOOK.ref(id) : null; return !!(x && x.db); };
+    const wrongLine = (label, d, describe0) => {
+      const describe = id => (dbKey(id) ? '課程題' : describe0(id));
       let ids = d.wrong, mock = new Set();
       if (window.WRONGBOOK && d.part) {
         const list = WRONGBOOK.itemsFrom(String(d.part), d.keys['drill_p' + d.part], d.keys['mock_wrong']);

@@ -45,7 +45,7 @@ function makeBank(counts) {
   return { meta: 'window.BANK_META_DB = ' + J({ v: 1, items: meta }) + ';', items };
 }
 const FAKE = makeBank({ '1': 6, '2': 30, '5': 30 });
-const MEDIA_BASE = 'http://127.0.0.1:' + PORT + '/__media/';
+const MEDIA_BASE = 'http://127.0.0.1:' + PORT + '/media/';
 const CONFIG = "window.BANK_CONFIG = Object.freeze({ mediaBase: '" + MEDIA_BASE + "', pickDb: true });";
 const ids = (p, from, n) => Array.from({ length: n }, (_, i) => PREFIX[p] + '-zz' + String(from + i).padStart(2, '0'));
 function bankCloud(o) {

@@ -20,7 +20,7 @@ const { J, sleep, DAY_MS, SV, user, nowMs, tab, shot, noErrors, freshCloud, seed
 /* 假的課程題:P5 三題、聽力 2 兩題、P6 一組 */
 const ITEMS = ['p5-zz01', 'p5-zz02', 'p5-zz03', 'l2-zz01', 'l2-zz02', 'p6-zz01'].map((id) => Object.assign(F.fakeItem(id), id.startsWith('l2') ? { media: { audio: 'zz/a.mp3' } } : {}));
 const META = 'window.BANK_META_DB = ' + J({ v: 1, items: ITEMS.map(F.metaOf) }) + ';';
-const CONFIG = "window.BANK_CONFIG = Object.freeze({ mediaBase: 'http://127.0.0.1:" + PORT + "/__media/', pickDb: true });";
+const CONFIG = "window.BANK_CONFIG = Object.freeze({ mediaBase: 'http://127.0.0.1:" + PORT + "/media/', pickDb: true });";
 function cloud(o) {
   SV.bankMeta = META;
   SV.bankConfig = CONFIG;
@@ -100,7 +100,7 @@ T['錯題本複習:這一回的課程題先取再開始,作答照題庫題一樣
   c.bank.mode = 'ok';
   return J(fails);
 };
-T['每日複習:待複習數含課程題;按開始先取這一輪的課程題,取不到時題數那一行寫幾題要連線才能練'] = async () => {
+T['每日複習:待複習數含課程題;按開始先取這一輪的課程題,取不到時題數下面另起一行照原因寫(每天上限不寫要連線)'] = async () => {
   const c = cloud({ mode: 'day_limit' });
   const u = learner(c, 73, true);
   const p = await tab(u, { url: 'review.html', mobile: true });
@@ -108,10 +108,10 @@ T['每日複習:待複習數含課程題;按開始先取這一輪的課程題,�
   const t0 = await p.text('.review-todo-t');
   assert.ok(/待複習 5 題/.test(t0), t0);
   await p.click('.review-todo .btn.primary');
-  await p.wait("/要連線才能練/.test((document.querySelector('.review-todo-t') || {}).textContent || '') || !!document.querySelector('.opt')", '開始之後');
+  await p.wait("!!document.querySelector('.review-todo-more') || !!document.querySelector('.opt')", '開始之後');
   await sleep(300);
-  const t1 = await p.text('.review-todo-t');
-  assert.ok(/其中 5 題要連線才能練/.test(t1 || ''), t1);
+  const t1 = await p.text('.review-todo-more');
+  assert.ok(t1 === '其中 5 題是課程題，今天已到上限' && (await p.eval("getComputedStyle(document.querySelector('.review-todo-more')).display")) === 'block', t1);
   await shot(p, '課程題_每日複習_取不到');
   c.bank.mode = 'ok';
   await p.reload();
@@ -149,6 +149,73 @@ T['學習記錄:課程題沒有快取時寫「課程題」,最新一筆不自動
   c.bank.mode = 'ok';
   noErrors(p, '學習記錄');
   return rows + ' 筆';
+};
+T['取不到的原因照實寫:暫停、回應不對寫暫時取不到(學習記錄留再試一次),只有斷線才寫要連線;每小時上限用學生的說法;失敗句會被朗讀;收合再展開會重取'] = async () => {
+  const c = cloud();
+  const u2 = learner(c, 77, true);
+  const wb = {};
+  for (const [mode, want] of [['failed', '課程題暫時取不到，稍後再複習'], ['closed', '課程題暫時取不到，稍後再複習'], ['hour_limit', '這一小時的課程題已到上限，一小時後再複習']]) {
+    c.bank.mode = mode;
+    const d = await tab(u2, { url: 'practice.html?mode=review&part=5', mobile: true });
+    await d.wait("document.querySelector('.ui-empty') || document.querySelector('.opt')", mode + ' 畫面');
+    wb[mode] = await d.text('.ui-empty');
+    if (mode === 'failed') d.errors = d.errors.filter((e) => e !== '取題失敗:bank:bad_ids(PT400)');
+    noErrors(d, '錯題本複習 ' + mode);
+    await d.close();
+    assert.ok(wb[mode] && wb[mode].indexOf(want) > -1 && wb[mode].indexOf('連線') < 0, mode + ':' + wb[mode]);
+  }
+  const hs = {};
+  const p = await tab(u2, { url: 'history.html', mobile: true });
+  await p.wait("document.querySelector('.hist-row')", '學習記錄');
+  await sleep(600);
+  const body0 = "document.querySelectorAll('.hist-row-body')[0]";
+  const head0 = "document.querySelectorAll('.hist-row .hist-row-head')[0]";
+  for (const [mode, want, retry] of [['closed', '課程題暫時取不到，稍後再看', true], ['failed', '課程題暫時取不到，稍後再看', true], ['hour_limit', '這一小時的課程題已到上限，一小時後再看', false]]) {
+    c.bank.mode = mode;
+    if ((await p.eval(head0 + ".getAttribute('aria-expanded')")) === 'true') await p.eval(head0 + '.click(); true');
+    const n = calls(c, u2).length;
+    await p.eval(head0 + '.click(); true');
+    for (let i = 0; i < 50 && calls(c, u2).length <= n; i++) await sleep(100);
+    await p.wait('!/載入中/.test(' + body0 + '.textContent) && ' + body0 + '.textContent.trim().length > 0', mode);
+    hs[mode] = await p.eval(body0 + '.textContent.trim()');
+    const role = await p.eval(body0 + ".querySelector('p') && " + body0 + ".querySelector('p').getAttribute('role')");
+    const hasRetry = await p.eval('!!' + body0 + ".querySelector('.hist-retry')");
+    assert.ok(hs[mode].indexOf(want) === 0 && hs[mode].indexOf('連線') < 0 && role === 'status' && hasRetry === retry && calls(c, u2).length === n + 1, mode + ':' + J([hs[mode], role, hasRetry, calls(c, u2).length - n]));
+  }
+  c.bank.mode = 'ok';
+  await p.eval(head0 + '.click(); true');
+  await p.eval(head0 + '.click(); true');
+  await p.wait("!!document.querySelector('.hist-row .opts')", '收合再展開重取');
+  p.errors = p.errors.filter((e) => e !== '取題失敗:bank:bad_ids(PT400)');
+  noErrors(p, '學習記錄');
+  return J({ wb, hs });
+};
+T['學習記錄頁:IndexedDB 打不開、網頁進得了上一頁快取時,展開過課程題、去「我的」登出再按上一頁,頁面重新載入,看不到上一位的題目'] = async () => {
+  const c = cloud();
+  const u = learner(c, 78);
+  SV.htmlCache = true;
+  try {
+    const p = await tab(u, { url: 'history.html', mobile: true, init: "IDBFactory.prototype.open = function () { throw new Error('測試:打不開'); };" });
+    await p.wait("document.querySelector('.hist-row')", '學習記錄');
+    await sleep(600);
+    await p.eval("document.querySelectorAll('.hist-row .hist-row-head')[0].getAttribute('aria-expanded') === 'true' || document.querySelectorAll('.hist-row .hist-row-head')[0].click(); true");
+    await p.eval("[...document.querySelectorAll('.hist-row .hist-row-head')].forEach((h) => { if (h.getAttribute('aria-expanded') !== 'true') h.click(); }); true");
+    await p.wait("/測試題一/.test(document.body.textContent)", '展開課程題');
+    await p.eval('window.__keep = true; true');
+    await p.go('me.html');
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: require('./fixtures/lesson_cloud_stub.js').sdkScript(null) });
+    await p.mark();
+    await p.eval('(CLOUD.logout().catch(() => null), true)');
+    for (let i = 0; i < 30; i++) { if (await p.eval("!!document.querySelector('.ui-dialog .ui-dialog-ok')").catch(() => false)) { await p.click('.ui-dialog .ui-dialog-ok'); break; } if (await p.eval('!window.__oldPage').catch(() => true)) break; await sleep(100); }
+    await p.loaded();
+    await p.settle(800);
+    await p.eval('history.back(); true').catch(() => null);
+    await sleep(2500);
+    await p.loaded().catch(() => null);
+    const st = await p.eval("({ path: location.pathname, keep: !!window.__keep, text: (document.body.textContent.match(/測試題一/g) || []).length })");
+    assert.ok(/history\.html$/.test(st.path) && !st.keep && st.text === 0, J(st));
+    return J(st);
+  } finally { SV.htmlCache = false; }
 };
 T['能力分析、首頁待複習數:課程題照索引算進正確率與錯題;學習量的刷題那一條不算;首頁待複習數跟錯題本一樣;練習頁、模擬考、程度檢測不取題'] = async () => {
   const c = cloud();

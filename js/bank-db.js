@@ -233,7 +233,35 @@
   /* ---------- 把題目組回來 ---------- */
   const okQ = q => isObj(q) && Array.isArray(q.options) && q.options.length > 0
     && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length;
+  /* 畫面會用的欄位(跟題庫題同一套);資料庫多給的(照片提示、審題紀錄之類)不收、不存 */
+  const KEEP = {
+    '1': ['difficulty', 'photoAlt', 'options', 'answer', 'explanation', 'transcriptZh'],
+    '2': ['difficulty', 'category', 'accent', 'question', 'options', 'answer', 'explanation', 'transcriptZh'],
+    '3': ['difficulty', 'title', 'dialogue', 'questions', 'transcriptZh'],
+    '4': ['difficulty', 'type', 'speaker', 'talk', 'questions', 'transcriptZh'],
+    '5': ['difficulty', 'category', 'question', 'options', 'answer', 'translation', 'explanation'],
+    '6': ['passageType', 'title', 'passage', 'questions', 'translation'],
+    '7': ['format', 'passages', 'questions', 'translation'],
+  };
+  const KEEP_Q = { '3': ['q', 'options', 'answer', 'explanation'], '4': ['q', 'options', 'answer', 'explanation'],
+    '6': ['num', 'type', 'options', 'answer', 'explanation'], '7': ['q', 'options', 'answer', 'explanation'] };
+  const KEEP_SUB = { dialogue: ['s', 'text'], passages: ['type', 'label', 'content', 'blocks'] };
+  function pickKeys(o, keys) {
+    const out = {};
+    keys.forEach(k => { if (Object.prototype.hasOwnProperty.call(o, k)) out[k] = o[k]; });
+    return out;
+  }
+  function trim(part, item) {
+    const out = Object.assign({ id: item.id }, pickKeys(item, KEEP[part]));
+    if (Array.isArray(out.questions)) out.questions = out.questions.map(q => (isObj(q) ? pickKeys(q, KEEP_Q[part]) : q));
+    Object.keys(KEEP_SUB).forEach(k => { if (Array.isArray(out[k])) out[k] = out[k].map(x => (isObj(x) ? pickKeys(x, KEEP_SUB[k]) : x)); });
+    return out;
+  }
   function assemble(id, row) {
+    const item = assembleAll(id, row);
+    return item ? trim(partOf(id), item) : null;
+  }
+  function assembleAll(id, row) {
     const bad = f => { console.error('課程題的資料不完整,略過:' + id + '(' + f + ')'); return null; };
     const part = partOf(id);
     if (String(row.part) !== part) return bad('part');
@@ -258,18 +286,33 @@
     return item;
   }
   const okPath = p => typeof p === 'string' && MEDIA_RE.test(p) && p.indexOf('//') < 0 && p.indexOf('..') < 0;
-  function mediaOf(m) {
+  /* 路徑裡有這一題的題號(或去掉 Part 前綴的那一段)就不用:題號是公開的,用題號命名的檔不用登入就能逐題下載 */
+  function namedById(id, p) {
+    const s = '-' + p.replace(/[/_.]/g, '-') + '-';
+    return [id, id.slice(id.indexOf('-') + 1)].some(t => s.indexOf('-' + t + '-') > -1);
+  }
+  function mediaOf(m, id) {
     const out = {};
-    if (isObj(m)) ['audio', 'photo'].forEach(k => { if (okPath(m[k])) out[k] = m[k]; });
+    if (isObj(m)) {
+      ['audio', 'photo'].forEach(k => {
+        if (!okPath(m[k])) return;
+        if (id && namedById(id, m[k])) { console.error('課程題的' + (k === 'audio' ? '音檔' : '照片') + '檔名含題號,不用:' + id); return; }
+        out[k] = m[k];
+      });
+    }
     return out;
   }
+  /* 同網域只收 /media/ 底下(sw.js 不經手、不進圖片快取,登出後不會留在這台) */
+  const SAME_SITE = /^\/media\/([a-z0-9_-]+\/)*$/;
   function mediaBase() {
     const b = W.BANK_CONFIG && W.BANK_CONFIG.mediaBase;
     if (typeof b !== 'string' || !b || b.slice(-1) !== '/') return '';
-    if (/^\/[a-z0-9/_-]*$/.test(b) && b.indexOf('//') < 0) return b;   // 同網域
+    if (b.charAt(0) === '/' && b.charAt(1) !== '/') return SAME_SITE.test(b) ? b : '';
     let u;
     try { u = new URL(b); } catch (e) { return ''; }
     if (u.search || u.hash || u.username || u.password) return '';
+    const here = W.location && W.location.origin;
+    if (here && u.origin === here && !SAME_SITE.test(u.pathname)) return '';
     if (u.protocol === 'https:') return b;
     return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') ? b : '';
   }
@@ -278,7 +321,7 @@
     const x = !gone(id) && S.mem.get(id);
     const p = x && x.media[kind];
     const base = mediaBase();
-    return base && okPath(p) ? base + p : null;
+    return base && okPath(p) && !namedById(id, p) ? base + p : null;
   }
   /* ---------- 備題 ---------- */
   function pack(ids) {
@@ -326,7 +369,7 @@
       const row = byId.get(id);
       const item = row ? assemble(id, row) : null;
       if (!item) { if (!row) console.warn('找不到這一題,略過:' + id); gone0[id] = now; out.gone.push(id); return; }
-      recs.push(remember(id, item, mediaOf(row.media), now));
+      recs.push(remember(id, item, mediaOf(row.media, id), now));
       out.ready.push(id);
     });
     if (Object.keys(gone0).length) {
@@ -353,7 +396,7 @@
       need.forEach((id, i) => {
         const r = got[i];
         if (!r || !isObj(r.item)) return;
-        S.mem.set(id, { item: r.item, media: mediaOf(r.media) });
+        S.mem.set(id, { item: trim(partOf(id), r.item), media: mediaOf(r.media, id) });
         touch.push(Object.assign({}, r, { used: Date.now() }));
         out.ready.push(id);
       });
@@ -385,6 +428,13 @@
     });
   }
   sweepGuest();
+  /* 備過或畫過課程題的頁從上一頁的快取原樣回來、這台已經換人或登出時重新載入(不讓上一位的題目留在畫面上) */
+  if (typeof W.addEventListener === 'function') {
+    W.addEventListener('pageshow', e => {
+      const C = W.CLOUD;
+      if (e && e.persisted && S.mem.size && C && typeof C.accountCheck === 'function' && C.accountCheck()) W.location.reload();
+    });
+  }
   W.BANK_DB = Object.freeze({
     isDb, sizeOf, ready, prepare, cached, gone, CODES,
     audioUrl: id => mediaUrl(id, 'audio', 'audio/' + id + '.mp3'),

@@ -216,6 +216,11 @@ function page(opt) {
     localStorage: storage(o.local),
   };
   ctx.window = ctx;
+  /* 網址(location.origin、reload 的次數)與事件(fire(type, e) 送出 addEventListener 收的事件) */
+  const u = new URL(o.location || 'https://site.example.test/lesson.html');
+  ctx.location = { href: u.href, origin: u.origin, protocol: u.protocol, host: u.host, pathname: u.pathname, reloads: 0, reload() { ctx.location.reloads++; } };
+  const listeners = {};
+  ctx.addEventListener = (t, f) => { (listeners[t] = listeners[t] || []).push(f); };
   if (o.idb) ctx.indexedDB = o.idb.factory;
   vm.createContext(ctx);
   if (o.data !== false) DATA.forEach((f) => script(f).runInContext(ctx));
@@ -227,7 +232,7 @@ function page(opt) {
   vm.runInContext('var store = { get: function (k, fb) { return fb; } };', ctx);
   if (o.withDb !== false && fs.existsSync(path.join(REPO, 'js/bank-db.js'))) script('js/bank-db.js').runInContext(ctx);
   script(o.bankFile || 'js/bank.js').runInContext(ctx);
-  return { ctx, B: ctx.BANK, D: ctx.BANK_DB, logs };
+  return { ctx, B: ctx.BANK, D: ctx.BANK_DB, logs, fire: (t, e) => (listeners[t] || []).forEach((f) => f(e)) };
 }
 /* 鍵的順序不算的比對字串 */
 const canon = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, kk) => { o[kk] = v[kk]; return o; }, {}) : v));

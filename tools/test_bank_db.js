@@ -18,7 +18,7 @@ function dbPage(list, o) {
   const opt = o || {};
   const net = opt.net || E.fakeCloud({ items: list, uid: opt.uid, user: opt.user, noClient: opt.noClient });
   const idb = opt.idb || E.fakeIdb();
-  const pg = E.page({ dbMeta: metaFor(opt.meta || list), config: opt.config || { mediaBase: '', pickDb: true }, cloud: net.cloud, idb, offline: opt.offline, setTimeout: opt.setTimeout });
+  const pg = E.page({ dbMeta: metaFor(opt.meta || list), config: opt.config || { mediaBase: "", pickDb: true }, cloud: net.cloud, idb, offline: opt.offline, setTimeout: opt.setTimeout, location: opt.location });
   return Object.assign(pg, { net, idb });
 }
 const T = {};
@@ -162,7 +162,9 @@ T['prepare:組回來的題目跟原本的題目逐字相同(單題、題組、P6
   broken.get('p7-zz02').questions.pop();
   const r = await pg.B.prepare(list.concat(bad, ['p5-zz03']));
   const got = await pg.B.get(list);
-  const ok = E.canon(got) === E.canon(items(list)) && J(r.gone.slice().sort()) === J(bad.concat(['p5-zz03']).sort()) && r.ok
+  /* 照片提示畫面不用(組回來時不收),其他逐字相同 */
+  const want = items(list).map((it) => { const x = Object.assign({}, it); delete x.photoPrompt; return x; });
+  const ok = E.canon(got) === E.canon(want) && !J(got).includes('photoPrompt') && J(r.gone.slice().sort()) === J(bad.concat(['p5-zz03']).sort()) && r.ok
     && pg.logs.error.length === 3 && !pg.logs.error.some((m) => /測試/.test(m)) && pg.logs.error.every((m) => bad.some((id) => m.indexOf(id) > -1));
   return { ok, detail: J({ gone: r.gone, errors: pg.logs.error }) };
 };
@@ -283,6 +285,64 @@ T['媒體網址:設定空白回 null;合格的相對路徑接上設定的位置;
   if (on.B.audioUrl('l2-01') !== 'audio/l2-01.mp3' || on.B.photoUrl('l1-01') !== 'img/listening/l1-01.jpg' || on.D.audioUrl('l3-11') !== 'audio/l3-11.mp3') bad.push('題庫題');
   if (E.page({ withDb: false }).B.audioUrl('l2-01') !== 'audio/l2-01.mp3') bad.push('沒載取題程式');
   return { ok: !bad.length, detail: bad.join(' | ') };
+};
+
+T['媒體位置:同網域只收 /media/ 底下(服務工作程式不經手的位置);/、/img/、/__media/、同網域的完整網址不在 /media/ 底下都當作沒設'] = async () => {
+  const list = ['l2-zz01'];
+  const url = async (base, loc) => {
+    const pg = dbPage(items(list), { config: { mediaBase: base, pickDb: true }, location: loc });
+    pg.net.server.media.set('l2-zz01', { audio: 'k3x9.mp3' });
+    await pg.B.prepare(list);
+    return pg.B.audioUrl('l2-zz01');
+  };
+  const got = {};
+  for (const b of ['/media/', '/media/c/', '/', '/img/', '/__media/', '/mediax/', 'https://site.example.test/img/', 'https://site.example.test/media/', 'https://other.example.test/img/']) got[b] = await url(b);
+  const want = { '/media/': '/media/k3x9.mp3', '/media/c/': '/media/c/k3x9.mp3', '/': null, '/img/': null, '/__media/': null, '/mediax/': null,
+    'https://site.example.test/img/': null, 'https://site.example.test/media/': 'https://site.example.test/media/k3x9.mp3', 'https://other.example.test/img/': 'https://other.example.test/img/k3x9.mp3' };
+  return { ok: J(got) === J(want), detail: J(got) };
+};
+T['媒體路徑含這一題的題號(或去掉 Part 前綴的那一段)當作沒有、記一行錯誤;只是剛好含那幾個字的隨機檔名照收'] = async () => {
+  const list = ['l2-zz01', 'l2-zz02', 'l1-zz03', 'l2-zz04', 'p7-zz05', 'l2-zz06'];
+  const pg = dbPage(items(list), { config: { mediaBase: 'https://media.example.test/', pickDb: true } });
+  const m = pg.net.server.media;
+  m.set('l2-zz01', { audio: 'l2-zz01.mp3' }); m.set('l2-zz02', { audio: 'audio/zz02.mp3' }); m.set('l1-zz03', { audio: 'a/k3.mp3', photo: 'img/listening/l1-zz03.jpg' });
+  m.set('l2-zz04', { audio: 'q/kzz04x9.mp3' }); m.set('p7-zz05', { audio: 'b/p7-zz05_a.webp' }); m.set('l2-zz06', { audio: 'x/zz06/a.mp3' });
+  await pg.B.prepare(list);
+  const got = list.map((id) => pg.B.audioUrl(id));
+  const photo = pg.B.photoUrl('l1-zz03');
+  const want = [null, null, 'https://media.example.test/a/k3.mp3', 'https://media.example.test/q/kzz04x9.mp3', null, null];
+  const errs = pg.logs.error.filter((e) => /題號/.test(e)).length;
+  return { ok: J(got) === J(want) && photo === null && errs >= 4, detail: J({ got, photo, errs, logs: pg.logs.error.slice(0, 3) }) };
+};
+T['組回題目只留畫面用的欄位:資料庫多給的內部欄位(照片提示、審題紀錄、產生的模型)不收、不存進這台的快取'] = async () => {
+  const list = ['l1-zz01', 'p5-zz01', 'p7-zz01', 'l3-zz01'];
+  const its = items(list).map((it) => Object.assign({}, it, { reviewLog: ['測試紀錄'], sourceModel: '測試模型', promptVersion: 't1' }));
+  its[2].questions = its[2].questions.map((q) => Object.assign({}, q, { distractorPattern: '測試' }));
+  its[2].passages = its[2].passages.map((p) => Object.assign({}, p, { note: '測試' }));
+  const pg = dbPage(its);
+  await pg.B.prepare(list);
+  const got = pg.D.cached(list);
+  const s = J(got) + J(pg.idb.rows(E.DB_NAME, 'items'));
+  const leaked = ['photoPrompt', 'reviewLog', 'sourceModel', 'promptVersion', 'distractorPattern', '"note"'].filter((k) => s.indexOf(k) > -1);
+  const kept = got[0] && got[0].photoAlt && got[0].transcriptZh && got[1] && got[1].question && got[1].translation && got[2] && got[2].passages[0].content
+    && got[2].questions[0].q && got[2].questions[0].explanation && got[3] && got[3].dialogue && got[3].questions.length === 3;
+  return { ok: !leaked.length && !!kept, detail: J({ leaked, got: got.map((x) => x && Object.keys(x)) }) };
+};
+T['畫過或備過課程題的頁:從上一頁快取回來、帳號已經換了才重新載入;沒有課程題、帳號沒換、不是從快取回來都不重新載入'] = async () => {
+  const list = ['p5-zz01'];
+  const a = dbPage(items(list));
+  a.fire('pageshow', { persisted: true });
+  a.net.cloud.gone = '換人了';
+  a.fire('pageshow', { persisted: true });
+  const before = a.ctx.location.reloads;
+  a.net.cloud.gone = '';
+  await a.B.prepare(list);
+  a.fire('pageshow', { persisted: true });
+  a.net.cloud.gone = '換人了';
+  a.fire('pageshow', { persisted: false });
+  const quiet = a.ctx.location.reloads;
+  a.fire('pageshow', { persisted: true });
+  return { ok: before === 0 && quiet === 0 && a.ctx.location.reloads === 1, detail: J([before, quiet, a.ctx.location.reloads]) };
 };
 
 (async () => {

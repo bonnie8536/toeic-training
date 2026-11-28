@@ -4,7 +4,7 @@
      自動續訂只在試用中寫試用提前屆滿那句)、各項勾選(排除解除權那一項正下方是開始使用之說明)、條款連結,按「下一步」。
      勾選框一律不預先勾選;購買方式兩個都不預選;沒勾齊(或沒選購買方式)「下一步」不能按。換購買方式時勾選全部清空。
    - 第二畫面:訂購內容確認。客服資訊、方案、授權使用費、使用期間、開通方式、到期、解除及退款、設備、申訴、條款版本都不收合;
-     付款方式、使用期間之附註(會跟付款完成時不同的情形改成不收合)、未滿18歲者之說明放在預設收合的 details,
+     使用期間之附註接在使用期間之後,一律不收合;付款方式、未滿18歲者之說明放在預設收合的 details,
      文字一開始就在頁面裡,列印時自動展開。按「確認並前往付款」才建單;「返回修改」回第一畫面,勾選與選項保留。
    換畫面時焦點移到標題。送出中鎖住整個視窗(Esc、點遮罩都不關),出錯在第二畫面顯示伺服器的話、按鈕恢復。
    字全部來自 js/buy-text.js 與 js/legal-text.js(條文,改字要換條款版本);這支只決定用哪一句、代入什麼值。
@@ -42,7 +42,7 @@
     return Math.max(...list.map(x => Date.parse(x)).filter(isFinite), -Infinity);
   }
   /* 使用期間用哪一種:now 無試用及有效方案、after 接續、upgrade 老師升級(伺服器說會切短付費期才算)、auto 自動續訂、
-     trialUp 老師試用或贈送的老師方案期限內買名額較多者(伺服器說現在起算;字跟 now 相同,確認畫面的附註不收合) */
+     trialUp 老師試用或贈送的老師方案期限內買名額較多者(伺服器說現在起算;字跟 now 相同) */
   function startCase(it, a, mode) {
     if (mode === 'auto') {
       const up = it.group === 'teacher' && isObj(a) && isObj(a.plan_cuts) && a.plan_cuts[keyOf(it)] === true;
@@ -101,10 +101,6 @@
   function periodLines(m) {
     return [periodLine(m)].concat(upgradeTail(m));
   }
-  /* 使用期間之附註不收合:接續、升級、老師試用或贈送期內買名額較多、自動續訂而所選方案還在試用中(付款完成時可能不同的情形) */
-  function noteOpen(m) {
-    return m.kind === 'after' || m.kind === 'trialUp' || m.kind === 'upgrade' || (m.mode === 'auto' && (isFinite(m.trial) || m.upgrade));
-  }
   function trialLine(m) {
     if (!isFinite(m.trial)) return null;
     const hours = Math.floor((m.trial - m.now) / 3600e3);
@@ -117,13 +113,13 @@
   }
   /* 第二畫面(訂購內容確認):open 不收合的各行 { text, cls }(cls 是 buy-line 或 buy-law),more 收合區的各段 */
   function confirmLines(m) {
-    const C = T().confirm, I = T().info, L = G(), auto = m.mode === 'auto', note = noteOpen(m), trial = auto ? trialLine(m) : null;
+    const C = T().confirm, I = T().info, L = G(), auto = m.mode === 'auto', trial = auto ? trialLine(m) : null;
     const ln = text => ({ text, cls: 'buy-line' }), law = text => ({ text, cls: 'buy-law' });
     const open = [C.seller, I.plan(m.name), auto ? I.fee.auto(m.amount, m.day) : I.fee.single(m.amount)]
-      .concat(periodLines(m), trial ? [trial] : [], note ? [I.periodNote] : [], [I.activation, auto ? C.end.auto : C.end.single], auto ? [L.cancelEffect] : [])
+      .concat(periodLines(m), trial ? [trial] : [], [I.periodNote, I.activation, auto ? C.end.auto : C.end.single], auto ? [L.cancelEffect] : [])
       .map(ln)
       .concat(lawLines(m).map(law), [I.device(L.device), C.complaint, C.version(L.version)].map(ln));
-    const more = [auto ? I.payment.auto : I.payment.single].concat(note ? [] : [I.periodNote], [auto ? T().ageNote.auto : T().ageNote.single]);
+    const more = [auto ? I.payment.auto : I.payment.single, auto ? T().ageNote.auto : T().ageNote.single];
     return { open, more };
   }
 

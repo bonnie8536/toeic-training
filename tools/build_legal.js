@@ -81,7 +81,10 @@ function articlesOf(html) {
 }
 
 /* 頁尾的非隸屬聲明換成新的寫法(「衝衝英文由個人經營。本服務為…之商標。」) */
-function newFooter(html) { return String(html).replace(OLD_DECL, '。' + DECL); }
+/* 留在後面的「本站內容未經 ETS 審核或認可。」改成跟新聲明一樣,ETS 前後不留空格 */
+const TAIL_OLD = DECL + '本站內容未經 ETS 審核或認可。';
+const TAIL_NEW = DECL + '本站內容未經ETS審核或認可。';
+function newFooter(html) { return String(html).replace(OLD_DECL, '。' + DECL).split(TAIL_OLD).join(TAIL_NEW); }
 /* 新版條款頁的骨架:載入 css/paid.css(目錄與列印樣式)、新的頁尾 */
 function nextSkeleton(html) {
   const s = newFooter(html);

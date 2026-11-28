@@ -301,13 +301,15 @@ cases['固定網址頁:只比條文(頁尾等骨架改了可以重做);條文不
   return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
 };
 
-cases['頁尾:舊的「與 ETS 及忠欣公司無關…註冊商標」各種寫法都換成新的非隸屬聲明,後面的字照留'] = () => {
+cases['頁尾:舊的「與 ETS 及忠欣公司無關…註冊商標」各種寫法都換成新的非隸屬聲明,後面的字照留(「未經ETS審核」的空格跟新聲明一致)'] = () => {
   const f = s => B.newFooter('<p>' + s + '</p>');
   const checks = [
     f('衝衝英文由個人經營，與 ETS 及忠欣公司無關；TOEIC、多益為 ETS 之註冊商標。') === '<p>衝衝英文由個人經營。' + B.DECL + '</p>',
     f('衝衝英文由個人經營，與 ETS 及忠欣公司無關；TOEIC 為 ETS 之註冊商標。本站音檔由電腦語音合成。') === '<p>衝衝英文由個人經營。' + B.DECL + '本站音檔由電腦語音合成。</p>',
     f('衝衝英文由個人經營（英文名 Rushup），與 ETS 及忠欣公司無關；TOEIC、多益為 ETS 之註冊商標。') === '<p>衝衝英文由個人經營（英文名 Rushup）。' + B.DECL + '</p>',
+    f('衝衝英文由個人經營，與 ETS 及忠欣公司無關；TOEIC、多益為 ETS 之註冊商標。本站內容未經 ETS 審核或認可。本站音檔由電腦語音合成。') === '<p>衝衝英文由個人經營。' + B.DECL + '本站內容未經ETS審核或認可。本站音檔由電腦語音合成。</p>',
     fs.readdirSync(REPO).filter(x => /\.html$/.test(x)).every(x => !/忠欣|註冊商標/.test(B.newFooter(read(x)).replace(/<main[\s\S]*<\/main>/, ''))),
+    fs.readdirSync(REPO).filter(x => /\.html$/.test(x)).every(x => !/ ETS|ETS /.test(footOf(B.newFooter(read(x))))),
   ];
   return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
 };

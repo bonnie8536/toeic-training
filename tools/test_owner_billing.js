@@ -516,7 +516,7 @@ const cases = {
       && keys.join() === 'key-1,key-1,key-3' && L.ctx.uuidN === 4;
     return { ok: okk, detail: JSON.stringify({ err1, msg1, l2, l3, keys, n: L.ctx.uuidN }) };
   },
-  '記一筆收款:資料庫擋下(不是網路)的錯誤沒有記下任何東西,取消再打開是新的編號,不寫上一次沒收到結果,不重讀': async () => {
+  '記一筆收款:資料庫擋下(不是網路)的錯誤原樣顯示、沒有記下任何東西,取消再打開是新的編號,不寫上一次沒收到結果,不重讀': async () => {
     const w = world(); const L = await area(w);
     await openLookup(L, ACC.tom.email);
     const d = await openForm(L, '記一筆收款');
@@ -530,8 +530,14 @@ const cases = {
     w.next.owner_record_payment = ['owner_record_payment.student_in_trial'];
     await ok(d2);
     const keys = w.calls('owner_record_payment').map(a => a.p_request_key);
-    const okk = err === '金額不對。' && w.calls('owner_lookup').length >= n0 && l2.length === 1 && keys.join() === 'key-1,key-2';
-    return { ok: okk, detail: JSON.stringify({ err, l2, keys }) };
+    /* 名額比現在的老師方案多、起算在未來的老師期:資料庫擋下的那句原樣顯示 */
+    const seats = '這個帳號現在的老師方案是 10 位學生名額，不能記一段名額比較多（60 位）、而且之後才開始的老師方案（之後升級時這一段不會跟著移）。要記這筆，請把起算時間留空，會照升級的規則現在開通。';
+    const d3 = await openForm(L, '記一筆收款');
+    w.next.owner_record_payment = [{ data: null, error: { message: seats, code: 'P0001' } }];
+    await ok(d3);
+    const err3 = errOf(d3);
+    const okk = err === '金額不對。' && w.calls('owner_lookup').length >= n0 && l2.length === 1 && keys.join() === 'key-1,key-2' && err3 === seats;
+    return { ok: okk, detail: JSON.stringify({ err, l2, keys, err3 }) };
   },
   '記一筆收款的老師方案:前老師寫出停用的班還有幾位學生(讀得到進度、算名額),填的名額被佔滿時提醒;在別位老師班上的寫出備註會被看到;結果畫面再寫一次': async () => {
     const w = world(); const L = await area(w);

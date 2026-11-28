@@ -172,6 +172,8 @@
     if (!p) return '';
     return n && n.y === p.y ? p.m + ' 月 ' + p.d + ' 日' : fmtDate(iso);
   }
+  /* 到期時刻減 1 毫秒:0 時到期的寫前一日(那天 24 時) */
+  function minus1(iso) { const t = Date.parse(iso); return typeof iso === 'string' && isFinite(t) ? new Date(t - 1).toISOString() : null; }
 
   /* 方案與名額那一列。o = { paidUi, used:班級區算出來的已用人數(有就用它,移除後馬上更新) }
      回 null(不顯示)或 { kind, chips, lines, full, trial } */
@@ -187,11 +189,11 @@
     const seats = typeof a.seats === 'number' && a.seats > 0 ? a.seats : null;
     const chips = [seats ? (a.teacher_source === 'trial' ? '試用 ' : '方案 ') + seats + '\u00a0位以內' : '名額不限'];   // 名額的寫法跟價格頁一樣(N 位以內),數字和單位之間不換行
     if (used !== null) chips.push('已用 ' + used + ' 人');
-    const until = fmtDate(a.teacher_until);
+    const until = fmtDate(minus1(a.teacher_until));
     if (until) chips.push('到期日 ' + until);
     const lines = [];
     if (a.teacher_in_grace === true) {
-      const d = dayText(a.teacher_grace_until, a.server_now);
+      const d = dayText(minus1(a.teacher_grace_until), a.server_now);
       /* 跨年時 d 是 2027/01/03 這種數字日期,後面跟中文要空一格(同一年是「10 月 14 日」,不用空) */
       lines.push('方案已到期，' + (d ? d + (d.indexOf('/') >= 0 ? ' ' : '') + '以前' : '') + '續約可以繼續查看學生進度');
     }

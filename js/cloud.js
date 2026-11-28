@@ -107,7 +107,7 @@
 
   window.CLOUD = { enabled, ready: Promise.resolve(null), user: null, isTeacher: false, sessionExpired: false, client: null, authError,
     authReturning: enabled && authReturning, login, logout, push, readKey, signUp, signInWithGoogle, resetPassword, updatePassword, resendConfirm, deleteAccount, updateName, nameOf,
-    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, trialIntentOk, accessStatus, trialEndsSoon,
+    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, notePaidUse, requestRefundUnused, myPaidPeriods, deletePreview, trialIntentOk, accessStatus, trialEndsSoon,
     startCheckout, myCheckout, isOwner,
     saveSignupIntent, takeSignupIntent, clearSignupIntent, markLocalOnly, clearLocalOnly, syncKey, flushForMove, folderReady };
   /* 先合併再上傳的鍵。merge() 用到時才找合併函式:頁面沒載到(pet.js、sync-merge.js)就是 null,
@@ -850,19 +850,25 @@
     return data;
   }
   function myBilling() { return callRpc('my_billing', {}); }
+  /* 付費期第一次開始使用(付費頁開頁時)、沒用過的期申請全額退款、每一筆付款與它開通的那一期 */
+  function notePaidUse(what) { return callRpc('note_paid_use', { p_what: String(what || '') }); }
+  function requestRefundUnused(id) { return callRpc('request_refund_unused', { p_payment: String(id || '') }); }
+  function myPaidPeriods() { return callRpc('my_paid_periods', {}); }
+  function deletePreview() { return callRpc('my_delete_preview', {}); }
   /* 付款結果頁查自己的一筆單(newebpay/paid_gateway_additions.sql 的 my_checkout;不是自己的單回 null)。只讀 */
   function myCheckout(orderNo) { return callRpc('my_checkout', { p_order_no: String(orderNo == null ? '' : orderNo) }); }
 
   /* 建立藍新付款單(Edge Function newebpay-checkout,js/checkout.js 呼叫)。
-     只送商品代號與「勾選同意」:金額由伺服器的價格表決定,這裡一個數字都不送。
-     consent_at 是勾選的時間(裝置的鐘),伺服器另外用自己的時間記下同意的條款版本。
+     只送商品代號與購買視窗的同意 { mode 購買方式, consents 勾選的項目代號, version 條款版本 }(js/checkout.js 的 pay 驗過):
+     金額由伺服器的價格表決定,這裡一個數字都不送;同意的時間由伺服器自己記。
      回伺服器原本的回應 { action, fields, order_no },檢查交給 checkout.js(validResponse)。 */
   const CHECKOUT_TIMEOUT_MS = 20000;
-  async function startCheckout(sku, consentAt) {
+  async function startCheckout(sku, agreement) {
     if (!enabled) throw new Error('這個網站沒有開雲端帳號');
     await window.CLOUD.ready;
     const user = window.CLOUD.user;
     if (!user) throw new Error('請先登入');
+    if (!agreement || !Array.isArray(agreement.consents)) throw new Error('請重新整理頁面後再購買');
     needClient();
     mustBeShown();   // 別的分頁登出、換了帳號(下面的登入憑證比對擋得住換帳號,擋不住登出又登回別人之前的那一下)
     let token = '';
@@ -879,7 +885,7 @@
       res = await fetch(cfg.url.replace(/\/+$/, '') + '/functions/v1/newebpay-checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: cfg.anonKey },
-        body: JSON.stringify({ sku: String(sku), consent: true, consent_at: String(consentAt) }),
+        body: JSON.stringify({ sku: String(sku), mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version }),
         cache: 'no-store', credentials: 'omit', signal: ctl ? ctl.signal : undefined,
       });
     } catch (e) {

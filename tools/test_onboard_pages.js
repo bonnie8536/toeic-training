@@ -263,26 +263,14 @@ T['S7 題目資料、common.js 跟 main 相同;檢測頁只換結算卡的主按
     '-    try { unsure = (await checkCloud(user)).unsure; } catch (e) { unsure = Object.keys(MERGED).filter(k => MERGED[k].reconcile); }',
     "+    try { unsure = (await checkCloud(user)).unsure; } catch (e) { unsure = mergedIn(localNames('tr_u' + pidOf(user) + '_')).filter(k => spec(k).reconcile); }",
   ];
-  /* 預估分數(fa_v1、placement_v1、est_v1)那一份逐行列在 ESTIMATE:合併表三列、檔頭說明、搬家暫存區補載估分的三個檔
-     (已經載好的判斷 have() 也要看到 SYNC_MERGE.firstAttempts);SYNC_TWO 與 SYNC_FN 兩邊的鍵都加在同一行,那兩行列在 COURSE */
-  const ESTIMATE = [
-    '+     · 預估分數(js/estimate-store.js):fa_v1(第一次作答)、placement_v1(程度檢測紀錄)、est_v1(預估快照)。',
-    '+       合併函式 SYNC_MERGE.firstAttempts、placementRuns、estSnap(js/sync-merge-estimate.js,規則在 js/estimate-data.js):',
-    '+       第一次作答與檢測作答聯集,快照時間新的整份贏。先讀雲端合併再上傳,灌資料、搬家暫存區(SYNC_FN)也合併;加 reconcile。',
-    '+       部署前就開著的舊版分頁沒有估分頁面,不會寫這三個鍵。tools/test_estimate_store.js。',
-    "+    fa_v1: { merge: SMF('firstAttempts'), reconcile: true },",
-    "+    placement_v1: { merge: SMF('placementRuns'), reconcile: true },",
-    "+    est_v1: { merge: SMF('estSnap'), reconcile: true },",
-    '+    const have = () => !!(window.MOVE_RULES && window.MOVE_MERGE && window.DAILY && window.SYNC_MERGE && window.SYNC_MERGE.lesson && window.SYNC_MERGE.firstAttempts);',
-    "+      .then(() => (window.ESTIMATE ? null : add('js/estimate-core.js')))",
-    "+      .then(() => (window.ESTIMATE && window.ESTIMATE.mergeFirstAttempts ? null : add('js/estimate-data.js')))",
-    "+      .then(() => (window.SYNC_MERGE && window.SYNC_MERGE.firstAttempts ? null : add('js/sync-merge-estimate.js')))",
-  ];
+  /* 預估分數(fa_v1、placement_v1、est_v1)逐行列在 tools/fixtures/cloud_estimate_lines.json:合併表三列、檔頭說明、搬家暫存區補載估分的三個檔
+     (have() 也要看到 SYNC_MERGE.firstAttempts);SYNC_TWO 與 SYNC_FN 兩邊的鍵都加在同一行,那兩行列在 COURSE。收費(使用紀錄、沒用過的期申請退款、付款紀錄、刪除帳號前的預覽、建單送購買視窗的同意)逐行列在 tools/fixtures/cloud_paid_lines.json */
+  const ESTIMATE = require('./fixtures/cloud_estimate_lines.json'), PAID = require('./fixtures/cloud_paid_lines.json');
   /* 後來加的保護(跟起始程度無關):supabase-js 鎖版本與 integrity、網址帶回來的登入錯誤只顯示固定說明、
      註冊訊息不分辨信箱有沒有註冊過、搬家暫存區讀值時拿掉 __proto__ 鍵;逐行列在 tools/fixtures/cloud_harden_lines.json(同一行出現幾次就列幾次) */
   const HARDEN = require('./fixtures/cloud_harden_lines.json');
   /* 清單逐行計次比對:清單上的每一行要出現同樣的次數,多一行(包括空行、右括號這類一般的行)或少一行都不算 */
-  const rest = changedLines('js/cloud.js').filter((l) => !ok.some((re) => re.test(l)) && COURSE.indexOf(l) < 0 && ESTIMATE.indexOf(l) < 0);
+  const rest = changedLines('js/cloud.js').filter((l) => !ok.some((re) => re.test(l)) && COURSE.indexOf(l) < 0 && ESTIMATE.indexOf(l) < 0 && PAID.indexOf(l) < 0);
   eq(rest.slice().sort(), HARDEN.slice().sort(), 'cloud.js 的改動跟清單不一樣');
 };
 T['S7b js/classes.js 只改兩處:加入班級的小字補「程度檢測結果」、匯出邀請碼格式檢查'] = () => {
@@ -305,8 +293,8 @@ T['S8 公開的新檔不寫內部用語與 repo 外的路徑'] = () => {
   const files = ONB_FILES().concat(['start.html', 'tools/test_onboard.js', 'tools/test_onboard_pages.js', 'tools/test_onboard_screens.js', 'tools/test_onboard_sync.js', 'tools/onboard_kit.js',
     'tools/onboard_est_cases.js', 'tools/test_onboard_e2e.js']);
   const bad = [];
-  /* 字寫成 \u 跳脫,這支測試自己也不出現那些字;另外抓里程碑代號、Windows 磁碟路徑 */
-  const WORDS = /\u5be9\u67e5|\u898f\u683c|\u6846\u67b6|\u7d93\u71df\u8005|\u5de5\u4f5c\u5305|\u4ee3\u7406|\u3014|\x47PT|\bM1\b|\b[A-Z]:[\\/]/g;
+  /* 字寫成 \u 跳脫,這支測試自己也不出現那些字;另外抓里程碑代號、Windows 磁碟路徑。頁尾非隸屬聲明裡商標權人的寫法(在臺……機構)不算 */
+  const WORDS = /\u5be9\u67e5|\u898f\u683c|\u6846\u67b6|\u7d93\u71df\u8005|\u5de5\u4f5c\u5305|(?<!\u5728\u81fa)\u4ee3\u7406(?!\u6a5f\u69cb)|\u3014|\x47PT|\bM1\b|\b[A-Z]:[\\/]/g;
   files.forEach((f) => { const m = read(f).match(WORDS); if (m) bad.push(f + ' ' + m.join(',')); });
   eq(bad, []);
 };
@@ -741,7 +729,13 @@ T['B8b 教師後台「目前堂號」:名單上有學生有 plan 才多這一欄
   const cells = [1, 3, 5].map((i) => [t.children[i].children[0].children[0].textContent, t.children[i].children[4].textContent]);
   eq(cells, [['甲', '第 2 堂'], ['乙', '—'], ['丙', '完成']]);
 };
-T['B9 隱私權政策:學習設定一節(蒐集目的整句照指定字樣,不提課表、學習包、題目難易度);Cookie 段補沒登入時的暫存與 7 天;未成年節不動;生效日期換成上線那天'] = () => {
+T['B9 隱私權政策:學習設定(蒐集目的整句照指定字樣,不提課表、學習包、題目難易度);沒登入時的暫存與 7 天;未成年人;現行版本與開賣當天換上的新版各照自己的寫法'] = () => {
+  /* 新版(頁首日期跟 js/legal-text.js 的條款版本同一天)照新版條文查;還沒換上時照現行版本查 */
+  const ver = (/version: 'terms-(\d{4})-(\d{2})-(\d{2})'/.exec(read('js/legal-text.js')) || []).slice(1).map(Number);
+  const isNew = read('privacy.html').includes('<p class="result-note">' + ver[0] + '年' + ver[1] + '月' + ver[2] + '日起適用</p>');
+  if (isNew) b9New(); else b9Current();
+};
+function b9Current() {
   const p = read('privacy.html');
   const cookie = p.slice(p.indexOf('<h2>Cookie 與裝置上的儲存</h2>'), p.indexOf('<h2>資料安全</h2>'));
   assert.ok(/沒登入時填的目標分數、考試月份與成績只存在這台裝置，7 天後不再使用並自動刪除；登入後改存進帳號。/.test(cookie));
@@ -753,7 +747,22 @@ T['B9 隱私權政策:學習設定一節(蒐集目的整句照指定字樣,不�
   assert.ok(!/課表|學習包|難易度/.test(p), '不寫還沒做的功能');
   assert.ok(/<h2>未成年人<\/h2>\r?\n    <p>未滿 18 歲的使用者，請在家長或監護人同意後再註冊並提供個人資料。<\/p>/.test(p));
   assert.ok(p.indexOf('2026 年 11 月 24 日起適用') > -1, '生效日期是加上學習設定一節、上線的那天');
-};
+}
+function b9New() {
+  const p = read('privacy.html');
+  const sec = (s, e) => p.slice(p.indexOf(s), p.indexOf(e));
+  const cookie = sec('<h2 id="p7">七、本機儲存及Cookie</h2>', '<h2 id="p8">八、安全維護</h2>');
+  assert.ok(/未登入時填寫之學習設定，保存7日；/.test(cookie));
+  /* 蒐集目的整句比對:只寫推薦練習內容(跟 S1 頁尾同一個說法),不寫網站還沒有的用途;S1 頁尾連到這一款 */
+  const purpose = sec('<h2 id="p2">二、蒐集之目的</h2>', '<h2 id="p3">三、個人資料之類別</h2>');
+  assert.ok(purpose.indexOf('<li id="learning">（二）提供練習、程度檢測、模擬考及學習紀錄分析，並依使用者之目標分數、考試月份及程度推薦練習內容。</li>') > -1);
+  assert.ok(read('js/onboard.js').indexOf("'回答只用來判斷起始程度、推薦適合的練習。'") > -1, 'S1 頁尾同一個說法');
+  assert.ok(!/課表|學習包|難易度/.test(p), '不寫還沒做的功能');
+  assert.ok(/<h2 id="p10">十、未成年人<\/h2>\r?\n    <p>使用者為未成年人者，應經其法定[^<]{3}同意後，始得提供個人資料。<\/p>/.test(p));
+  const note = f => (/<p class="result-note">([^<]+)<\/p>/.exec(read(f)) || [])[1];
+  assert.ok(note('privacy.html') && note('privacy.html') === note('terms.html'), '隱私權政策跟新版服務條款同一天適用');
+}
+
 T['B10 樣式:首頁卡藏起來時不佔位、不影響每日練習的間距;主按鈕用 --fs-btn;不再有檢測頁那一列'] = () => {
   const css = read('css/style.css');
   const sec = css.slice(css.indexOf('/* ==== 新用戶設定起始程度'));

@@ -62,6 +62,8 @@ T['站內連結是相對路徑:網頁與 js/ 裡新網域的絕對網址只在 c
       if (!/https?:\/\/(www\.)?rushuplanguage\.com/.test(line)) return;   // 文字裡寫網域名稱可以,絕對網址才算
       if (/rel="canonical"|property="og:url"|property="og:image"|"@type":"WebSite"/.test(line)) return;
       if (allowJs.indexOf(rel) > -1) return;
+      /* 條款、隱私權政策與當次條款固定網址頁的條文要寫出網址(純文字,換網域時 apply_domain 一起換);寫在 href、src 等屬性裡的仍不行 */
+      if (/^(terms|privacy|refund|terms-\d{4}-\d{2}-\d{2})\.html$/.test(rel) && /網址：https:\/\/www\.rushuplanguage\.com/.test(line) && !/="https?:\/\/(www\.)?rushuplanguage/.test(line)) return;
       bad.push(rel + ':' + (i + 1));
     });
   };

@@ -15,17 +15,35 @@ export type Product = Readonly<{
   amount: number;
   desc: string;
   ownerOnly: boolean;
+  onSale: boolean; // false = 停賣:代號、金額、品名都留著(舊的付款紀錄照樣認得),只是不能建單
 }>;
 
 // 付款前勾選同意「開始使用後不適用 7 天解除權」所根據的條款版本(terms.html、refund.html 的適用日期)。
 // 條款改版時改這裡,資料庫會記下每一筆付款是照哪一版同意的。
-export const CONSENT_VERSION = 'terms-2026-10-17';
+export const CONSENT_VERSION = 'terms-2026-12-10';
+
+// 購買視窗每一項勾選的代號(前端 js/buy-dialog.js、資料庫 _paid_consent_ok 是同一組)。
+// 單次購買與自動續訂各有一組必填:送來的要剛好是那一組(順序不拘、不多、不少、不重複)。
+export type PurchaseMode = 'single' | 'auto';
+export const CONSENT_ITEMS: Readonly<Record<PurchaseMode, readonly string[]>> = Object.freeze({
+  single: Object.freeze(['terms', 'exclusion_single', 'age_single']),
+  auto: Object.freeze(['terms', 'exclusion_auto', 'auto_renew', 'age_auto']),
+});
+// 自動續訂開放時才改 true,同時改前端的 PAID_AUTO_UI(js/plans-config.js)與資料庫 paid_settings 的 auto_renew_open。
+export const AUTO_RENEW_OPEN: boolean = false;
 
 const TEACHER_YEAR_MONTHS = 10; // 年繳收 10 個月(2026-10-07 決定)
 
+// 停賣的商品代號。要復賣就從這裡拿掉,同時改 js/plans-config.js 的 stopped 與 pricing.html 的價格
+// (node tools/test_newebpay.js、tools/test_access.js 會比對三邊)。資料庫 newebpay_begin_checkout 也要一起改。
+// 開賣時先只賣月繳:年繳與寫作批改暫停。
+export const STOPPED_SKUS: ReadonlySet<string> = new Set([
+  'student_year', 'teacher10_year', 'teacher30_year', 'teacher60_year', 'correction_one', 'correction_five',
+]);
+
 function p(sku: string, item: Item, months: number | null, seats: number | null, credits: number | null,
   amount: number, desc: string, ownerOnly = false): Product {
-  return Object.freeze({ sku, item, months, seats, credits, amount, desc, ownerOnly });
+  return Object.freeze({ sku, item, months, seats, credits, amount, desc, ownerOnly, onSale: !STOPPED_SKUS.has(sku) });
 }
 
 const LIST: Product[] = [

@@ -58,6 +58,28 @@ function load(o) {
   return { ctx, P: ctx.PAYWALL, C: ctx.CLOUD, touched, local: ctx.localStorage };
 }
 
+/* 老師試用開始的視窗:用最小的假 DOM 跑 trialDialog,送出後回成功畫面「試用到」那一行 */
+async function trialDialogDay(reply, serverNow) {
+  const { fakeDom, settle } = require('./owner_test_kit');
+  const COMMON = read('js/common.js');
+  const dom = fakeDom();
+  const ctx = { console: { warn() {}, log() {}, error() {} }, setTimeout, clearTimeout, URLSearchParams,
+    localStorage: makeStorage(), sessionStorage: makeStorage(), document: dom.document, navigator: { onLine: true },
+    location: { hash: '', search: '', pathname: '/me.html', origin: 'https://x', href: 'https://x/me.html', reload() {} }, history: { replaceState() {} },
+    addEventListener() {} };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext((COMMON.match(/function h\(tag[\s\S]*?\n}\r?\n/) || [''])[0], ctx);
+  vm.runInContext(PAYWALL_SRC, ctx);
+  ctx.CLOUD = { user: { email: 't@x.com' }, access: { server_now: serverNow }, startTeacherTrial: async () => reply, refreshAccess: async () => null };
+  ctx.PAYWALL.trialDialog(null, () => {});
+  const form = dom.body.find(n => n.tagName === 'FORM')[0];
+  if (!form) return null;
+  await form.fire('submit'); await settle();
+  const who = dom.body.byClass('trial-who').map(n => n.textContent).filter(t => t.indexOf('試用到') === 0);
+  return who.length === 1 ? who[0] : JSON.stringify(who);
+}
+
 const base = o => Object.assign({ active: false, source: 'none', is_owner: false, is_teacher: false, role: 'student', until: null,
   trial_until: '2026-10-10T17:00:00Z', paid_through: null, credits: 0, classes: [], server_now: NOW }, o);
 const LOCK = { paidUi: true, locked: true, page: 'paid' };
@@ -170,13 +192,36 @@ const cases = {
       && unknown === null && after === null && other && otherUser;
     return { ok, detail: JSON.stringify({ a, far, paidInTrial, legacy, off, after, other: !!other, otherUser: !!otherUser }) };
   },
-  '試用提示條寫到幾點(台北時間、24 小時制):試用到 10 月 8 日 09:00;下午寫 22:05;跨年帶年份': () => {
+  '試用提示條寫到幾點(台北時間、24 小時制):試用到 10 月 8 日 09:00;下午寫 22:05;0 時到期寫前一日 24:00;跨年帶年份': () => {
     const { P } = load({ paid: true });
     const opt = { paidUi: true, page: 'paid', uid: UID };
     const t = (until, now) => { const b = P.banner(base({ active: true, source: 'trial', until, server_now: now || NOW }), opt); return b && b.text; };
-    const r = { am: t('2026-10-08T01:00:00Z'), pm: t('2026-10-07T14:05:00Z'), midnight: t('2026-10-08T16:00:00Z'), newYear: t('2027-01-01T01:00:00Z', '2026-12-31T03:00:00Z') };
-    const ok = r.am === '試用到 10 月 8 日 09:00' && r.pm === '試用到 10 月 7 日 22:05' && r.midnight === '試用到 10 月 9 日 00:00' && r.newYear === '試用到 2027/01/01 09:00';
+    const r = { am: t('2026-10-08T01:00:00Z'), pm: t('2026-10-07T14:05:00Z'), midnight: t('2026-10-08T16:00:00Z'), newYear: t('2027-01-01T01:00:00Z', '2026-12-31T03:00:00Z'),
+      newYearMidnight: t('2026-12-31T16:00:00Z', '2026-12-30T03:00:00Z') };
+    /* 服務條款第十三條第二項末句:0 時到期以前一日 24 時表示 */
+    const ok = r.am === '試用到 10 月 8 日 09:00' && r.pm === '試用到 10 月 7 日 22:05' && r.midnight === '試用到 10 月 8 日 24:00' && r.newYear === '試用到 2027/01/01 09:00'
+      && r.newYearMidnight === '試用到 12 月 31 日 24:00';
     return { ok, detail: JSON.stringify(r) };
+  },
+  '試用在臺北 0 時到期(服務條款第九條第七項、第十三條第二項末句):遮罩、提示條、「我的」頁、老師試用開始的視窗都寫前一日': async () => {
+    const { P } = load({ paid: true });
+    const END = '2026-10-10T16:00:00Z';   // 臺北 2026-10-11 00:00
+    const after = '2026-10-12T03:00:00Z', soon = '2026-10-09T03:00:00Z';
+    const r = {
+      lockStudent: P.decide(base({ trial_until: END, server_now: after }), LOCK),
+      lockTeacher: P.decide(base({ role: 'teacher', is_teacher: true, teacher_source: 'trial', seats: 0, teacher_until: END, server_now: after }), LOCK),
+      banner: P.banner(base({ active: true, source: 'trial', until: END, server_now: soon }), { paidUi: true, page: 'paid', uid: UID }),
+      status: P.status(base({ active: true, source: 'trial', until: END, server_now: soon })),
+      statusNoUntil: P.status(base({ active: true, source: 'trial', until: null, trial_until: END, server_now: soon })),
+      notMidnight: P.decide(base({ trial_until: '2026-10-10T16:00:01Z', server_now: after }), LOCK),
+      newYear: P.decide(base({ trial_until: '2026-12-31T16:00:00Z', server_now: '2027-01-02T03:00:00Z' }), LOCK),
+    };
+    const dlg = await trialDialogDay({ code: 'K7MPQ2RX', name: '週六班', active: true, until: END }, soon);
+    const t = x => (x ? x.line || x.text : null);
+    const ok = t(r.lockStudent) === '試用到 10 月 10 日' && t(r.lockTeacher) === '試用到 10 月 10 日' && t(r.banner) === '試用到 10 月 10 日 24:00'
+      && t(r.status) === '試用到 10 月 10 日' && t(r.statusNoUntil) === '試用到 10 月 10 日' && t(r.notMidnight) === '試用到 10 月 11 日'
+      && t(r.newYear) === '試用到 2026/12/31' && dlg === '試用到 10 月 10 日';
+    return { ok, detail: JSON.stringify(Object.assign(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, t(v)])), { dlg })) };
   },
   '寫作頁有篇數的人照樣看得到試用提示條;遮罩出現時不放提示條(已鎖的人不是試用中)': () => {
     const { P } = load({ paid: true });
@@ -434,6 +479,19 @@ const cases = {
     const during = shown;
     delete quiz.dataset.leaveConfirm; observers[observers.length - 1].cb([]);   // 交卷:f.leave() 清掉
     return { ok: during === 0 && shown === 1, detail: JSON.stringify({ during, after: shown }) };
+  },
+  /* 2026-11-26 使用期間改成「到屆滿日 24 時」:期滿時刻是 0 時(臺北)的,寫前一天(那天 24 時),不寫成隔天 */
+  '到期日寫屆滿日:期滿時刻 12/27 00:00 寫「到 2026/12/26」(狀態、老師那一列、遮罩、使用期間)': () => {
+    const { P } = load({ paid: true });
+    const END = '2026-12-26T16:00:00Z';   // 臺北 2026-12-27 00:00
+    const st = P.status(base({ active: true, source: 'trial', paid_through: END, rights: ['paid', 'trial'] }));
+    const tl = P.teacherLine(base({ active: true, is_teacher: true, teacher_source: 'paid', seats: 30, teacher_until: END }));
+    const d1 = P.decide(base({ paid_through: END, server_now: '2027-01-05T03:00:00Z' }), LOCK);
+    const d2 = P.decide(base({ teacher_source: 'paid', teacher_until: END, server_now: '2027-01-05T03:00:00Z' }), LOCK);
+    const g = P.billingLines({ grants: [{ kind: 'student', source: 'paid', starts_at: '2026-11-26T07:23:00Z', ends_at: END }] }).grants[0].text;
+    const ok = st.text === '已付費 · 到 2026/12/26' && tl === '老師方案 30' + NB + '位以內 · 到 2026/12/26'
+      && d1.line === '到期日 2026/12/26' && d2.line === '到期日 2026/12/26' && g === '學生方案 付費 2026/11/26 到' + NB + '2026/12/26';
+    return { ok, detail: JSON.stringify([st && st.text, tl, d1 && d1.line, d2 && d2.line, g]) };
   },
   '全形標點:paywall.js 的中文字串裡沒有半形逗號、冒號、括號、問號、驚嘆號': () => {
     const strs = (PAYWALL_SRC.match(/'[^'\n]*'/g) || []).filter(s => /[一-鿿]/.test(s));

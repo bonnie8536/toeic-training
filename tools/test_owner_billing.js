@@ -61,6 +61,22 @@ const cases = {
       && ov.byClass('ow-pay').length === 3 && t.includes('寫作批改 5 篇') && t.includes('650 元') && onlyOwnerRpcs(w);
     return { ok: okk, detail: JSON.stringify({ tabs, heads, t: t.slice(0, 400) }) };
   },
+  /* 試用期間至第7日24時止(服務條款第九條第七項):臺北 0 時屆滿的寫前一日 */
+  '總覽:試用、老師方案、結束的使用權在臺北 0 時屆滿的寫前一日': async () => {
+    const w = world();
+    const d = clone(FX['owner_overview.d14'].data);
+    d.trials_ending[1].trial_until = '2026-10-21T16:00:00.000Z';
+    d.expiring[0].ends_at = '2026-10-26T16:00:00.000Z';
+    const tina = d.teachers.find(x => x.email === ACC.tina.email);
+    tina.status.plan_until = '2026-11-03T16:00:00.000Z';
+    w.next.owner_overview = [{ data: d, error: null }];
+    const L = await area(w);
+    await btn(L.el, '總覽').click(); await settle();
+    const t = L.el.byClass('ow-overview')[0].textContent;
+    const okk = t.includes('試用到 10 月 21 日') && !t.includes('試用到 10 月 22 日') && t.includes('到 2026/10/26') && !t.includes('到 2026/10/27')
+      && t.includes('方案 2 人，已用 3 人，到 2026/11/03');
+    return { ok: okk, detail: t.slice(0, 400) };
+  },
   '總覽:點 Email 進查帳號;讀不到時原樣顯示資料庫的訊息,重新整理再讀一次': async () => {
     const w = world(); const L = await area(w);
     w.next.owner_overview = ['error.not_owner'];
@@ -75,11 +91,14 @@ const cases = {
   },
 
   /* ---------- 記一筆收款 ---------- */
-  '記一筆收款:查帳號頁有按鈕;預設學生方案 1 個月 199 元、轉帳、今天;送出參數照資料庫;結果寫開始日與到期日;做完重讀': async () => {
+  '記一筆收款:查帳號頁有按鈕;方案要提醒解除期限內用過也全額退;預設學生方案 1 個月 199 元、轉帳、今天;送出參數照資料庫;結果寫開始日與到期日;做完重讀': async () => {
     const w = world(); const L = await area(w);
     await openLookup(L, ACC.tom.email);
     const d = await openForm(L, '記一筆收款');
     const first = lines(d)[0];
+    /* 記帳的付款沒有購買時排除解除權的勾選:提醒站長解除期限內用過也要全額退 */
+    const WD = '這筆沒有購買時的勾選：使用期間起算日之次日起7日內，使用者即使已開始使用，仍得解除並全額退款。';
+    const wdNote = d.textContent.includes(WD);
     const amount0 = field(d, 'amount').value, paid0 = field(d, 'paidAt').value;
     await setVal(field(d, 'note'), '轉帳末五碼 12345');
     /* 錄下來的回覆把開始日寫死在 2026-10-22,過了那天這題就壞(10/23 發現)。這題要測「排在後面」,
@@ -96,7 +115,7 @@ const cases = {
     const ap = fut.applied;
     await ok(res);
     const reread = w.calls('owner_lookup').length === n0 + 1 && w.calls('owner_lookup').pop().p_who === ACC.tom.id;   // 重讀用帳號 id(E1 的做法)
-    const okk = first === ACC.tom.email && amount0 === '199' && paid0 === tpToday()
+    const okk = first === ACC.tom.email && wdNote && amount0 === '199' && paid0 === tpToday()
       && JSON.stringify(a) === JSON.stringify({ p_request_key: 'key-1', p_who: ACC.tom.email, p_item: 'student', p_months: 1, p_seats: null, p_credits: null,
         p_amount: 199, p_method: 'bank', p_paid_at: null, p_starts_at: null, p_note: '轉帳末五碼 12345' })
       && rl.includes('使用期間 ' + DATE(ap.starts_at) + ' 到 ' + DATE(ap.ends_at) + '，排在他現在的使用權後面。') && rl.filter(x => x.includes(DATE(ap.starts_at))).length === 1

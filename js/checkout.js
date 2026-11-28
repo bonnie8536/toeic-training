@@ -4,21 +4,14 @@
    - 已經可以一直使用的帳號(既有帳號、沒有期限的贈送、站長)不放學生方案的按鈕,改寫一句說明;老師方案同理,
      但無期限的贈送有名額上限時,照樣賣名額比它多的方案(視窗裡只列那幾個)。
      伺服器(newebpay_begin_checkout)也會擋,這裡只是不讓人按一個一定會被拒絕的按鈕。寫作批改一律可以買。
-   - 付款前一定要勾選同意(開始使用後不適用 7 天猶豫期),記下勾選的時間一起送出;伺服器另外記同意的條款版本。
+   - 購買視窗在 js/buy-dialog.js(兩個畫面:選擇方案與分項勾選同意、訂購內容確認);這裡只決定賣哪幾個項目。
+     送出的同意是 { mode 購買方式, consents 勾選的項目代號, version 條款版本 },不齊就不呼叫伺服器;伺服器與資料庫各再檢查一次。
    - 金額只由伺服器決定(supabase/functions/_shared/products.ts)。這裡的價格只用來顯示,送出的只有商品代號。
    - 伺服器回來的表單只送到藍新的兩個付款網址,欄位只有四個;整頁 POST 過去,不經過其他網址。
    - 付款成功與否只看伺服器(藍新通知寫進資料庫之後的 my_checkout),瀏覽器回來的網址參數不算數。
    - 使用者看得到的字一律用文字節點放進畫面。 */
 (function () {
   const NB = ' ';   // 數字與單位之間不換行
-  const CONSENT_TEXT = '我同意線上服務開始使用後，不適用 7 天猶豫期。';
-  /* 「開始使用」的判定(跟 refund.html「怎樣算開始使用」同一件事),放在勾選框正下方。
-     老師方案的功能(班級、學生進度)不是練習功能,所以老師方案另外寫一句。
-     學生方案與寫作批改各寫自己那一句,跟退款政策一字不差(以前兩種共用一句,批改的視窗沒寫 5 篇的規則) */
-  /* 這三句是條文:要改字,先換條款版本(CONSENT_VERSION)並同步 refund.html */
-  const CONSENT_DEF = '方案開始計算後，登入並使用過任何一項需要方案的練習功能，就算開始使用。';
-  const CONSENT_DEF_CREDITS = '寫作真人批改以一篇為單位，批改完成的那一篇就算使用。5' + NB + '篇批改服務批改過其中一篇，就算開始使用。';
-  const CONSENT_DEF_TEACHER = '老師方案開始計算後，用過任何一項需要方案的練習功能、有學生用邀請碼加入你的班級，或在教師後台查看過班上學生的練習進度，就算開始使用。';
   const GATEWAYS = Object.freeze({ S: 'https://core.newebpay.com/MPG/mpg_gateway', T: 'https://ccore.newebpay.com/MPG/mpg_gateway' });
   const FIELD_KEYS = ['MerchantID', 'TradeInfo', 'TradeSha', 'Version'];
   const LAST_KEY = 'tr_pay_last';            // 這個分頁最後建立的訂單 { o, at }(sessionStorage;藍新的「返回商店」不帶訂單編號)
@@ -39,9 +32,7 @@
     moreSeats: n => '你的老師方案沒有期限\n' + (typeof n === 'number' ? '名額 ' + n + NB + '位以內\n' : '') + '需要更多名額再購買',
     today: '這次買的方案從今天開始',
     askTeacher: '老師方案請寫信到 ' + MAIL + ' 聯絡客服',
-    upgrade: '改買人數較多的方案從今天開始\n原本的方案剩下的天數不退差額',
-    sending: '正在前往付款頁…',
-    submit: '前往付款',
+    refresh: '請重新整理頁面後再購買',
   });
 
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -50,7 +41,8 @@
 
   /* ---------- 純邏輯(tools/test_checkout.js 測) ---------- */
 
-  /* 商品清單(只給畫面用)。sku 跟伺服器價格表同一組,金額取 js/plans-config.js */
+  /* 商品清單(只給畫面用)。sku 跟伺服器價格表同一組,金額取 js/plans-config.js。
+     onSale:plans-config 的 stopped 裡沒有的才是 true(停賣的照樣列著,起算說明等邏輯照用;要不要賣看 onSale) */
   function catalog() {
     const P = plans();
     if (!P) return [];
@@ -66,9 +58,12 @@
     out.push({ sku: 'correction_one', group: 'credits', label: '一篇', amount: P.correction.one });
     out.push({ sku: 'correction_five', group: 'credits', label: '5' + NB + '篇批改服務', amount: P.correction.five });
     out.push({ sku: 'test10', group: 'test', label: '站長測試項目', amount: 10 });
-    return out;
+    const stopped = Array.isArray(P.stopped) ? P.stopped : [];
+    return out.map(x => Object.assign({}, x, { onSale: stopped.indexOf(x.sku) < 0 }));
   }
   function findItem(sku) { return catalog().find(x => x.sku === sku) || null; }
+  /* 這一組有沒有還在賣的商品(全部停賣的組不放購買區) */
+  function groupOnSale(group) { return catalog().some(x => x.group === group && x.onSale); }
 
   const GROUPS = {
     student: { title: '購買學生方案', anchor: 'pricing-student' },
@@ -137,7 +132,7 @@
   function groupsFor(o) {
     const out = [];
     if (!o) return out;
-    if (o.paidUi === true) ['student', 'teacher', 'credits'].forEach(g => { if (slotFor(g, o)) out.push(g); });
+    if (o.paidUi === true) ['student', 'teacher', 'credits'].forEach(g => { if (groupOnSale(g) && slotFor(g, o)) out.push(g); });
     if (o.signedIn === true && o.owner === true && o.paytest === true) out.push('test');
     return out;
   }
@@ -161,7 +156,7 @@
 
   /* 購買視窗選項下面的起算說明。沒有要說的回 null。
      有 my_access.plan_starts(資料庫 _plan_start 算的,跟入帳同一個算法)就照它:比現在晚就寫接在那天之後;
-     今天開始的老師方案,如果是升級(名額比現在期內的多)再補一句原本的不退差額。
+     今天開始的老師方案是升級(名額比現在期內的多)時不寫:購買視窗的使用期間那一點已經寫了原方案怎麼處理。
      舊資料庫沒有 plan_starts 時照下面的近似算法:
      學生:接在已付或贈送的期間、新帳號試用之後。
      老師:方案還在期內時,買的人數比現在多就從今天開始(原本的不退差額);一樣或比較少就接在現在的方案之後。 */
@@ -177,7 +172,7 @@
       if (it.group === 'student') return null;
       const upgrade = a.teacher_active === true && typeof a.seats === 'number' && it.seats > a.seats;
       if (!upgrade) return null;
-      return a.teacher_source === 'trial' || a.teacher_until === null ? SAY.today : SAY.upgrade;
+      return a.teacher_source === 'trial' || a.teacher_until === null ? SAY.today : null;
     }
     if (it.group === 'student') {
       const end = Math.max(...[a.paid_through, a.trial_until].map(x => Date.parse(x)).filter(isFinite), -Infinity);
@@ -186,7 +181,7 @@
     if (it.group === 'teacher') {
       const end = Date.parse(a.teacher_until);
       if (a.teacher_active === false || !isFinite(end) || end <= now) return null;
-      if (typeof a.seats === 'number' && it.seats > a.seats) return a.teacher_source === 'trial' ? SAY.today : SAY.upgrade;
+      if (typeof a.seats === 'number' && it.seats > a.seats) return a.teacher_source === 'trial' ? SAY.today : null;
       return after(end);
     }
     return null;
@@ -244,8 +239,6 @@
 
   function digits(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
   function money(n) { return 'NT$' + NB + digits(n); }   // 跟價格頁同一個寫法
-  /* 購買視窗裡的價格:跟價格頁的價格表同一個寫法(小字 NT$ 加數字) */
-  function priceEl(n) { return h('span', { class: 'buy-opt-amt' }, h('small', null, 'NT$' + NB), digits(n)); }
   /* 期間的寫法跟價格頁一樣:一個月、一年 */
   function period(m) { return m === 1 ? '一個月' : m === 12 ? '一年' : m + NB + '個月'; }
   /* 「學生方案 一個月」「老師方案 30 位以內 一年」(名額的寫法跟價格頁一樣)「寫作批改 5 篇」;站長測試項目照名稱 */
@@ -262,12 +255,14 @@
     if (!t) return null;
     return typeof row.amount === 'number' ? t + ' · ' + money(row.amount) : t;
   }
-  /* 付款成功時寫的那一句。my_checkout 的 plan(這次買的那一段)優先:排在後面才開始的寫哪天開始、用到哪天;
+  /* 使用到哪天:期滿時刻是 0 時的寫前一天(屆滿日 24 時);沒載入 js/legal-text.js 的頁面照原本的日期 */
+  function endOf(v) { return window.LEGAL && typeof window.LEGAL.endDay === 'function' ? window.LEGAL.endDay(v) : fmtDate(v); }
+  /* 付款成功時寫的那一句(舊資料庫沒有解除期限時才用)。my_checkout 的 plan(這次買的那一段)優先:排在後面才開始的寫哪天開始、用到哪天;
      舊資料庫沒有 plan 時看 access(學生看 paid_through,沒有再看 until;老師看 teacher_until) */
   function paidLine(row) {
     if (isObj(row) && row.item === 'credits' && typeof row.credits === 'number') return '已經加入 ' + row.credits + NB + '篇批改。';
     const p = isObj(row) && isObj(row.plan) ? row.plan : null;
-    const end = p ? fmtDate(p.ends_at) : '';
+    const end = p ? endOf(p.ends_at) : '';
     if (end) {
       const s = Date.parse(p.starts_at), now = Date.parse(row.server_now);
       const later = isFinite(s) && isFinite(now) && s > now + 1000;
@@ -275,12 +270,49 @@
     }
     const a = isObj(row) && isObj(row.access) ? row.access : null;
     let until = '';
-    if (a && row.item === 'student') until = fmtDate(a.paid_through) || fmtDate(a.until);
-    if (a && row.item === 'teacher') until = fmtDate(a.teacher_until);
+    if (a && row.item === 'student') until = endOf(a.paid_through) || endOf(a.until);
+    if (a && row.item === 'teacher') until = endOf(a.teacher_until);
     return until ? '已經開通 · 使用到 ' + until : '已經開通';
   }
 
-  /* 付款結果頁每一種狀態的標題、說明、按鈕(pay-result.js 照這個畫) */
+  /* 付款完成畫面(學生、老師方案,資料庫回了解除期限時):依本站公告的購買前確認事項列出方案、金額、使用期間、訂單編號、
+     解除及退款等,字在 js/buy-text.js。說明類的段落標 law(小字);下載條款的連結只對已有固定網址頁的條款版本放。
+     舊資料庫回 null(照原本兩行) */
+  const VERSION_RE = /^terms-\d{4}-\d{2}-\d{2}$/;
+  function doneLines(row) {
+    const B = window.BUY_TEXT, L = window.LEGAL;
+    if (!B || !L || !isObj(row) || !isObj(row.plan) || typeof row.withdraw_until !== 'string' || (row.item !== 'student' && row.item !== 'teacher')) return null;
+    const p = row.plan, auto = row.purchase_mode === 'auto';
+    const start = L.startText(p.starts_at), end = L.endDate(p.ends_at), until = L.endDate(row.withdraw_until);
+    if (!start || !end || !until) return null;
+    /* 接在原方案或試用之後起算(起算比付款晚 1 分鐘以上):解除期限寫「使用期間起算前，或至…」 */
+    const queued = Date.parse(p.starts_at) - Date.parse(row.paid_at) > 60e3;
+    const law = t => ({ text: t, law: true });
+    return [B.info.plan(B.planName(row)), auto ? B.done.amount.auto(row.amount) : B.done.amount.single(row.amount),
+      B.done.span(start, end), B.done.order(row.merchant_trade_no || '')]
+      .concat(L.withdraw.map(law), auto ? [law(L.withdrawAuto)] : [],
+        [queued ? B.done.withdrawQueued(until, start, end) : B.done.withdraw(until, end), law(L.startUse[row.item])],
+        auto ? [B.done.auto(end, row.amount), law(L.cancelEffect)] : [], [L.contact]);
+  }
+  function doneLinks(row) {
+    const L = window.LEGAL, v = row.consent_version;
+    const snaps = L && Array.isArray(L.snapshots) ? L.snapshots : [];
+    return typeof v === 'string' && VERSION_RE.test(v) && snaps.indexOf(v) > -1 ? [{ text: window.BUY_TEXT.done.link, href: v + '.html', newTab: true }] : [];
+  }
+  function paidView(row, line, v) {
+    const done = doneLines(row);
+    if (!done) return v('付款成功', [line, paidLine(row)], [nextAction(row), ME], 'ok');
+    return Object.assign(v(window.BUY_TEXT.done.title, done, [nextAction(row), ME], 'ok'), { links: doneLinks(row), order: false, legal: true });
+  }
+  /* 已收到付款但沒有開通:「已收到付款，尚未開通」的畫面(沒載入 js/buy-text.js 的舊頁面照原本的字) */
+  function unappliedView(line, v) {
+    const U = window.BUY_TEXT && window.BUY_TEXT.unapplied;
+    if (!U) return v('已收到付款', [line, '開通需要客服處理', '客服會寫信給你', ASK_LINE], [Object.assign({ primary: true }, ME)], 'wait');
+    return v(U.title, [line, U.line], [Object.assign({ primary: true }, ME)], 'wait');
+  }
+
+  /* 付款結果頁每一種狀態的標題、說明、按鈕(pay-result.js 照這個畫)。
+     lines 的每一項是字串,或 { text, law }(說明類,小字);paid 另外可能有 links(新分頁的連結)、order: false(訂單編號已在內文)、legal(條文排法) */
   const HOME = { text: '開始練習', href: 'index.html' };
   const ME = { text: '查看方案與付款', href: 'me.html' };
   const PRICING = { text: '回方案與價格', href: 'pricing.html' };
@@ -299,9 +331,8 @@
       case 'slow': return v('處理中', [line, st.waited ? '等了 1 分鐘還沒收到付款結果' : '還沒查到開通的結果',
         '刷卡成功後會出現在「我的」頁的方案與付款', ASK_LINE],
         [{ text: '再查一次', retry: true, primary: true }, ME], 'wait');
-      case 'paid': return v('付款成功', [line, paidLine(row)], [nextAction(row), ME], 'ok');
-      case 'unapplied': return v('已收到付款', [line, '開通需要客服處理', '客服會寫信給你', ASK_LINE],
-        [Object.assign({ primary: true }, ME)], 'wait');
+      case 'paid': return paidView(row, line, v);
+      case 'unapplied': return unappliedView(line, v);
       case 'test': return v('測試付款成功', [line, '沒有開通任何東西', '請到藍新後台退款', '再到站長後台記下退款'],
         [{ text: '前往站長後台', href: 'admin.html', primary: true }], 'ok');
       case 'failed': return v('付款沒有完成', [line, '這筆付款沒有成功', '不會開通'], [Object.assign({ primary: true }, PRICING), ME], 'bad');
@@ -394,18 +425,30 @@
     form.submit();
   }
 
-  function isoOk(s) { return typeof s === 'string' && /^\d{4}-\d\d-\d\dT/.test(s) && isFinite(Date.parse(s)); }
+  /* 購買視窗送來的同意:購買方式是 single(自動續訂開放後也可以 auto)、勾選的項目剛好是那一組、條款版本是現在這一版 */
+  function agreementOk(ag) {
+    const B = window.BUY_TEXT, L = window.LEGAL;
+    if (!isObj(ag) || !B || !L || !Array.isArray(ag.consents) || ag.version !== L.version) return false;
+    const modes = window.PAID_AUTO_UI === true ? ['single', 'auto'] : ['single'];
+    if (modes.indexOf(ag.mode) < 0) return false;
+    const want = B.items[ag.mode].slice().sort(), got = ag.consents.slice().sort();
+    return want.length === got.length && want.every((x, i) => x === got[i]);
+  }
 
-  /* 建單並整頁送到藍新。正在送就回 null(連按兩次只建一張單);成功後維持「送出中」直到離開這一頁 */
-  async function pay(sku, consentAt) {
+  /* 建單並整頁送到藍新。agreement = { mode, consents, version }(購買視窗給的)。
+     正在送就回 null(連按兩次只建一張單);成功後維持「送出中」直到離開這一頁 */
+  async function pay(sku, agreement) {
     if (paying) return null;
-    if (!isoOk(consentAt)) throw new Error('請先勾選同意');
-    if (!findItem(sku)) throw new Error('找不到這個方案\n請重新整理頁面再試');
+    if (!agreementOk(agreement)) throw new Error(SAY.refresh);
+    const it = findItem(sku);
+    if (!it) throw new Error('找不到這個方案\n請重新整理頁面再試');
+    if (!it.onSale) throw new Error('這個方案目前不開放購買');
     const C = cloud();
     if (!C || typeof C.startCheckout !== 'function') throw new Error('這個網站沒有開雲端帳號');
     paying = true;
     try {
-      const r = validResponse(await C.startCheckout(sku, consentAt));
+      const ag = { mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version };
+      const r = validResponse(await C.startCheckout(sku, ag));
       if (!r) throw new Error('付款資料不完整\n請稍後再試');
       rememberOrder(r.order_no);
       submitForm(r.action, r.fields);
@@ -418,130 +461,17 @@
   function reset() { paying = false; }
 
   /* ---------- 價格頁畫面 ---------- */
-  const X_ICON = '<svg viewBox="0 0 22 22" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'
-    + '<path d="M5 5 17 17M17 5 5 17"/></svg>';
-
-  function trapTab(box, e) {
-    if (e.key !== 'Tab') return;
-    const f = Array.from(box.querySelectorAll('button,input,a[href]')).filter(x => !x.disabled && x.offsetParent !== null);
-    if (!f.length) { e.preventDefault(); return; }
-    const first = f[0], last = f[f.length - 1];
-    const a = document.activeElement;
-    const atFirst = a === first || (first.type === 'radio' && a && a.type === 'radio' && a.name === first.name);
-    const atLast = a === last || (last.type === 'radio' && a && a.type === 'radio' && a.name === last.name);
-    if (!box.contains(a)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
-    else if (e.shiftKey && atFirst) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && atLast) { e.preventDefault(); first.focus(); }
-  }
-
-  /* 購買視窗:選項目、勾選同意、前往付款。勾選才能按;按下去整個視窗鎖住(標成忙碌),直到離開這一頁或出錯 */
+  /* 購買視窗(畫面在 js/buy-dialog.js)。寫作批改復賣時要另寫它的購買文字,現在不開視窗 */
   function buyDialog(group, returnTo) {
-    if (document.querySelector('.modal-mask')) return;
+    if (document.querySelector('.modal-mask') || group === 'credits' || !GROUPS[group]) return;
+    const D = window.BUY_DIALOG;
+    if (!D || typeof D.open !== 'function') return;
     const C = cloud();
     const access = C && isObj(C.access) ? C.access : null;
     const allowed = group === 'teacher' ? teacherSkus(access) : null;
-    const items = catalog().filter(x => x.group === group && (!allowed || allowed.indexOf(x.sku) > -1));
+    const items = catalog().filter(x => x.group === group && x.onSale && (!allowed || allowed.indexOf(x.sku) > -1));
     if (!items.length) return;
-    let consentAt = null, sending = false;
-    /* buy-mask:老師方案的視窗比筆電、手機的畫面高,外框要能捲動(style.css) */
-    const mask = h('div', { class: 'modal-mask buy-mask' });
-    const box = h('div', { class: 'modal modal-auth modal-trial modal-buy', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'buy-h' });
-    const closeBtn = h('button', { class: 'modal-close', type: 'button', 'aria-label': '關閉', html: X_ICON, onclick: () => close() });
-    const radios = items.map((it, i) => {
-      const input = h('input', { type: 'radio', name: 'buy-sku', value: it.sku });
-      if (i === 0) input.checked = true;
-      return input;
-    });
-    const opts = items.map((it, i) => h('label', { class: 'buy-opt' }, radios[i], h('span', { class: 'buy-opt-name' }, it.label), priceEl(it.amount)));
-    const note = h('p', { class: 'buy-note' });
-    const agree = h('input', { type: 'checkbox', id: 'buy-consent', name: 'buy-consent', 'aria-describedby': 'buy-def' });
-    const msg = h('p', { class: 'auth-msg', role: 'alert' });
-    const submit = h('button', { class: 'btn primary auth-submit buy-submit', type: 'submit', disabled: 'disabled' }, SAY.submit);
-    const cancel = h('button', { class: 'btn auth-full trial-cancel', type: 'button', onclick: () => close() }, '取消');
-    const form = h('form', { class: 'auth-form', novalidate: 'novalidate' },
-      items.length > 1
-        ? h('fieldset', { class: 'buy-opts' }, h('legend', { class: 'buy-legend' }, '選擇項目'), h('div', { class: 'buy-opt-list' }, opts))
-        : h('div', { class: 'buy-opts' }, h('div', { class: 'buy-opt-list' }, opts)),
-      note,
-      h('label', { class: 'buy-consent', for: 'buy-consent' }, agree, h('span', null, CONSENT_TEXT)),
-      h('p', { class: 'buy-def', id: 'buy-def' }, group === 'teacher' ? CONSENT_DEF_TEACHER : group === 'credits' ? CONSENT_DEF_CREDITS : CONSENT_DEF),
-      msg, submit, cancel);
-    /* 標題可以拿焦點:送出時按鈕停用,焦點先移到這裡,不會掉到視窗後面的頁面 */
-    const head = h('h2', { class: 'auth-h', id: 'buy-h', tabindex: '-1' }, GROUPS[group].title);
-    box.append(closeBtn,
-      head,
-      h('p', { class: 'trial-who' }, (C && C.user && C.user.email) || ''),
-      form,
-      h('p', { class: 'auth-fine' }, '只接受信用卡。點「前往付款」後到藍新金流的付款頁刷卡。'),
-      h('p', { class: 'auth-fine' }, '勾選的說明見',
-        h('a', { href: 'terms.html', target: '_blank', rel: 'noopener' }, '服務條款'), '、退款的條件見',
-        h('a', { href: 'refund.html', target: '_blank', rel: 'noopener' }, '退款政策')));
-    if (items.length === 1) radios[0].hidden = true;
-    mask.append(box);
-    document.body.append(mask);
-
-    const picked = () => radios.find(r => r.checked) || null;
-    const skuOf = r => r.getAttribute('value');
-    /* 起算說明跟著選的項目換;班級提供練習功能的學生另外寫一句 */
-    function showNote() {
-      const p = picked();
-      const lines = [group === 'student' && access && access.active === true && access.source === 'class' ? SAY.byClass : null,
-        p ? startNote(skuOf(p), access) : null].filter(Boolean);
-      note.textContent = lines.join('\n');
-      note.hidden = !lines.length;
-    }
-    showNote();
-    radios.forEach(r => r.addEventListener('change', showNote));
-
-    agree.addEventListener('change', () => {
-      consentAt = agree.checked ? new Date().toISOString() : null;
-      submit.disabled = !agree.checked || sending;
-    });
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      if (sending || !agree.checked || !consentAt) return;
-      const p = picked();
-      if (!p) return;
-      /* 按鈕停用前把焦點移到標題;正在前往付款頁寫在提示區(role=alert),讀螢幕軟體才聽得到。
-         按鈕上也寫同一句,提示區就只給讀螢幕軟體(buy-sending 看不到),畫面上不會出現兩次 */
-      head.focus();
-      msg.textContent = SAY.sending; msg.className = 'auth-msg buy-sending';
-      sending = true;
-      lock(true);
-      try {
-        const o = await pay(skuOf(p), consentAt);
-        if (o === null) { sending = false; lock(false); msg.textContent = ''; msg.className = 'auth-msg'; submit.focus(); }
-      } catch (err) {
-        sending = false;
-        lock(false);
-        msg.textContent = err.message || '暫時無法建立付款\n請稍後再試';
-        msg.className = 'auth-msg bad';
-        /* 送出時按鈕停用,瀏覽器把焦點丟到 body;放回視窗裡,鍵盤與讀螢幕軟體才不會停在後面的頁面 */
-        (submit.disabled ? agree : submit).focus();
-      }
-    });
-    function lock(on) {
-      radios.concat([agree, submit, cancel, closeBtn]).forEach(x => { x.disabled = on; });
-      submit.textContent = on ? SAY.sending : SAY.submit;
-      if (on) box.setAttribute('aria-busy', 'true'); else box.removeAttribute('aria-busy');
-      if (!on) submit.disabled = !agree.checked;
-    }
-    function onKey(e) {
-      if (e.key === 'Escape') { if (!sending) close(); return; }
-      trapTab(box, e);
-    }
-    document.addEventListener('keydown', onKey);
-    mask.addEventListener('mousedown', e => { if (e.target === mask && !sending) close(); });
-    /* 從藍新按上一頁回來(頁面從快取還原):視窗關掉,按鈕恢復 */
-    window.addEventListener('pageshow', e => { if (e.persisted) { sending = false; close(); } });
-    (radios.find(r => !r.hidden) || agree).focus();
-
-    function close() {
-      if (sending) return;
-      document.removeEventListener('keydown', onKey);
-      mask.remove();
-      try { if (returnTo && returnTo.isConnected) returnTo.focus(); } catch (e) {}
-    }
+    D.open({ group, title: GROUPS[group].title, items, access, email: (C && C.user && C.user.email) || '', returnTo, pay });
   }
 
   function openLogin() {
@@ -569,7 +499,8 @@
         h('h2', { id: 'pricing-test' }, '站長測試'),
         h('p', null, '只有站長看得到。在正式環境刷 10' + NB + '元確認付款與開通通知正常。刷完到藍新後台退款。'),
         buySlot(group, signedIn, slot, solid));
-      const after = document.getElementById('pricing-correction');
+      /* 放在最後一個方案的後面(寫作批改停賣時價格頁沒有那一段,就放在老師方案後面) */
+      const after = document.getElementById('pricing-correction') || document.getElementById('pricing-teacher');
       const anchor = after && after.closest('section');
       if (anchor) anchor.after(sec); else main.append(sec);
       return;
@@ -588,6 +519,7 @@
     if (!main || !C) return;
     try { await C.ready; } catch (e) { /* 照沒登入處理 */ }
     try { await C.accessReady; } catch (e) { /* 使用權不知道:老師方案不顯示 */ }
+    if (window.BUY_DIALOG && typeof window.BUY_DIALOG.seen === 'function') window.BUY_DIALOG.seen(C.access);
     const signedIn = !!C.user;
     const paytest = paytestFlag(location.search);
     const owner = signedIn && paytest ? await C.isOwner() : false;
@@ -602,7 +534,7 @@
     });
   }
 
-  window.CHECKOUT = { CONSENT_TEXT, CONSENT_DEF, CONSENT_DEF_TEACHER, CONSENT_DEF_CREDITS, catalog, slotFor, groupsFor, teacherSkus, startNote, paytestFlag, backFlag, orderNoOk, validResponse, rememberOrder, lastOrder, orderFromPage,
+  window.CHECKOUT = { catalog, slotFor, groupsFor, teacherSkus, startNote, paytestFlag, backFlag, orderNoOk, validResponse, rememberOrder, lastOrder, orderFromPage,
     resultOf, itemText, stateView, isFinal, lookup, poll, checkOnce, pay, busy, reset, buySlot, buyDialog };
 
   /* 從藍新的付款頁按上一頁回來,頁面可能從瀏覽器快取還原:按鈕要能再按 */

@@ -1311,7 +1311,7 @@ const scenarios = {
       改密碼: C => C.updatePassword('new-pass-123'),
       加入班級: C => C.joinClass('ABCD2345'),
       老師試用: C => C.startTeacherTrial(10, '週六班'),
-      付款: C => C.startCheckout('student_month', '2026-11-01T01:30:00.000Z'),
+      付款: C => C.startCheckout('student_month', { mode: 'single', consents: ['exclusion_single', 'terms', 'age_single'], version: 'terms-2026-10-17' }),
     };
     const who = id => (id === USER.id ? 'X' : id === OTHER_USER.id ? 'Y' : String(id));
     /* A 灌過、之後一直沒重載;另一個分頁 B 照 how 改這台的登入 */

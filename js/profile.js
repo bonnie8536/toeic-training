@@ -428,10 +428,17 @@
       if (accountMoved()) { goneCard(opener); return; }
       clearNotice();
       const mail = CLOUD.user.email || '';
-      if (!await askConfirm({ title: '刪除帳號？', body: '雲端上的進度、錯題與寫作內容會永久刪除。付款紀錄依法保留。', ok: '刪除', cancel: '取消', danger: true })) return;
+      const paidNote = await deletePaidNote();
+      if (paidNote === null) { notice('沒辦法查詢付費方案，請稍後再試。'); return; }
+      if (!await askConfirm({ title: '刪除帳號？', body: '雲端上的進度、錯題與寫作內容會永久刪除。付款紀錄依法保留。' + paidNote, ok: '刪除', cancel: '取消', danger: true })) return;
       if (!await askConfirm({ title: '刪除這個帳號？', body: mail, ok: '刪除帳號', cancel: '取消', danger: true })) return;
       if (!await stillMine(opener)) return;
       CLOUD.deleteAccount().catch(err => { if (isGone(err)) goneCard(opener); else notice('帳號沒有刪除', err.message); });
+    }
+    /* 收費開了才先查會退款的付費期(字在 js/legal-text.js);沒開回空字串,查不到或格式不對回 null(不刪) */
+    async function deletePaidNote() {
+      if (window.PAID_UI !== true) return '';
+      try { const t = window.LEGAL.deleteNote(await CLOUD.deletePreview()); return typeof t === 'string' ? t : null; } catch (err) { return null; }
     }
 
     /* 「我的」頁(me.html)的帳號區:由 js/me.js 在 CLOUD.ready 之後呼叫 */

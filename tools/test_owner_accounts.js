@@ -11,6 +11,10 @@ const K = require('./owner_test_kit');
 const { FX, SRC, ACC, OWNER_ID, ALL, clone, rowBy, DATE, DAY, isoOf, world, settle, wait, context, area, loadAdmin,
   rowOf, btn, dlg, field, radio, setVal, pick, ok, cancel, lines, warns, onlyOwnerRpcs, run } = K;
 
+const FIRST = '他的老師試用、贈送的老師方案與既有老師的老師方案會立刻結束，沒有寬限。付費老師方案在期內、排在後面或屆滿未滿72小時時不能改（會被擋下）。';
+const KEEP = '他的學生方案（既有帳號無期限、贈送、付費、新帳號試用、開賣試用）不受影響。';
+const NOTE = '他在老師試用、贈送的老師方案或既有老師期間：只有他本人請求或有服務條款第二十九條的情形才能改，備註要寫明。';
+
 const cases = {
   /* owner_* 送出時用的是這台現在的登入資料。別的分頁登出、換了帳號(CLOUD.accountCheck 回原因)就不送,回那句話;
      平常(回空字串)、舊版 cloud.js 沒有 accountCheck 照常送 */
@@ -76,14 +80,16 @@ const cases = {
     const ok = r[0] === '2026-11-11T23:59:59+08:00' && r[1] === null && r[2] === null && r[3] === null && r[4] === '2026-03-01' && r[5] === '2026-02-28' && r[6] === '2027-01-15';
     return { ok, detail: JSON.stringify(r) };
   },
-  '改成學生的確認(付費老師 Tina):方案立刻結束、2 個班停用、名單留著、沒有試用、改完要付費;不寫撤銷': () => {
+  /* 服務條款第十五條第七項(付費老師方案期內、排在後面或屆滿未滿72小時不得改)、第八項後段(學生方案不受影響) */
+  '改成學生的確認(付費老師 Tina):寫明付費老師方案期內會被擋下、2 個班停用、名單留著、學生方案不受影響、改完要付費;不寫撤銷,不要求備註': () => {
     const { O } = context(world(), { paid: true });
-    const l = O.demoteLines(rowBy('tina'), FX['owner_lookup.teacher_over_seats'].data, OWNER_ID, ALL.server_now);
-    const exp = ['他的老師方案會立刻結束，沒有寬限（包括已經預付、還沒開始的）。', '他的 2 個班會停用，不能再加入。',
-      '班上的學生名單會留著，但不再由他的方案提供使用權。', '他自己沒有試用。', '改完之後要付費才能使用。'];
-    return { ok: JSON.stringify(l) === JSON.stringify(exp), detail: JSON.stringify(l) };
+    const look = FX['owner_lookup.teacher_over_seats'].data;
+    const l = O.demoteLines(rowBy('tina'), look, OWNER_ID, ALL.server_now);
+    const exp = [FIRST, '他的 2 個班會停用，不能再加入。', '班上的學生名單會留著，但不再由他的方案提供使用權。', KEEP, '改完之後要付費才能使用。'];
+    return { ok: JSON.stringify(l) === JSON.stringify(exp) && O.demoteNeedsNote(look, ALL.server_now) === false, detail: JSON.stringify(l) };
   },
-  '改成學生的確認(既有老師在她的班上):寫 legacy 會撤銷、她的班照樣免費;自己付費的寫保留到幾號;不寫要付費': () => {
+  /* 服務條款第十五條第八項:既有老師要本人請求或有第二十九條的情形,學生的既有帳號無期限不撤銷 */
+  '改成學生的確認(既有老師在她的班上):不寫撤銷、寫備註要寫明、她的班照樣免費;自己付費的寫保留到幾號;不寫要付費': () => {
     const { O } = context(world(), { paid: true });
     const row = Object.assign(rowBy('ben'), { role: 'teacher', demoted: false });
     row.own_classes = row.own_classes.map(c => Object.assign(c, { active: true }));
@@ -94,7 +100,8 @@ const cases = {
     const look2 = clone(look); look2.grants.push(paid);
     const row2 = Object.assign(clone(row), { classes: [] });
     const b = O.demoteLines(row2, look2, OWNER_ID, ALL.server_now);
-    const ok = a.includes('他的既有帳號無期限會一起撤銷。') && a.includes('他在妳的班上，妳的班照樣讓他免費使用；要收回請把他移出妳的班。')
+    const ok = !a.some(x => /撤銷/.test(x)) && a.includes(KEEP) && a.includes(NOTE) && O.demoteNeedsNote(look, ALL.server_now) === true
+      && a.includes('他在妳的班上，妳的班照樣讓他免費使用；要收回請把他移出妳的班。')
       && !a.includes('改完之後要付費才能使用。') && a.includes('他的 1 個班會停用，不能再加入。')
       && b.includes('他自己付費的學生方案保留到 ' + DATE(paid.ends_at) + '。') && !b.includes('改完之後要付費才能使用。');
     return { ok, detail: JSON.stringify({ a, b }) };
@@ -107,7 +114,11 @@ const cases = {
       && t.includes('班上 3 位學生，其中 0 位靠自己的使用權仍可使用，其他人需要付費。') && t.includes('他自己現在沒有使用權，要付費才能使用。')
       && b.includes('他自己的既有帳號無期限已撤銷（要讓他繼續免費，到查帳號頁按恢復）。') && b.includes('他自己仍有使用權（妳的班）。')
       && b.includes('班上 1 位學生都靠自己的使用權仍可使用。') && !b.some(x => /付費的，付款沒有退/.test(x));
-    return { ok, detail: JSON.stringify({ t, b }) };
+    /* 服務條款第十五條第八項後段:學生方案不撤銷(own_grants_ended 一定是空的);排在老師方案後面的學生方案提前開始 */
+    const nb = clone(FX['owner_set_role.demote_legacy_teacher'].data); nb.own_grants_ended = []; nb.paid_moved_up = 1;
+    const n = O.demoteResult(nb, rowBy('ben'), OWNER_ID);
+    const ok2 = !n.some(x => /撤銷/.test(x)) && n.includes('他排在老師方案後面的學生方案已提前開始。') && !n.some(x => /提前到今天/.test(x));
+    return { ok: ok && ok2, detail: JSON.stringify({ t, b, n }) };
   },
   '改成老師:停用過的班才有二選一,N 是停用班的人數加總;結果列出在用的班與邀請碼、超過名額、在別位老師班上的提醒': () => {
     const { O } = context(world(), { paid: true });
@@ -277,7 +288,7 @@ const cases = {
     await ok(res);
     const args = w.calls('owner_set_role');
     const lk = w.calls('owner_lookup');
-    const good = sent0 === 0 && l1[0] === '他的老師方案會立刻結束，沒有寬限（包括已經預付、還沒開始的）。' && /確定改成學生/.test(d2.textContent)
+    const good = sent0 === 0 && l1[0] === FIRST && /確定改成學生/.test(d2.textContent)
       && lk[0].p_who === ACC.tina.id
       && args.length === 1 && JSON.stringify(args[0]) === JSON.stringify({ p_who: ACC.tina.email, p_role: 'student', p_note: '停止合作' })
       && rl.includes('已結束 1 段老師方案。') && rl.includes('停用 2 個班。') && dlg(L) === null
@@ -435,7 +446,8 @@ const cases = {
   },
 
   /* ---------- 2026-10-11 補的案例 ---------- */
-  '改成學生的確認照資料庫的規則寫他自己付費的學生方案:預付續約不寫提前;試用中付的才提前,保留到寫提前後的日期;贈送後面接付費寫幾號才開始': () => {
+  /* 服務條款第十五條第八項後段:試用、贈送不因改成學生而結束,接在它們後面的付費學生方案不動;只有排在老師方案後面的提前 */
+  '改成學生的確認照資料庫的規則寫他自己付費的學生方案:預付續約不寫提前;試用中付的不動,保留到原屆滿;贈送不撤銷,後面接的付費不動': () => {
     const { O } = context(world(), { paid: true });
     const now = Date.parse(ALL.server_now), D = 864e5;
     const base = clone(FX['owner_lookup.teacher_over_seats'].data);
@@ -449,15 +461,83 @@ const cases = {
     const c = O.demoteLines(row, comp, OWNER_ID, ALL.server_now);
     const inOwner = Object.assign(clone(row), { classes: rowBy('amy').classes });
     const c2 = O.demoteLines(inOwner, comp, OWNER_ID, ALL.server_now);
-    const MOVE = '他試用中付的學生方案會提前到今天開始。';
+    const MOVE = '他排在老師方案後面的學生方案會提前開始。';
     const res = clone(FX['owner_set_role.demote_paid_teacher'].data);
     const after = O.demoteResult(res, row, OWNER_ID, comp);
-    const okk = a.includes('他自己付費的學生方案保留到 ' + DATE(isoOf(now + 60 * D)) + '。') && !a.includes(MOVE) && !a.some(x => /才開始/.test(x))
-      && b.includes(MOVE) && b.includes('他自己付費的學生方案保留到 ' + DATE(isoOf(now + 30 * D)) + '。')
-      && c.includes('妳贈送的學生方案會一起撤銷。') && !c.includes(MOVE) && c.includes('他付費的學生方案 ' + DATE(isoOf(now + 10 * D)) + ' 才開始，這之前沒有使用權。')
-      && !c.includes('改完之後要付費才能使用。') && c2.includes('他付費的學生方案 ' + DATE(isoOf(now + 10 * D)) + ' 才開始。')
+    const okk = a.includes('他自己付費的學生方案保留到 ' + DATE(isoOf(now + 60 * D)) + '。') && !a.includes(MOVE) && !a.some(x => /才開始|提前/.test(x))
+      && !b.some(x => /提前/.test(x)) && b.includes('他自己付費的學生方案保留到 ' + DATE(isoOf(now + 35 * D)) + '。')
+      && !c.some(x => /撤銷|提前|才開始/.test(x)) && c.includes('他自己付費的學生方案保留到 ' + DATE(isoOf(now + 41 * D)) + '。')
+      && !c.includes('改完之後要付費才能使用。') && !c2.some(x => /才開始/.test(x))
       && after.includes('他自己付費的學生方案 ' + DATE(isoOf(now + 10 * D)) + ' 才開始，這之前沒有使用權。') && !after.some(x => /要付費才能使用/.test(x));
     return { ok: okk, detail: JSON.stringify({ a, b, c, c2, after }) };
+  },
+  /* 服務條款第十五條第八項:老師試用、贈送的老師方案、既有老師期間要本人請求或有第二十九條的情形 */
+  '改成學生要寫明理由的情形:老師試用中、贈送的老師方案未屆滿、既有老師;付費老師方案、試用已過、贈送已撤銷都不用': () => {
+    const { O } = context(world(), { paid: true });
+    const now = Date.parse(ALL.server_now), D = 864e5;
+    const tg = (source, a, b, revoked) => ({ id: 'tg-' + source + a, kind: 'teacher', source, seats: 10, starts_at: isoOf(now + a * D),
+      ends_at: b === null ? null : isoOf(now + b * D), revoked_at: revoked ? isoOf(now - D) : null, payment_id: null });
+    const plus = gs => { const l = clone(FX['owner_lookup.teacher_over_seats'].data); l.grants = l.grants.concat(gs); return l; };
+    const row = Object.assign(rowBy('tina'), { classes: [] });
+    const yes = [plus([tg('trial', -2, 5)]), plus([tg('comp', -2, 20)]), plus([tg('comp', -2, null)]), plus([tg('legacy', -60, null)])];
+    const no = [FX['owner_lookup.teacher_over_seats'].data, plus([tg('trial', -9, -1)]), plus([tg('comp', -2, null, true)]), plus([tg('legacy', -60, null, true)])];
+    const okk = yes.every(l => O.demoteNeedsNote(l, ALL.server_now) === true && O.demoteLines(row, l, OWNER_ID, ALL.server_now).includes(NOTE))
+      && no.every(l => O.demoteNeedsNote(l, ALL.server_now) === false && !O.demoteLines(row, l, OWNER_ID, ALL.server_now).includes(NOTE))
+      && O.demoteNeedsNote(null, ALL.server_now) === false;
+    return { ok: okk, detail: JSON.stringify({ yes: yes.map(l => O.demoteNeedsNote(l, ALL.server_now)), no: no.map(l => O.demoteNeedsNote(l, ALL.server_now)) }) };
+  },
+  /* 服務條款第十五條第八項:改成學生後,排在他自己老師方案後面的付費學生方案接到現在(跟資料庫改成學生的第 4 步一樣) */
+  '改成學生的確認:排在老師方案後面的付費學生方案寫會提前開始,保留到照現在起算的屆滿;屆滿在 0 時的寫前一日': () => {
+    const { ctx, O } = context(world(), { paid: true });
+    const now = Date.parse(ALL.server_now);
+    const look = clone(FX['owner_lookup.teacher_over_seats'].data);
+    const tEnd = look.grants[0].ends_at;
+    look.grants.push({ id: 'g-q', kind: 'student', source: 'paid', starts_at: tEnd, ends_at: ctx.LEGAL.periodEnd(tEnd, 1), revoked_at: null, payment_id: 'p-q' });
+    const row = Object.assign(rowBy('tina'), { classes: [] });
+    const l = O.demoteLines(row, look, OWNER_ID, ALL.server_now);
+    const want = ctx.LEGAL.periodEnd(isoOf(now), 1);
+    /* 臺北 11/28 0 時屆滿:寫 11/27 */
+    const z = clone(FX['owner_lookup.teacher_over_seats'].data); z.grants[0].revoked_at = isoOf(now - 864e5);
+    z.grants.push({ id: 'g-z', kind: 'student', source: 'paid', starts_at: isoOf(now - 864e5), ends_at: '2026-11-27T16:00:00.000Z', revoked_at: null, payment_id: 'p-z' });
+    const lz = O.demoteLines(row, z, OWNER_ID, ALL.server_now);
+    const okk = l.includes('他排在老師方案後面的學生方案會提前開始。') && l.includes('他自己付費的學生方案保留到 ' + DATE(isoOf(Date.parse(want) - 1)) + '。')
+      && !l.some(x => /才開始|要付費才能使用/.test(x))
+      && lz.includes('他自己付費的學生方案保留到 2026/11/27。') && !lz.some(x => /提前/.test(x));
+    return { ok: okk, detail: JSON.stringify({ l, lz, want }) };
+  },
+  /* 服務條款第十五條第八項:要寫明理由時備註必填,空白不送 */
+  '改成學生要寫明理由時:備註空白按確定只寫欄位錯誤、不送;填了才送,p_note 是填的字': async () => {
+    const w = world(); const L = await area(w);
+    const now = Date.parse(ALL.server_now);
+    const look = clone(FX['owner_lookup.teacher_over_seats'].data);
+    look.grants.push({ id: 'tg-trial', kind: 'teacher', source: 'trial', seats: 10, starts_at: isoOf(now - 864e5), ends_at: isoOf(now + 5 * 864e5), revoked_at: null, payment_id: null });
+    w.lookups[String(ACC.tina.id).toLowerCase()] = look;
+    await btn(rowOf(L, 'tina'), '改角色').click(); await settle();
+    const d = dlg(L);
+    const inp = field(d, 'note');
+    const label = d.find(n => n.tagName === 'LABEL' && n.attrs.for === inp.attrs.id)[0].textContent;
+    await ok(d);
+    const sent0 = w.calls('owner_set_role').length;
+    const err = d.byClass('ow-field-note').filter(n => n.tagName === 'P').map(n => n.textContent).join('');
+    await setVal(inp, ' 使用者 11/30 來信請求 ');
+    w.next.owner_set_role = ['owner_set_role.demote_paid_teacher'];
+    await ok(d);
+    const args = w.calls('owner_set_role');
+    const okk = label === '備註（必填：寫明使用者請求或服務條款第二十九條的情形與日期）' && sent0 === 0
+      && err === '請寫明是使用者請求或服務條款第二十九條的情形與日期。' && dlg(L) !== d
+      && args.length === 1 && args[0].p_note === '使用者 11/30 來信請求' && onlyOwnerRpcs(w);
+    return { ok: okk, detail: JSON.stringify({ label, sent0, err, args }) };
+  },
+  '站長後台的屆滿日期:試用、班級、贈送、寬限在臺北 0 時屆滿的寫前一日;不是 0 時照舊': () => {
+    const { O } = context(world(), { paid: true });
+    const now = '2026-12-10T07:00:00.000Z';
+    const z = '2026-12-17T16:00:00.000Z', nz = '2026-12-18T01:00:00.000Z';
+    const r = [O.statusText({ source: 'trial', until: z }, now), O.statusText({ source: 'trial', trial_until: nz }, now),
+      O.statusText({ source: 'class', until: z }, now), O.statusText({ source: 'comp', until: z }, now),
+      O.teacherText({ state: 'grace', source: 'paid', seats: 10, grace_until: z }, now),
+      O.statusText({ source: 'trial', until: '2026-12-31T16:00:00.000Z' }, now)];
+    const exp = ['試用到 12 月 17 日', '試用到 12 月 18 日', '由班級提供，到 2026/12/17', '使用到 2026/12/17', '方案 10 人，寬限到 12 月 17 日', '試用到 12 月 31 日'];
+    return { ok: JSON.stringify(r) === JSON.stringify(exp), detail: JSON.stringify(r) };
   },
   '搬到別班的確認寫出離開原本的班的後果(使用權改由新班、原本的老師看不到進度);她的班寫如果新班不是妳的班;當過老師的人只寫得到的': async () => {
     const w = world(); const L = await area(w);

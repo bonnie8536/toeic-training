@@ -18,9 +18,9 @@
     const label = s.plan_source === 'trial' ? '試用' : '方案';
     const seats = typeof s.plan_seats === 'number' && s.plan_seats > 0 ? label + ' ' + s.plan_seats + ' 人' : label + '名額不限';
     const over = typeof s.plan_seats === 'number' && s.plan_seats > 0 && used > s.plan_seats ? used - s.plan_seats : 0;
-    if (s.active === true) return { text: seats + '，已用 ' + used + ' 人' + (s.plan_until ? '，到 ' + O.fmtDate(s.plan_until) : ''), off: false, over };
-    if (s.in_grace === true) return { text: seats + '，已用 ' + used + ' 人，' + (s.plan_until ? O.dayText(s.plan_until, nowIso) + '到期，' : '') + '寬限中', off: true, over };
-    return { text: '方案已過期' + (s.plan_until ? '（到 ' + O.fmtDate(s.plan_until) + '）' : ''), off: true, over: 0 };
+    if (s.active === true) return { text: seats + '，已用 ' + used + ' 人' + (s.plan_until ? '，到 ' + O.endDay(s.plan_until) : ''), off: false, over };
+    if (s.in_grace === true) return { text: seats + '，已用 ' + used + ' 人，' + (s.plan_until ? O.endText(s.plan_until, nowIso) + '到期，' : '') + '寬限中', off: true, over };
+    return { text: '方案已過期' + (s.plan_until ? '（到 ' + O.endDay(s.plan_until) + '）' : ''), off: true, over: 0 };
   }
 
   function overview(opts) {
@@ -38,12 +38,32 @@
       loaded = true; stale = false;
       say('讀取中');
       body.setAttribute('aria-busy', 'true');
-      const r = await O.billing.api.overview();
+      const [r, q] = await Promise.all([O.billing.api.overview(), O.api.refundQueue()]);
       if (s !== seq) return;
       body.removeAttribute('aria-busy');
       if (!r.ok) { body.innerHTML = ''; say(r.message, 'bad'); return; }
       say('');
       draw(r.data);
+      const sec = refundSection(q);
+      if (sec) body.prepend(sec);
+    }
+
+    /* 待退款(owner_refund_queue,期限早的在前)。沒有申請時這段不出現;讀不到就寫原因 */
+    function refundSection(q) {
+      if (!q.ok) return section('待退款', text('p', 'ow-msg bad', q.message));
+      const rows = arr(isObj(q.data) ? q.data.rows : null);
+      if (!rows.length) return null;
+      const now = q.data.server_now || null;
+      const ul = items(rows, r => {
+        const due = O.dueText(r.due_at, now);
+        const top = h('div', { class: 'ow-item-top' }, mail(r.email), text('span', 'ow-item-text', str(r.merchant_trade_no)),
+          text('span', 'ow-amount', '新臺幣' + O.money(r.amount).replace(/ 元$/, '元')), text('span', 'ow-state', O.REFUND_REASON[r.reason] || str(r.reason)),
+          text('span', 'ow-when' + (due.left !== null && due.left <= 3 ? ' is-warn' : ''), due.text));
+        if (r.account_deleted === true) top.append(text('span', 'ow-off', '帳號已刪除'));
+        return h('li', { class: 'ow-item ow-refund' }, top);
+      });
+      return h('section', { class: 'ow-sec ow-refunds' }, text('h3', 'ow-sec-h', '待退款'),
+        text('p', 'ow-ov-sub', '請在期限前到藍新後台退款，再到查帳號頁按「記下已退款」。'), ul);
     }
 
     function mail(email) {
@@ -89,11 +109,11 @@
          列出來的這一段真的會結束,但人不一定會沒有使用權:老師續約名額變少照樣列(超過新名額的學生會失去班級使用權),
          學生的這一段結束後也可能還有班級提供或試用。所以標題寫「結束的使用權」,不寫「快到期」。 */
       body.append(section(DAYS + ' 天內結束的使用權', items(arr(d.expiring), g => h('li', { class: 'ow-item' },
-        h('div', { class: 'ow-item-top' }, mail(g.email), text('span', 'ow-item-text', O.grantLabel(g)), text('span', 'ow-when', '到 ' + O.fmtDate(g.ends_at))))),
+        h('div', { class: 'ow-item-top' }, mail(g.email), text('span', 'ow-item-text', O.grantLabel(g)), text('span', 'ow-when', '到 ' + O.endDay(g.ends_at))))),
       DAYS + ' 天內沒有要結束的使用權'));
 
       body.append(section('試用快結束', items(arr(d.trials_ending), t => {
-        const top = h('div', { class: 'ow-item-top' }, mail(t.email), text('span', 'ow-when', '試用到 ' + O.dayText(t.trial_until, now)));
+        const top = h('div', { class: 'ow-item-top' }, mail(t.email), text('span', 'ow-when', '試用到 ' + O.endText(t.trial_until, now)));
         if (NOW_SOURCE[t.access]) top.append(text('span', 'ow-state', NOW_SOURCE[t.access]));
         return h('li', { class: 'ow-item' }, top);
       }), DAYS + ' 天內沒有試用要結束的帳號'));

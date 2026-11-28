@@ -15,6 +15,7 @@
     opts = opts || {};
     const ownerId = opts.ownerId;
     let seq = 0, current = null, loading = false, after = '', focusItem = '', stale = false;
+    let usage = null;   // owner_payment_usage 的回覆({ ok, data | message }):每筆付款的使用紀錄與退款申請
     let items = new Map();
 
     const input = h('input', { class: 'auth-input', id: 'ow-who', name: 'who', type: 'text', autocomplete: 'off', placeholder: 'Email 或帳號 id', enterkeyhint: 'search' });
@@ -33,8 +34,9 @@
       loading = true; stale = false;
       if (keep) { detail.setAttribute('inert', ''); detail.setAttribute('aria-busy', 'true'); }
       else { detail.innerHTML = ''; items = new Map(); current = null; say('讀取中'); }
-      const r = await api.lookup(who);
+      const [r, u] = await Promise.all([api.lookup(who), api.usage(who)]);
       if (s !== seq) return false;
+      usage = u;
       loading = false;
       detail.removeAttribute('inert'); detail.removeAttribute('aria-busy');
       const pending = after; after = '';
@@ -249,16 +251,74 @@
           text('span', 'ow-method', x.method), text('span', 'ow-state', x.state)));
       items.set('p:' + p.id, li);
       if (x.note) li.append(text('p', 'ow-item-note', x.note));
-      if (p.status === 'paid') li.append(h('div', { class: 'ow-item-acts' }, act(li, '退款', x.when + ' ' + x.item + ' ' + x.amount, b => refund(p, d, b), 'ac-remove')));
+      const plan = p.item === 'student' || p.item === 'teacher';
+      const use = plan ? useOf(p.id) : null;
+      if (plan) li.append(text('p', 'ow-item-note ow-use', use.text));
+      const req = plan ? openRequest(p.id) : null;
+      const what = x.when + ' ' + x.item + ' ' + x.amount;
+      if (req) {
+        li.append(text('p', 'ow-item-note ow-req', '待退款　新臺幣' + O.money(req.amount).replace(/ 元$/, '元') + '　' + O.dueText(req.due_at, null).text.replace(/（.*$/, '')));
+        const acts = h('div', { class: 'ow-item-acts' }, act(li, '記下已退款', what, b => markRefunded(p, d, req, use, b)));
+        if (req.can_close === true) acts.append(act(li, '關閉申請', what, b => closeReq(p, d, req, b)));
+        li.append(acts);
+      } else if (p.status === 'paid') {
+        const acts = h('div', { class: 'ow-item-acts' }, act(li, '退款', what, b => refund(p, d, b, use), 'ac-remove'));
+        if (plan) acts.append(act(li, '登記退款申請', what, b => register(p, d, b, use)));
+        li.append(acts);
+      }
       return li;
     }
 
+    /* 使用紀錄(owner_payment_usage):讀不到就寫原因,不當成沒用過 */
+    function useOf(pid) {
+      if (!usage || !usage.ok) return { text: '使用狀態讀不到：' + str(usage && usage.message), known: false };
+      const u = arr(isObj(usage.data) ? usage.data.usage : null).find(x => x.payment_id === pid) || null;
+      return { text: O.usageText(u), known: true, used: !!u, first_at: u ? u.first_at : null, notice: O.usedNotice(u) };
+    }
+    function openRequest(pid) {
+      if (!usage || !usage.ok || !isObj(usage.data)) return null;
+      return arr(usage.data.requests).find(x => x.payment_id === pid && x.status === 'open') || null;
+    }
+
+    /* 記下已退款:站長已在藍新後台退了申請的金額;送出時帶畫面上看到的使用狀態(查看後才有紀錄就停下來) */
+    async function markRefunded(p, d, req, use, b) {
+      const amount = '新臺幣' + O.money(req.amount).replace(/ 元$/, '元');
+      const r = await dialog({ title: '已在藍新後台退款' + amount + '？', who: whoOf(d), lines: [use.text], ok: '記下已退款', from: b,
+        submit: () => api.refund({ p_payment: p.id, p_amount: req.amount, p_note: null, p_seen_first_use: null, p_seen_none: use.known && !use.used }) });
+      if (r) await reread('已記下退款。', d, 'p:' + p.id);
+    }
+    /* 關閉申請:只有已收款未開通、站長已替他開通的才有這顆 */
+    async function closeReq(p, d, req, b) {
+      const r = await dialog({ title: '關閉這筆退款申請？', who: whoOf(d), lines: ['使用者選擇開通代替退款時才關閉。'], ok: '關閉申請', from: b,
+        fields: [{ name: 'note', label: '備註', type: 'text', maxlength: 200, check: v => (str(v).trim() ? '' : '請寫備註。') }],
+        submit: v => api.closeRequest({ p_id: req.id, p_note: str(v.note).trim() }) });
+      if (r) await reread('已關閉退款申請。', d, 'p:' + p.id);
+    }
+    /* 登記退款申請(使用者寫信來申請):先照一般送;已開始使用的,伺服器回錯誤後再開一個要勾「仍要退款」的確認框 */
+    async function register(p, d, b, use) {
+      const first = await dialog({ title: '登記退款申請？', who: whoOf(d), lines: [use.text, '這一期會立刻停止使用，申請列進待退款。'], ok: '登記退款申請', from: b,
+        submit: async () => {
+          const r = await api.requestRefund({ p_payment: p.id, p_channel: 'email', p_amount: null, p_force: false, p_note: null });
+          return !r.ok && /已開始使用/.test(str(r.message)) ? { ok: true, data: { used: r.message } } : r;
+        } });
+      if (!first) return;
+      if (!isObj(first) || !first.used) { await reread('已登記退款申請。', d, 'p:' + p.id); return; }
+      /* 不退的話要寄告知(時間、項目、異議方式):放在確認框裡,可以直接選取複製 */
+      const notice = use && use.notice ? ['不退款時，以電子郵件把下面這段寄給使用者：', use.notice] : [];
+      const r = await dialog({ title: '仍要退款？', who: whoOf(d), lines: [first.used].concat(notice), ok: '登記退款申請', danger: true, from: b,
+        fields: [{ name: 'force', label: '仍要退款', type: 'checkbox', check: v => (v === true ? '' : '請勾選仍要退款。') },
+          { name: 'note', label: '備註（必填，寫進異動紀錄）', type: 'text', maxlength: 200, check: v => (str(v).trim() ? '' : '請寫備註。') }],
+        submit: v => api.requestRefund({ p_payment: p.id, p_channel: 'email', p_amount: null, p_force: true, p_note: str(v.note).trim() }) });
+      if (r) await reread('已登記退款申請。', d, 'p:' + p.id);
+    }
+
     /* 退款:確認框寫後果;第一次按「退款」只變成「再按一次」,第二次才送 */
-    async function refund(p, d, b) {
+    async function refund(p, d, b, use) {
       const x = O.paymentText(p);
       const full = Number(p.amount) || 0;
       const g = arr(d.grants).find(k => k.payment_id === p.id);
-      const lines = [x.when + ' ' + x.item + ' ' + x.amount + ' ' + x.method];
+      const lines = (use ? [use.text] : []).concat([x.when + ' ' + x.item + ' ' + x.amount + ' ' + x.method]);
+      const seen = use && use.known ? { p_seen_first_use: use.first_at || null, p_seen_none: !use.used } : {};
       if (p.item === 'credits') lines.push('會收回這一包還沒用掉的批改篇數，已經用掉的不收回。');
       else if (g && g.revoked_at) lines.push('這筆付款開通的方案已經撤銷，退款不會再改變他的使用權。');
       else {
@@ -273,7 +333,7 @@
         fields: [{ name: 'amount', label: '退款金額（元）', type: 'number', maxlength: 7, value: String(full),
           check: v => (/^\d+$/.test(str(v).trim()) && +v <= full ? '' : '退款金額要在 0 到 ' + full + ' 元之間。') }, O.noteField()],
         confirmTwice: v => '再按一次，確定退款 ' + O.money(amountOf(v)),
-        submit: v => api.refund({ p_payment: p.id, p_amount: amountOf(v) === full ? null : amountOf(v), p_note: O.noteOf(v) }) });
+        submit: v => api.refund(Object.assign({ p_payment: p.id, p_amount: amountOf(v) === full ? null : amountOf(v), p_note: O.noteOf(v) }, seen)) });
       if (!r) return;
       const back = isObj(r) ? Number(r.credits_taken_back) || 0 : 0;
       await reread('已記下退款' + (back > 0 ? '，收回 ' + back + ' 篇寫作批改' : '') + '。', d, 'p:' + p.id);

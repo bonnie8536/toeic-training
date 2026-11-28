@@ -1,0 +1,13 @@
+[
+  "+     · 預估分數(js/estimate-store.js):fa_v1(第一次作答)、placement_v1(程度檢測紀錄)、est_v1(預估快照)。",
+  "+       合併函式 SYNC_MERGE.firstAttempts、placementRuns、estSnap(js/sync-merge-estimate.js,規則在 js/estimate-data.js):",
+  "+       第一次作答與檢測作答聯集,快照時間新的整份贏。先讀雲端合併再上傳,灌資料、搬家暫存區(SYNC_FN)也合併;加 reconcile。",
+  "+       部署前就開著的舊版分頁沒有估分頁面,不會寫這三個鍵。tools/test_estimate_store.js。",
+  "+    fa_v1: { merge: SMF('firstAttempts'), reconcile: true },",
+  "+    placement_v1: { merge: SMF('placementRuns'), reconcile: true },",
+  "+    est_v1: { merge: SMF('estSnap'), reconcile: true },",
+  "+    const have = () => !!(window.MOVE_RULES && window.MOVE_MERGE && window.DAILY && window.SYNC_MERGE && window.SYNC_MERGE.lesson && window.SYNC_MERGE.firstAttempts);",
+  "+      .then(() => (window.ESTIMATE ? null : add('js/estimate-core.js')))",
+  "+      .then(() => (window.ESTIMATE && window.ESTIMATE.mergeFirstAttempts ? null : add('js/estimate-data.js')))",
+  "+      .then(() => (window.SYNC_MERGE && window.SYNC_MERGE.firstAttempts ? null : add('js/sync-merge-estimate.js')))"
+]

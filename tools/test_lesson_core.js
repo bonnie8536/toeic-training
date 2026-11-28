@@ -460,8 +460,8 @@ const COURSE_FILES = () => {
   return ['js/packs-config.js', 'js/pack-util.js'].concat(ls('js', /^lessons?(-[\w-]+)?\.js$/), ls('.', /^lessons?\.html$/), ls('css', /^lesson[\w-]*\.css$/),
     ['tools/lesson_kit.js', 'tools/lesson_e2e_kit.js', 'tools/test_pack_reserve.js', 'tools/shot_tips.js'], ls('tools', /^test_lesson_[\w]+\.js$/), ls('tools/fixtures', /^lesson_/)).filter((f) => K.exists(f) && OLDER.indexOf(f) < 0);
 };
-/* 字寫成 \u 跳脫,這支測試自己也不出現那些字 */
-const INTERNAL = /\u7ad9\u9577|\u6846\u67b6|\u898f\u683c|\u5be9\u67e5|\u7d93\u71df\u8005|\u5de5\u4f5c\u5305|\u4ee3\u7406|\u4ef2\u88c1|\u76f2\u7b54|\u5168\u5be9|\u5b9a\u7a3f\u8868|\u53bb ?AI ?\u611f|\x47PT|\bM[12]\b|\b[A-EW][1-5](?![\dA-Za-z])|\u3014|\u3015|\b[A-Z]:[\\/]/g;
+/* 字寫成 \u 跳脫,這支測試自己也不出現那些字。頁尾非隸屬聲明裡商標權人的寫法(在臺……機構)不算 */
+const INTERNAL = /\u7ad9\u9577|\u6846\u67b6|\u898f\u683c|\u5be9\u67e5|\u7d93\u71df\u8005|\u5de5\u4f5c\u5305|(?<!\u5728\u81fa)\u4ee3\u7406(?!\u6a5f\u69cb)|\u4ef2\u88c1|\u76f2\u7b54|\u5168\u5be9|\u5b9a\u7a3f\u8868|\u53bb ?AI ?\u611f|\x47PT|\bM[12]\b|\b[A-EW][1-5](?![\dA-Za-z])|\u3014|\u3015|\b[A-Z]:[\\/]/g;
 T['公開用語:課程新檔(含註解)不出現內部用語、文件代號與 repo 外的路徑'] = () => {
   const files = COURSE_FILES();
   ['js/packs-config.js', 'js/lesson-core.js', 'js/lesson-data.js', 'lessons.html', 'lesson.html', 'tools/lesson_kit.js', 'tools/test_lesson_core.js', 'tools/test_lesson_data.js']

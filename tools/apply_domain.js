@@ -3,7 +3,7 @@
    把 live 改成 'new'(switchDate 填切換日),再跑 node tools/apply_domain.js,一起改掉:
      CNAME、每一頁的 canonical、og:url、og:image、首頁結構化資料的網址、頁面文字裡的「www.<網域>」、sitemap.xml 的網址、
      robots.txt 的 Sitemap、supabase/functions/_shared/site.ts 的 LIVE。
-   mail 是客服信箱:改了它再跑一次,js/checkout.js 的 MAIL、每一頁與 .well-known/security.txt 的信箱一起換(新信箱定了才改)。
+   mail 是客服信箱:改了它再跑一次,js/checkout.js 的 MAIL、js/legal-text.js 與 js/buy-text.js 條文裡的信箱、每一頁與 .well-known/security.txt 的信箱一起換(新信箱定了才改)。
    sitemap.xml 的 lastmod 不在這裡改(以前會一律蓋成 switchDate,Google 看到日期不準會整份不採用);
    切換後跑 node tools/build_sitemap.js,日期照各頁實際改動。
    不會改:js/move-config.js、sw.js、js/app-shell.js、tools/move-worker/worker.js 裡的兩個網域清單(兩邊都要在),
@@ -21,6 +21,9 @@ const host = (u) => new URL(u).host;
 function read(root, rel) { const f = path.join(root, rel); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null; }
 
 /* 純函式:{ 相對路徑: 內容 } → 改過的 { 相對路徑: 內容 }(沒變的不回) */
+/* 條文裡寫著客服信箱的程式(購買視窗、付款完成畫面與條款共用的字):換信箱時跟 js/checkout.js 一起換 */
+const MAIL_JS = ['js/checkout.js', 'js/legal-text.js', 'js/buy-text.js', '.well-known/security.txt'];
+
 function transform(files, cfg) {
   if (cfg.live !== 'old' && cfg.live !== 'new') throw new Error('domain.json 的 live 只能是 old 或 new');
   const live = cfg.live === 'new' ? cfg.new : cfg.old;
@@ -39,14 +42,14 @@ function transform(files, cfg) {
     if (rel === 'sitemap.xml') return put(rel, src.split(other).join(live));   // lastmod 不動,交給 tools/build_sitemap.js
     if (rel === 'robots.txt') return put(rel, src.split(other).join(live));
     if (rel === 'supabase/functions/_shared/site.ts') return put(rel, src.replace(/export const LIVE: 'old' \| 'new' = '(old|new)';/, "export const LIVE: 'old' | 'new' = '" + cfg.live + "';"));
-    if (rel === 'js/checkout.js' || rel === '.well-known/security.txt') return put(rel, swapMail(src));
+    if (MAIL_JS.indexOf(rel) > -1) return put(rel, swapMail(src));
   });
   return out;
 }
 
 function listFiles(root) {
   const top = fs.readdirSync(root).filter((f) => /\.html$/.test(f));
-  return top.concat(['CNAME', 'sitemap.xml', 'robots.txt', 'supabase/functions/_shared/site.ts', 'js/checkout.js', '.well-known/security.txt']);
+  return top.concat(['CNAME', 'sitemap.xml', 'robots.txt', 'supabase/functions/_shared/site.ts'], MAIL_JS);
 }
 
 function run(root, check) {

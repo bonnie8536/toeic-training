@@ -247,7 +247,7 @@
       badData: { text: E.badData, action: { label: E.home, href: 'index.html' } },
       notLive: { text: E.notLive(x.no), action: daily, links: toList },
       locked: { text: E.locked(x.m), action: { label: E.goTo(x.m), href: 'lesson.html?no=' + x.m } },
-      limit: Object.assign({ text: E.limit(x.no), action: daily, links: toList }, x.note ? { extra: [el('p', { class: 'ui-empty-note' }, x.note)] } : {}),
+      limit: { text: E.limit(x.no), action: daily, links: toList, note: x.note || null },
     }[kind];
   }
   function empty(kind, extra) {
@@ -256,6 +256,7 @@
     const box = root.UI.empty(Object.assign({ pose: 'sleep' }, o));
     const text = box.querySelector('.ui-empty-text');
     if (text) { text.setAttribute('tabindex', '-1'); text.setAttribute(FOCUS, ''); }
+    if (text && o.note) text.after(el('p', { class: 'ui-empty-note' }, o.note));   // 補充的一句接在標題下面(例:新帳號一天一堂)
     return box;
   }
 

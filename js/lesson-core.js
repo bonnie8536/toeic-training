@@ -551,13 +551,13 @@
     return { options: r.options.slice(), answer: r.a };
   }
   /* 字表的一個字 → 字卡與單字小考用的 { base, en, pos, zh };找不到回 null。
-     maps = { articles, verbs, phrases }(id → 那一筆的 Map;片語檔 data/phrases.js 只有進階字表要,沒載就是沒有) */
+     maps = { articles, verbs, phrases }(id → 那一筆的 Map;片語檔 data/phrases.js 只有進階字表要,沒載就是沒有)。片語的詞性標 phr.(同文章單字裡的片語) */
   function wordEntry(w, maps) {
     const m = maps || {};
     const get = (k, id) => (m[k] && typeof m[k].get === 'function' ? m[k].get(id) : null);
     if (!isPlain(w)) return null;
     if (w.kind === 'verb') { const v = get('verbs', w.id); return v ? { base: v.base, en: [v.base, v.past, v.pp].join(' · '), pos: '', zh: v.zh } : null; }
-    if (w.kind === 'phrase') { const p = get('phrases', w.id); return p ? { base: p.phrase, en: p.phrase, pos: '', zh: p.zh } : null; }
+    if (w.kind === 'phrase') { const p = get('phrases', w.id); return p ? { base: p.phrase, en: p.phrase, pos: 'phr.', zh: p.zh } : null; }
     const a = get('articles', w.article);
     const v = a && (a.vocab || []).filter((x) => x.base === w.base)[0];
     return v ? { base: v.base, en: v.base, pos: v.pos || '', zh: v.zh } : null;

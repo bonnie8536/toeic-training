@@ -109,8 +109,9 @@ T['C4 聽讀不同級的小檢核:聽力考點跟聽力那一包、閱讀考點�
   return 'ok';
 };
 
-T['C5 只開入門、門檻:進階、高分丟錯;學習包不是 live 或少堂也丟錯'] = () => {
-  assert.throws(() => P.compose(PACKS, { listening: 'advanced', reading: 'entry' }, 3), /還沒開放/);
+T['C5 開入門、門檻、進階:高分丟還沒開放、進階沒載入丟格式不對;學習包不是 live 或少堂也丟錯'] = () => {
+  assert.throws(() => P.compose(PACKS, { listening: 'high', reading: 'entry' }, 3), /還沒開放/);
+  assert.throws(() => P.compose(PACKS, { listening: 'advanced', reading: 'entry' }, 3), /格式不對/);
   assert.throws(() => P.compose({ entry: Object.assign({}, PACKS.entry, { status: 'draft' }) }, { listening: 'entry', reading: 'entry' }, 3), /不是開放/);
   assert.throws(() => P.compose({ entry: Object.assign({}, PACKS.entry, { lessons: [] }) }, { listening: 'entry', reading: 'entry' }, 3), /格式不對/);
   assert.throws(() => P.compose(PACKS, null, 3), TypeError);

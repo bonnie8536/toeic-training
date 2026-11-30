@@ -18,6 +18,7 @@
     upgrade: '升級名額', role_changed: '改為非老師', price_not_agreed: '未同意調價', stopped_by_site: '本站停止提供' };
   const MAIL_KIND = { auto_created: '成立', auto_charged: '扣款成功', pre_charge: '扣款前通知', cancel_done: '終止確認', auto_ended: '終止通知',
     last_period: '最後一期', site_stop: '停止提供', after_cancel: '終止後扣款', owner_stop: '待停扣提醒', owner_digest: '每日待辦' };
+  const NOTICE = { queued: '待寄', sent: '已寄', missed: '未準時', cancelled: '已取消' };
   const autoCount = a => isObj(a) && ['subscriptions', 'stop_needed', 'mail_failed', 'mail_held'].some(k => Number(a[k]) > 0);
   const plan = s => (s.kind === 'teacher' ? '老師方案 ' + (Number(s.seats) || 0) + ' 人' : '學生方案');
   const need = v => (str(v).trim() ? '' : '請寫備註。');
@@ -113,7 +114,7 @@
             text('span', 'ow-state', (AUTO_STATUS[x.status] || str(x.status)) + (x.end_reason ? '：' + (END_REASON[x.end_reason] || str(x.end_reason)) : '')),
             text('span', 'ow-when', x.next_charge_on ? '次期扣款日 ' + str(x.next_charge_on) : '')),
           text('p', 'ow-ov-line', '錨點 ' + (x.anchor_at ? O.shortTime(x.anchor_at) : '無') + '　已扣 ' + (Number(x.charged) || 0) + '／' + (x.auth_times == null ? '無' : x.auth_times)
-            + ' 期　卡末四碼 ' + (str(x.card4) || '無') + '　扣款前通知 ' + (str(x.last_notice) || '無')));
+            + ' 期　卡末四碼 ' + (str(x.card4) || '無') + '　扣款前通知 ' + (NOTICE[x.last_notice] || '無')));
         if (x.status === 'active') {
           const c = h('button', { class: 'btn ow-auto-cancel', type: 'button' }, '代為終止');
           c.addEventListener('click', () => { O.dialog({ title: '代為終止（使用者寄信）', who: str(x.email), from: c,

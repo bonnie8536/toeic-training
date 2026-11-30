@@ -248,14 +248,14 @@
       "week": 1,
       "lessonType": "main",
       "kind": "test",
-      "titleZh": "前測",
+      "titleZh": "期初前測",
       "minutes": 60,
       "focus": {
         "listening": [],
         "reading": []
       },
       "objectivesZh": [
-        "聽力 49 題、閱讀 50 題在時限內做完"
+        "聽力、閱讀各做完一份半回卷"
       ],
       "segments": [
         {
@@ -628,7 +628,7 @@
       },
       "objectivesZh": [
         "Yes/No 問句看後半句有沒有答到",
-        "空格後的動詞決定填不定詞或動名詞",
+        "空格前的動詞決定填不定詞或動名詞",
         "分辨主動 -ing 與被動 -ed 分詞"
       ],
       "segments": [

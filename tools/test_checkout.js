@@ -376,6 +376,23 @@ const cases = {
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ on, off, offPlain }) };
   },
 
+  '價格頁的實色按鈕:老師帳號給老師方案那一顆;學生、老師組沒有按鈕、沒登入照舊給第一組': async () => {
+    const { K } = load(makeWorld({ allOnSale: true }));
+    if (typeof K.solidGroup !== 'function') return { ok: false, detail: '沒有 solidGroup' };
+    const groups = ['student', 'teacher'];
+    const both = { student: { button: true, note: null }, teacher: { button: true, note: null } };
+    const teacherNoBtn = { student: { button: true, note: null }, teacher: { button: false, note: 'x' } };
+    const checks = [
+      K.solidGroup(groups, both, { is_teacher: true, teacher_purchase_allowed: true }) === 'teacher',
+      K.solidGroup(groups, both, { is_teacher: false }) === 'student',
+      K.solidGroup(groups, teacherNoBtn, { is_teacher: true, teacher_purchase_allowed: true }) === 'student',
+      K.solidGroup(groups, both, null) === 'student',
+      K.solidGroup(['teacher', 'credits'], { teacher: null, credits: { button: true } }, { is_teacher: true }) === 'credits',
+      K.solidGroup([], {}, null) === null,
+    ];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
+  },
+
   /* ---------- 伺服器回應檢查 ---------- */
   '藍新表單:只接受藍新兩個付款網址、四個欄位,而且環境對得上訂單編號': async () => {
     const { K } = load(makeWorld());

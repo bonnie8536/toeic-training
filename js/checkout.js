@@ -480,7 +480,7 @@
   }
 
   /* 一組的購買區:說明(有的話)與按鈕(slot.button 是 true 才放)。
-     一頁只有一顆實色按鈕:solid 是 false 時用描邊(initPricing 讓第一個有按鈕的方案用實色,其他描邊) */
+     一頁只有一顆實色按鈕:solid 是 false 時用描邊(initPricing 照 solidGroup 選哪一組用實色,其他描邊) */
   function buySlot(group, signedIn, slot, solid) {
     const s = slot || { button: true, note: null };
     const box = h('div', { class: 'pricing-buy' });
@@ -524,18 +524,24 @@
     const paytest = paytestFlag(location.search);
     const owner = signedIn && paytest ? await C.isOwner() : false;
     const o = { paidUi: window.PAID_UI === true, signedIn, access: C.access, owner, paytest };
-    /* 實色只給第一個有按鈕的方案(依序學生、老師、寫作批改;學生方案是主打),其他描邊 */
-    let solidLeft = true;
-    groupsFor(o).forEach(g => {
-      const slot = slotFor(g, o);
-      const solid = solidLeft && !!(slot && slot.button);
-      if (solid) solidLeft = false;
-      place(main, g, signedIn, slot, solid);
-    });
+    const groups = groupsFor(o);
+    const slots = {};
+    groups.forEach(g => { slots[g] = slotFor(g, o); });
+    const solid = solidGroup(groups, slots, C.access);
+    groups.forEach(g => place(main, g, signedIn, slots[g], g === solid));
+  }
+
+  /* 一頁只有一顆實色按鈕:老師帳號而老師方案有按鈕時給老師方案;其他照順序給第一個有按鈕的組(學生方案是主打)。
+     沒有任何按鈕回 null */
+  function solidGroup(groups, slots, access) {
+    const has = g => { const s = slots && slots[g]; return !!(s && s.button); };
+    const list = Array.isArray(groups) ? groups : [];
+    if (isObj(access) && access.is_teacher === true && list.indexOf('teacher') > -1 && has('teacher')) return 'teacher';
+    return list.find(has) || null;
   }
 
   window.CHECKOUT = { catalog, slotFor, groupsFor, teacherSkus, startNote, paytestFlag, backFlag, orderNoOk, validResponse, rememberOrder, lastOrder, orderFromPage,
-    resultOf, itemText, stateView, isFinal, lookup, poll, checkOnce, pay, busy, reset, buySlot, buyDialog };
+    resultOf, itemText, stateView, isFinal, lookup, poll, checkOnce, pay, busy, reset, buySlot, buyDialog, solidGroup };
 
   /* 從藍新的付款頁按上一頁回來,頁面可能從瀏覽器快取還原:按鈕要能再按 */
   window.addEventListener('pageshow', e => { if (e && e.persisted) reset(); });

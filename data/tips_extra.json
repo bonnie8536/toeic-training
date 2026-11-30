@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "cards": [
+    {
+      "id": "tip-P5-participle",
+      "part": "P5",
+      "title": "分詞看名詞是做還是被做",
+      "body": "分詞是動詞的 -ing 或過去分詞（像 attached），用來修飾名詞。先找它修飾的名詞，問它是自己做這個動作還是被別人做。自己做用 -ing，被做用過去分詞，後面有 by 多半是被做。講感受的字，讓人有感受用 -ing，人自己有感受用 -ed。experienced（有經驗的）要另外記。",
+      "example": {
+        "en": "Applicants ------- by the panel will be contacted for a second interview.\n(A) select (B) selected (C) selecting (D) selects",
+        "zh": "申請人是被評審選上的，後面又有 by，選 B。C 變成申請人去選。",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P5-sub_conj",
+      "part": "P5",
+      "title": "先看接法，再看兩句的關係",
+      "body": "選項有連接詞也有介系詞時，先看空格後面。有主詞加動詞的子句用連接詞，只有名詞用介系詞。像 once approved 這樣省掉主詞與 be 動詞的也算子句。再比兩句的關係：相反用 although，原因用 because，條件用 if 或 unless（除非），時間用 once 或 until。",
+      "example": {
+        "en": "------- the shipment arrives by noon, we will not be able to fill today's orders.\n(A) Despite (B) Once (C) Unless (D) Because of",
+        "zh": "後面是子句，刪 A、D。沒到貨就不能出貨，選 C。B 的「一到貨」接不上。",
+        "kind": "sentence"
+      },
+      "source": "original"
+    }
+  ]
+}

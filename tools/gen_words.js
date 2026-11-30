@@ -8,7 +8,9 @@
    每週字數照課程規劃(入門第 1–11 週每週約 20 字、門檻第 1–6、8–11 週每週約 25 字);
    現有字源去掉重複後不夠時,每週等量減少,不補新字。
    進階(advanced)另一套:文章單字依序取中級再中高級,入門、門檻字表收過的字(比原形,不分詞性)不收;
-   片語從 data/phrases.js 依原順序取(入門、門檻收過的、進階文章單字已有的不收);每週文章單字 24、片語 6(片語排在後面),
+   文章單字另外略過 skipArticles 列的文章(科普、生活主題,不是職場情境)與 skip 列的字(對這一級偏簡單);中高級不夠時接高級;
+   片語照 phrases 列的 id 依序取(從 data/phrases.js 挑職場常用的,不收入門程度的;入門、門檻收過的、進階文章單字已有的算錯誤);
+   每週文章單字 24、片語 6(片語排在後面),
    只產 weeks 列的週(開放的堂用到的週);字源不夠就停,不寫檔。
    字的 id 是字序(從 1 起的整數,字串寫法),一堂的進度鍵用它。 */
 'use strict';
@@ -20,7 +22,10 @@ const REPO = path.join(__dirname, '..');
 const PLAN = {
   entry: { weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], perWeek: 20, levels: ['初級'], verbs: true, verbsByWeek: { 1: 10, 3: 13 } },
   threshold: { weeks: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11], perWeek: 25, levels: ['初級', '中級'], verbs: false, verbsByWeek: {} },
-  advanced: { weeks: [1, 2, 3, 4], perWeek: 30, vocabPerWeek: 24, phrasePerWeek: 6, levels: ['中級', '中高級'], after: ['entry', 'threshold'] },
+  advanced: { weeks: [1, 2, 3, 4], perWeek: 30, vocabPerWeek: 24, phrasePerWeek: 6, levels: ['中級', '中高級', '高級'], after: ['entry', 'threshold'],
+    skipArticles: ['art-18b', 'art-19a', 'art-19b'], skip: ['artificial intelligence', 'customer service'],
+    phrases: ['ph-224', 'ph-228', 'ph-213', 'ph-222', 'ph-208', 'ph-128', 'ph-110', 'ph-111', 'ph-108', 'ph-218', 'ph-225', 'ph-210',
+      'ph-203', 'ph-408', 'ph-415', 'ph-419', 'ph-405', 'ph-411', 'ph-307', 'ph-315', 'ph-317', 'ph-319', 'ph-423', 'ph-429'] },
 };
 const DEFAULT_LEVELS = ['entry', 'threshold'];
 
@@ -82,9 +87,16 @@ function usedBefore(levels, src) {
 function buildAdvanced(level, src) {
   const plan = PLAN[level];
   const used = usedBefore(plan.after, src);
-  const vocab = vocabList(src.articles, plan.levels, new Set()).filter((v) => !used.has(v.base.toLowerCase()));
+  const skip = new Set(plan.skip.map((x) => x.toLowerCase()));
+  const vocab = vocabList(src.articles, plan.levels, new Set()).filter((v) => !used.has(v.base.toLowerCase()) && !skip.has(v.base.toLowerCase()) && plan.skipArticles.indexOf(v.article) < 0);
   const asVocab = new Set(vocab.map((v) => v.base.toLowerCase()));
-  const phrases = src.phrases.filter((p) => !used.has(p.phrase.toLowerCase()) && !asVocab.has(p.phrase.toLowerCase())).map((p) => ({ kind: 'phrase', id: p.id }));
+  const byId = new Map(src.phrases.map((p) => [p.id, p]));
+  const phrases = plan.phrases.map((id) => {
+    const p = byId.get(id);
+    if (!p) throw new Error('片語 ' + id + ' 不在 data/phrases.js');
+    if (used.has(p.phrase.toLowerCase()) || asVocab.has(p.phrase.toLowerCase())) throw new Error('片語 ' + id + ' 已經收過');
+    return { kind: 'phrase', id };
+  });
   const words = [], weeks = {};
   plan.weeks.forEach((w, i) => {
     const from = words.length + 1;

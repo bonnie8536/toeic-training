@@ -74,7 +74,7 @@ function serve(root, port) {
         if (err) { res.writeHead(404); return res.end(); }
         if (p === '/js/packs-config.js') {
           const cfg = String(buf).replace(/window\.PACKS_PILOT_CLASSES = \[[^\]]*\];/,'window.PACKS_PILOT_CLASSES = ' + J([PILOT]) + ';');
-          return send(SV.packsAdvanced === null ? cfg : cfg.replace('window.PACKS_ADVANCED = false;', 'window.PACKS_ADVANCED = ' + !!SV.packsAdvanced + ';'));
+          return send(SV.packsAdvanced === null ? cfg : cfg.replace(/window\.PACKS_ADVANCED = (true|false);/, 'window.PACKS_ADVANCED = ' + !!SV.packsAdvanced + ';'));
         }
         if (p === '/js/plans-config.js' && SV.paid) return send(String(buf).replace('window.PAID_UI = false;', 'window.PAID_UI = true;'));
         send(buf, TYPES[path.extname(file)] || 'application/octet-stream');

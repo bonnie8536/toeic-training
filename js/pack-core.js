@@ -1,6 +1,7 @@
 /* 學習包的課程引擎:拼課表、選題、凍結選題、解鎖、進度鍵與兩台合併。課程頁用;這一版還沒有頁面載入它。
    要先載入 js/sync-merge.js 與 js/sync-merge-lesson.js(兩台的合併)、js/pack-util.js(洗牌、配比、雜湊)、js/lesson-rules.js(考點與個人段的規則)、js/bank.js(題庫題一律經過 BANK.pick、BANK.get、BANK.meta)。
-   學習包是 data/packs/pack_<級>.json(schema 在 data/packs/pack_schema.json);這一版只開入門(entry)、門檻(threshold)兩包。
+   學習包是 data/packs/pack_<級>.json(schema 在 data/packs/pack_schema.json);開入門(entry)、門檻(threshold)、進階(advanced)三包,
+   高分自己沒有包(上課的級別在 js/lesson-core.js 的 courseLevels 對到進階或門檻)。
 
    進度鍵 les_t<期>_<堂>(例 les_t1_03,期 1–99、堂 01–24):一律用 lessonKey(term, no) 產生,不要自己拼字串。內容:
      { v: 1, lessonId: { listening, reading }, packVersion: { listening, reading }, levels: { listening, reading },
@@ -21,7 +22,7 @@
    練習引擎寫的 drill_p*、listen_p*、hist 還是整份上傳(還不在合併表上):每一段呼叫引擎「之前」用 syncPractice 併進雲端那一份。
    只保護這一段開始之前別台寫的紀錄;這一段作答中別台寫的,這台引擎寫入時整份上傳會蓋掉(跟現在的刷題頁一樣),要等這三種鍵也進合併表。
    小檢核的預留題(reserveFor):每個帳號下一次小檢核那一堂先算好一份,練習選題先避開、湊不滿才用,讓小檢核有沒做過的清單題可選。
-   這一版沒有的:小檢核的 includeUnpassed(還沒過關的考點加題,第 8、24 堂才有)不加題;聽讀差兩級的時間挪移(只開兩級,最多差一級);
+   這一版沒有的:小檢核的 includeUnpassed(還沒過關的考點加題,第 8、24 堂才有)不加題;聽讀差兩級(入門配進階)時的時間挪移,時間不挪;
    學習包 legacyWhere 裡 bank.js 篩不了的欄位(例 stemKeyword)不篩,選題結果的 need 會列出來(ignored)。 */
 (function (root) {
   'use strict';
@@ -36,7 +37,7 @@
     return S;
   }
 
-  const OPEN_LEVELS = ['entry', 'threshold'];
+  const OPEN_LEVELS = ['entry', 'threshold', 'advanced'];
   const LESSON_KEY = /^les_t(\d{1,2})_(\d{2})$/;
   const LESSON_KEY_MAX = 5 * 1024;
   const DAILY_MAX = 2;
@@ -47,6 +48,14 @@
   const LV = U.LV;
   const CODE = { 基礎: 'D1', 中級: 'D2', 進階: 'D3' };
   const BORROW = ['D2', 'D3', 'D1', 'D4'];
+  /* 題目級別(選題 ctx 的 levelAware 是 true 時):照 level 選(js/bank.js 的 where.level),四級都選得到;
+     D4 的份不夠先依序借 D3、D2、D1(只借這一格允許的級),其他級的缺照 D2→D3→D1 補;學習包寫的舊難度換成級別(進階含 D4) */
+  const LEVEL_DIFF = { D1: 'D1', D2: 'D2', D3: 'D3', D4: 'D4' };
+  const LEVEL_BORROW = ['D2', 'D3', 'D1'];
+  const D4_BORROW = ['D3', 'D2', 'D1'];
+  const LEVEL_OF_DIFF = { 基礎: ['D1'], 中級: ['D2'], 進階: ['D3', 'D4'] };
+  /* 固定區塊選得到的模組(區塊沒有 ids 時);技巧卡這類照 ids 出的不在這裡。tools/check_packs.js 也用這一份 */
+  const MODULES = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'grammar', 'ear_dictation', 'ear_pairs', 'ear_numbers', 'ear_shadow', 'article_vocab'];
   const LEGACY_OK = ['difficulty', 'category', 'type', 'format', 'maxWordCount', 'canYou'];
   const EAR = { ear_dictation: ['dictation', 'ear_d'], ear_pairs: ['pairs', 'ear_mp'], ear_numbers: ['numbers', 'ear_n'], ear_shadow: ['shadow', 'ear_s'] };
   const RESERVED = { review: 80, weak: 85, test_review: 90 };
@@ -118,7 +127,7 @@
     return { seg: Object.assign(clone(seg), { blocks: picks.map((x) => clone(x.b)) }), cp };
   }
 
-  /* 一堂課:packs = { entry, threshold }(學習包 JSON),levels = { listening, reading }。
+  /* 一堂課:packs = { entry, threshold, advanced }(學習包 JSON;進階只有讀進來時才有),levels = { listening, reading }。
      回 { no, week, kind, lessonType, levels, lessonId, packVersion, titleZh, focus, mix, liveThrough, segments, checkpoint, test }:
      段照聽力級那一包的順序;聽力、聽力測驗跟聽力級,單字、閱讀、閱讀測驗跟閱讀級,其他段(回顧的分鐘數會跟著聽力段的重播調整)跟聽力級。
      固定段的區塊加上 idx(區塊編號)與 track;小檢核的補足區塊接在檢核題後面、加 fill: true */
@@ -312,13 +321,32 @@
     const keep = hold ? hold.ids : [];
     const seen = ctx.seen ? Array.from(ctx.seen) : [];
     const first = seen.concat(keep);
-    const lv = (list) => Object.assign({}, where, { difficulty: list.filter((l) => DIFF[l]).map((l) => DIFF[l]) });
+    const la = ctx.levelAware === true;
+    const has = (l) => !!(la ? LEVEL_DIFF : DIFF)[l];
+    const lv = la ? (list) => Object.assign(withoutDiff(where), { level: list.filter(has) })
+      : (list) => Object.assign({}, where, { difficulty: list.filter((l) => DIFF[l]).map((l) => DIFF[l]) });
     let last = where;
     if (plan && /^[1-5]$/.test(part)) {
-      const allow = plan.allow, extra = (plan.extra || []).filter((l) => DIFF[l] && allow.indexOf(l) < 0);
-      if (plan.mix) { const want = allocate(n, plan.mix, allow); for (const l of allow) if (DIFF[l]) await take(lv([l]), want[l], first); }
-      else await take(lv(allow), n, first);
-      for (const l of BORROW) if (DIFF[l] && allow.indexOf(l) > -1) await take(lv([l]), n - got.length, first);
+      const allow = plan.allow, extra = (plan.extra || []).filter((l) => has(l) && allow.indexOf(l) < 0);
+      if (plan.mix) {
+        const want = allocate(n, plan.mix, allow);
+        let short = 0;
+        for (const l of allow) {
+          if (!has(l)) continue;
+          const had = got.length;
+          await take(lv([l]), want[l], first);
+          if (la && l === 'D4') short = want[l] - (got.length - had);
+        }
+        if (la) {
+          for (const l of D4_BORROW) {
+            if (short <= 0 || allow.indexOf(l) < 0) continue;
+            const had = got.length;
+            await take(lv([l]), short, first);
+            short -= got.length - had;
+          }
+        }
+      } else await take(lv(allow), n, first);
+      for (const l of la ? LEVEL_BORROW : BORROW) if (has(l) && allow.indexOf(l) > -1) await take(lv([l]), n - got.length, first);
       for (const l of extra) await take(lv([l]), n - got.length, first);
       last = lv(allow.concat(extra));
     } else await take(where, n, first);
@@ -336,13 +364,25 @@
     return { ids: got, relaxed, reserved };
   }
   /* 固定區塊的難度:legacyWhere 寫了難度就在那幾級裡出(有 levelMix 照它分配),不夠照 D2→D3→D1 借別級;
-     入門的 P3、P4 只用基礎的組,不借。沒寫難度照 levelMix 分配到三級 */
-  function fixedPlan(part, where, mix, strict) {
+     入門的 P3、P4 只用基礎的組,不借。沒寫難度照 levelMix 分配到三級。
+     la(題目級別)時:舊難度換成級別(進階是 D3、D4),沒寫難度照 levelMix 分配到四級 */
+  function fixedPlan(part, where, mix, strict, la) {
     if (!/^[1-5]$/.test(part) || (!where.difficulty && !mix)) return null;
+    if (la) {
+      const allowL = where.difficulty ? LV.filter((l) => where.difficulty.some((d) => (LEVEL_OF_DIFF[d] || []).indexOf(l) > -1)) : LV;
+      const extraL = where.difficulty && !strict ? BORROW.filter((l) => allowL.indexOf(l) < 0) : [];
+      return { mix, allow: allowL, extra: extraL };
+    }
     const allow = where.difficulty ? LV.filter((l) => DIFF[l] && where.difficulty.indexOf(DIFF[l]) > -1) : LV;
     const extra = where.difficulty && !strict ? BORROW.filter((l) => DIFF[l] && allow.indexOf(l) < 0) : [];
     return { mix, allow, extra };
   }
+  function withoutDiff(where) {
+    const w = Object.assign({}, where);
+    delete w.difficulty;
+    return w;
+  }
+
   /* 個人段的難度(LESSON_RULES.personalDiff):學生那一科的級可以出的、不高於這個考點最近答錯那題;mix 只給沒有考點的補題(fallback a、c)與測驗檢討 */
   function personalPlan(level, part, lastWrong, mix) {
     const d = R.personalDiff(level, part, lastWrong);
@@ -407,7 +447,7 @@
       const w = bankWhereOf(sel);
       const strict = lesson.levels[block.track] === 'entry' && /^[34]$/.test(part);
       const cpHold = hold && Array.isArray(hold.ids) && hold.ids.length ? { ids: hold.ids, near: hold.near || [], fill: true } : null;
-      const r = await pickBankIds(part, block.count, w.where, fixedPlan(part, w.where, mix, strict), ctx, avoid, within, checking ? cpHold : hold);
+      const r = await pickBankIds(part, block.count, w.where, fixedPlan(part, w.where, mix, strict, ctx.levelAware === true), ctx, avoid, within, checking ? cpHold : hold);
       return { ids: r.ids, need: block.count - r.ids.length, relaxed: r.relaxed, reserved: r.reserved, ignored: w.ignored };
     }
     if (block.module === 'grammar') return { ids: sel.where.unitIds.slice(), need: 0 };
@@ -471,7 +511,7 @@
     for (const seg of lesson.segments.filter((s) => s.slot === 'checkpoint')) {
       for (const b of seg.blocks) {
         if (b.fill || !BANK_PART[b.module]) continue;
-        const pc = { bank: rankedBank(bankOf(c), c.account + '|' + at + '|' + b.idx), records: {}, checkpointPool: c.pool };
+        const pc = { bank: rankedBank(bankOf(c), c.account + '|' + at + '|' + b.idx), records: {}, checkpointPool: c.pool, levelAware: c.levelAware === true };
         (await pickBlock(b, lesson, pc, avoid.concat(out), true)).ids.forEach((id) => out.push(id));
       }
     }
@@ -491,7 +531,7 @@
      同一次小檢核每次算出來都一樣(換裝置、從哪一堂算都一樣)。不排除做過的題,不存進任何鍵;題庫或清單少了沒挑中的題整份不變,
      少了挑中的題只換那一題(之後幾次可能跟著換一題)。課程裡的練習選題先避開兩份,湊不滿先用遠的、最後才用近的
      (pickBankIds 的 hold;弱點補練不用);小檢核本身也先避開之後兩次的預留題。
-     ctx = { account(帳號 id), pool(小檢核可用題清單,已扣前測題), bank }。回 { ids: near 接 far, near, far };
+     ctx = { account(帳號 id), pool(小檢核可用題清單,已扣前測題), bank, levelAware(跟課程選題一樣) }。回 { ids: near 接 far, near, far };
      沒有帳號(訪客)、沒有清單、後面沒有小檢核都是空的 */
   async function reserveFor(packs, levels, no, ctx) {
     const c = ctx || {};
@@ -741,7 +781,7 @@
   }
 
   root.PACK_CORE = Object.freeze({
-    LESSON_KEY, LESSON_KEY_MAX, RESERVED, OPEN_LEVELS,
+    LESSON_KEY, LESSON_KEY_MAX, RESERVED, OPEN_LEVELS, MODULES,
     lessonKey, parseLessonKey, compose, suggestedDate, dayOf, unlockState, fixedDone,
     newState, answer, readAnswer, setSegment, answeredIn, sizeOf, mergeLesson, mergeTests, freeze, allocate,
     pickFixed, pickWeak, pickReview, pickTestReview, reserveFor, reserved: reservedOf, near: nearOf, nextCheckpoint,

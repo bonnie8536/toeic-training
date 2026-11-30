@@ -16,7 +16,9 @@ const REPO = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const lf = (s) => s.replace(/\r\n/g, '\n');
-const RAW = JSON.parse(read('data/raw/tip_cards.json'));
+/* 來源:data/raw/tip_cards.json,再接 data/tips_extra.json(之後加的卡;原來的來源檔不動) */
+const EXTRA = fs.existsSync(path.join(REPO, 'data/tips_extra.json')) ? JSON.parse(read('data/tips_extra.json')) : { v: 1, cards: [] };
+const RAW = (() => { const r = JSON.parse(read('data/raw/tip_cards.json')); return Object.assign({}, r, { cards: r.cards.concat(EXTRA.cards) }); })();
 const CARD_KEYS = ['id', 'part', 'title', 'body', 'example', 'source'];
 const KIND_OF = { P1: 'photo', P2: 'script', P3: 'script', P4: 'script', P5: 'sentence', P6: 'sentence', P7: 'sentence' };
 const HAN = /[㐀-鿿豈-﫿]/;
@@ -194,7 +196,7 @@ T['T7 第 1–8 堂技巧卡區塊引用的卡、測驗檢討會配的卡(js/les
   const have = new Set(loadTips().cards.map((c) => c.id));
   const data = require('./check_packs.js').loadData();
   const used = new Set(data.reviewTips);
-  ['entry', 'threshold'].forEach((lv) => JSON.parse(read('data/packs/pack_' + lv + '.json')).lessons.slice(0, 8).forEach((l) => l.segments
+  ['entry', 'threshold', 'advanced'].forEach((lv) => JSON.parse(read('data/packs/pack_' + lv + '.json')).lessons.slice(0, 8).forEach((l) => l.segments
     .forEach((s) => (s.blocks || []).filter((b) => b.module === 'tip_cards').forEach((b) => b.ids.forEach((x) => used.add(x.id))))));
   const missing = [...used].filter((id) => !have.has(id));
   assert.deepStrictEqual(missing, []);
@@ -202,17 +204,19 @@ T['T7 第 1–8 堂技巧卡區塊引用的卡、測驗檢討會配的卡(js/les
   return used.size + ' 張';
 };
 
-/* 現在有的卡,照來源的順序:第 1–8 堂與測驗檢討的 13 張,再加第 9–16 堂先用到的 6 張 */
+/* 現在有的卡,照來源的順序:第 1–8 堂與測驗檢討的 13 張,再加第 9–16 堂先用到的 6 張,再接進階第 1–8 堂用到的 2 張 */
 const CARD_IDS = ['tip-P1-photo', 'tip-P2-wh', 'tip-P2-yn', 'tip-P3-gist', 'tip-P3-speaker_place', 'tip-P4-gist', 'tip-P5-word_form', 'tip-P5-tense',
   'tip-P5-verb_form', 'tip-P5-pron_case', 'tip-P5-prep_vs_conj', 'tip-P6-grammar', 'tip-P7-detail',
-  'tip-P6-vocab', 'tip-P3-detail', 'tip-P5-prep_meaning', 'tip-P2-statement', 'tip-P5-vocab', 'tip-P5-vocab_verb'];
-T['T9 卡的清單:19 張、id 照來源順序;兩包第 1–16 堂技巧卡區塊引用的卡都在'] = () => {
+  'tip-P6-vocab', 'tip-P3-detail', 'tip-P5-prep_meaning', 'tip-P2-statement', 'tip-P5-vocab', 'tip-P5-vocab_verb',
+  'tip-P5-participle', 'tip-P5-sub_conj'];
+T['T9 卡的清單:21 張、id 照來源順序(前 19 張是原來的);入門、門檻第 1–16 堂與進階第 1–8 堂技巧卡區塊引用的卡都在'] = () => {
   const cards = loadTips().cards;
   assert.deepStrictEqual(copy(cards.map((c) => c.id)), CARD_IDS);   // 陣列來自 vm 的另一個環境,先複製再比
   const have = new Set(cards.map((c) => c.id)), missing = [];
-  ['entry', 'threshold'].forEach((lv) => JSON.parse(read('data/packs/pack_' + lv + '.json')).lessons.slice(0, 16).forEach((l) => l.segments
+  [['entry', 16], ['threshold', 16], ['advanced', 8]].forEach(([lv, n]) => JSON.parse(read('data/packs/pack_' + lv + '.json')).lessons.slice(0, n).forEach((l) => l.segments
     .forEach((s) => (s.blocks || []).filter((b) => b.module === 'tip_cards').forEach((b) => b.ids
       .filter((x) => !have.has(x.id)).forEach((x) => missing.push(lv + ' 第 ' + l.no + ' 堂 ' + x.id))))));
+  assert.deepStrictEqual(copy(cards.slice(0, 19)), JSON.parse(read('data/raw/tip_cards.json')).cards, '原來的 19 張逐字不變');
   assert.deepStrictEqual(missing, []);
   return cards.length + ' 張';
 };
@@ -233,6 +237,23 @@ T['T11 是非問句的卡:標題與內文叫「是非問句」、開頭字不列
   assert.ok(!/Yes\/No 問句/.test(c.title + c.body), '還有 Yes/No 問句的叫法');
   assert.ok(!/Can/.test(c.body.split('。')[0]), '開頭字列了 Can');
   return c.title;
+};
+
+T['T12 接在後面的來源(data/tips_extra.json):跟原來源的 id 重複、格式不對都擋下(exit 1);不給就只用原來源'] = () => {
+  if (needPy('T12')) return 'SKIP';
+  return inTmp((dir) => {
+    const f = path.join(dir, 'extra.json');
+    fs.writeFileSync(f, JSON.stringify({ v: 1, cards: [JSON.parse(read('data/raw/tip_cards.json')).cards[0]] }));
+    const dup = runPy([path.join('tools', 'tips_build.py'), '--extra', f]);
+    assert.strictEqual(dup.code, 1, dup.out);
+    assert.match(dup.out, /extra\.json 第 1 張 tip-P1-photo：id tip-P1-photo 重複/);
+    fs.writeFileSync(f, JSON.stringify({ v: 2, cards: [] }));
+    assert.strictEqual(runPy([path.join('tools', 'tips_build.py'), '--extra', f]).code, 1);
+    const none = runPy([path.join('tools', 'tips_build.py'), '--extra', path.join(dir, 'no.json'), '--out', dir]);
+    assert.strictEqual(none.code, 0, none.out);
+    assert.match(none.out, /技巧卡 19 張，檢查通過/);
+    return 'ok';
+  });
 };
 
 T['T8 check_packs 收集測驗檢討會配的卡:要剛好 Part 1–7 各一張,配法改了(少一個 Part、一個 Part 兩張)會丟錯'] = () => {

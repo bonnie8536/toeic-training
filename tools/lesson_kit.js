@@ -9,7 +9,8 @@
      teacher    CLOUD.isTeacher;ui、pilot:PACKS_UI 與 PACKS_PILOT_CLASSES(預設 'pilot'、[])
      membership CLASSES.api.list() 回什麼;'hang' 是一直不回、'throw' 是丟錯
      session    共用的 sessionStorage(Map,同一個分頁兩次開頁);sessionFail 讀寫都丟錯
-     fetchFail  讀不到的網址(Set);now 開始的時間(epoch 秒);timers: 'fake' 時 setTimeout 要 e.tick(毫秒) 才跑 */
+     fetchFail  讀不到的網址(Set);now 開始的時間(epoch 秒);timers: 'fake' 時 setTimeout 要 e.tick(毫秒) 才跑
+     advanced   PACKS_ADVANCED(進階課程的開關,預設 false);packFiles { 網址: 內容 } 換掉 data/packs 底下的檔(例如開放狀態的進階包) */
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -86,10 +87,11 @@ function timersOf(clock) {
     },
   };
 }
-function fetchOf(fail, log) {
+function fetchOf(fail, log, over) {
   return (url) => {
     log.push(url);
     if (fail && fail.has(url)) return Promise.resolve({ ok: false, status: 404, json: () => Promise.reject(new Error('404')) });
+    if (over && over[url]) { const text = J(over[url]); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(text)) }); }
     if (!/^data\/packs\/[\w.-]+\.json$/.test(url) || !exists(url)) return Promise.resolve({ ok: false, status: 404, json: () => Promise.reject(new Error('404')) });
     const body = read(url);
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body)) });
@@ -134,8 +136,8 @@ function env(opt) {
     console: { log() {}, warn: (...a) => logs.warn.push(a), error: (...a) => logs.error.push(a), info: (...a) => logs.info.push(a) },
     Promise, Map, Set, JSON, Object, Array, Math, Number, String, Boolean, RegExp, Date: FakeDate, TypeError, Error, isNaN, TextEncoder, URLSearchParams,
     setTimeout: timers ? timers.setTimeout : setTimeout, clearTimeout: timers ? timers.clearTimeout : clearTimeout,
-    store, sessionStorage: ss, fetch: fetchOf(o.fetchFail, fetches),
-    PACKS_UI: o.ui === undefined ? 'pilot' : o.ui, PACKS_PILOT_CLASSES: o.pilot || [],
+    store, sessionStorage: ss, fetch: fetchOf(o.fetchFail, fetches, o.packFiles),
+    PACKS_UI: o.ui === undefined ? 'pilot' : o.ui, PACKS_PILOT_CLASSES: o.pilot || [], PACKS_ADVANCED: o.advanced === true,
     __PROFILE_ID: o.user === null ? 'pguest01' : o.pid || CPID,
   };
   ctx.window = ctx;

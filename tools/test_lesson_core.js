@@ -452,6 +452,62 @@ T['TEXT:全部字串全形標點、沒有驚嘆號破折號括號補充與句號
   return all.length + ' 個字串';
 };
 
+/* ---------- 進階課程(開關 PACKS_ADVANCED)---------- */
+T['courseLevels 加 opt:四級 × 兩科 × 錨(無、入門、門檻、進階)× 開關;開關關、沒錨時跟舊對照逐格相同;錨是進階才上進階、有錨不是進階上門檻、沒錨看開關'] = () => {
+  const L = ['entry', 'threshold', 'advanced', 'high'], old = { entry: 'entry', threshold: 'threshold', advanced: 'threshold', high: 'threshold' };
+  let n = 0;
+  L.forEach((l) => L.forEach((r) => [undefined, 'entry', 'threshold', 'advanced'].forEach((a) => [false, true].forEach((on) => {
+    const anchor = a ? { listening: a, reading: a } : null;
+    const want = (x) => (x === 'entry' || x === 'threshold' ? x : a ? (a === 'advanced' ? 'advanced' : 'threshold') : on ? 'advanced' : 'threshold');
+    eq(C.courseLevels({ listening: l, reading: r }, { advanced: on, anchor }), { listening: want(l), reading: want(r) }, [l, r, a, on].join('/'));
+    n++;
+  }))));
+  L.forEach((l) => L.forEach((r) => {
+    eq(C.courseLevels({ listening: l, reading: r }, { advanced: false, anchor: null }), { listening: old[l], reading: old[r] });
+    eq(C.courseLevels({ listening: l, reading: r }, {}), { listening: old[l], reading: old[r] });
+  }));
+  eq(C.courseLevels({ listening: 'high', reading: 'advanced' }, { advanced: true, anchor: { listening: 'threshold', reading: 'advanced' } }), { listening: 'threshold', reading: 'advanced' }, '每一科各看自己的錨');
+  assert.equal(C.courseLevels({ listening: 'x', reading: 'entry' }, { advanced: true }), null);
+  return n + ' 格';
+};
+
+T['程度調整說明:開關開著用 linesAdv,只換第 6 行;字串規則同 lines'] = () => {
+  const a = C.TEXT.calib.lines, b = C.TEXT.calib.linesAdv;
+  eq(b.length, a.length);
+  eq(b.filter((x, i) => i !== 5), a.filter((x, i) => i !== 5));
+  eq(b[5], '升到進階、高分的科目這一期照原課表');
+  eq(b[b.length - 1], '到「我的」可以改程度');
+};
+
+T['教師後台級別字:第 n 堂　進階、聽力進階、閱讀進階(全形空白隔開、沒有括號)'] = () => {
+  eq([C.TEXT.admin.atLevel(5, 'both'), C.TEXT.admin.atLevel(5, 'listening'), C.TEXT.admin.atLevel(3, 'reading')], ['第 5 堂　進階', '第 5 堂　聽力進階', '第 3 堂　閱讀進階']);
+};
+
+T['currentLevels:那一堂的進度 → 本期最近開始的一堂 → plan.packs;都沒有回 null;currentNo 不變'] = () => {
+  const lv = (a, b) => ({ listening: a, reading: b });
+  const plan = { term: 1, packs: { listening: 'pack-advanced-v1', reading: 'pack-advanced-v1' } };
+  assert.equal(C.currentLevels({}, 1), null);
+  eq(C.currentLevels({ plan }, 1), lv('advanced', 'advanced'), '沒有進度照 plan');
+  const k = { plan, les_t1_01: { startedAt: NOW, doneAt: NOW, levels: lv('advanced', 'advanced') }, les_t1_05: { startedAt: NOW + 9, doneAt: null, levels: lv('threshold', 'threshold') } };
+  eq(C.currentLevels(k, 5), lv('threshold', 'threshold'), '那一堂有進度');
+  eq(C.currentLevels(k, 6), lv('threshold', 'threshold'), '沒進度用最近開始的一堂(降門檻後不寫錯)');
+  eq(C.currentLevels(Object.assign({}, k, { plan: { term: 2, packs: plan.packs } }), 3), lv('advanced', 'advanced'), '第 2 期看 les_t2_');
+  eq(C.currentNo({ plan: { term: 1 } }), { no: 1 });
+};
+
+T['wordEntry:文章字、動詞、片語 → { base, en, pos, zh };找不到回 null'] = () => {
+  const maps = {
+    articles: new Map([['art-1', { vocab: [{ base: 'quarterly', pos: 'adj.', zh: '每季的' }] }]]),
+    verbs: new Map([['v-1', { base: 'go', past: 'went', pp: 'gone', zh: '去' }]]),
+    phrases: new Map([['ph-1', { phrase: 'put on', zh: '穿上' }]]),
+  };
+  eq(C.wordEntry({ kind: 'vocab', article: 'art-1', base: 'quarterly' }, maps), { base: 'quarterly', en: 'quarterly', pos: 'adj.', zh: '每季的' });
+  eq(C.wordEntry({ kind: 'verb', id: 'v-1' }, maps), { base: 'go', en: 'go · went · gone', pos: '', zh: '去' });
+  eq(C.wordEntry({ kind: 'phrase', id: 'ph-1' }, maps), { base: 'put on', en: 'put on', pos: '', zh: '穿上' });
+  [{ kind: 'phrase', id: 'ph-9' }, { kind: 'phrase', id: 'ph-1' }].forEach((w, i) => assert.equal(C.wordEntry(w, i ? { articles: new Map(), verbs: new Map() } : maps), null));
+  assert.equal(C.wordEntry({ kind: 'vocab', article: 'art-1', base: 'nope' }, maps), null);
+};
+
 /* ---------- 檔案 ---------- */
 /* 課程頁動工前就有的檔(引擎、規則與它們的測試)不算新檔 */
 const OLDER = ['js/lesson-rules.js', 'js/lesson-entry.js', 'tools/test_lesson_rules.js', 'tools/test_lesson_sync.js'];

@@ -219,7 +219,7 @@ T_['B14 pick 沒給 records 時讀這個帳號的作答紀錄(drill_p5);同一�
   return { ok: J(got.slice().sort()) === J(p5ids.slice(0, 2).sort()) && J(a) === J(b) && J(a) !== J(c), detail: J(got) };
 };
 T_['B15 pick 的錯誤:沒給條件、Part 不對、n 不是 0 以上整數、where 欄位打錯或值的型別不對、order 不認得、records 不是物件'] = async () => {
-  const cases = [undefined, { part: '8', n: 1 }, { part: '5' }, { part: '5', n: -1 }, { part: '5', n: 1.5 }, { part: '5', n: 1, where: { level: ['D1'] } },
+  const cases = [undefined, { part: '8', n: 1 }, { part: '5' }, { part: '5', n: -1 }, { part: '5', n: 1.5 }, { part: '5', n: 1, where: { grade: ['D1'] } },
     { part: '5', n: 1, where: { difficulty: '基礎' } }, { part: '7', n: 1, where: { maxWords: '225' } }, { part: '2', n: 1, where: { canYou: 'no' } },
     { part: '5', n: 1, order: 'easy' }, { part: '5', n: 1, within: 'p5' }, { part: '5', n: 1, records: 'x' }];
   const r = [];
@@ -247,6 +247,27 @@ T_['B17 課程題索引 data/bank-meta-db.js 是空的;連同設定 js/bank-conf
   const p1 = await NB.pick({ part: '5', n: 30, random: rng(11), records: {}, db: true }), p2 = await B.pick({ part: '5', n: 30, random: rng(11), records: {} });
   const ok = J(ctx.BANK_META_DB) === J({ v: 1, items: [] }) && J(a) === J(b) && J(g1) === J(g2) && J(p1) === J(p2) && ctx.BANK_CONFIG.mediaBase === '' && ctx.BANK_CONFIG.pickDb === true;
   return { ok, detail: J({ items: ctx.BANK_META_DB && ctx.BANK_META_DB.items.length, meta: a.length }) };
+};
+
+T_['B18 where.level:題庫題照難度換成級別(基礎 D1、中級 D2、進階 D3),課程題有 level 用 level;D4 只選得到標了 D4 的課程題;值要是陣列'] = async () => {
+  const c = sandbox();
+  const lv = (n) => 'D' + n;
+  c.BANK_META_DB = { v: 1, items: [
+    { id: 'p5-zz71', part: '5', difficulty: '進階', category: '分詞', level: lv(4) },
+    { id: 'p5-zz72', part: '5', difficulty: '進階', category: '分詞', level: lv(3) },
+    { id: 'p5-zz73', part: '5', difficulty: '進階', category: '分詞' },
+    { id: 'p5-zz74', part: '5', difficulty: '中級', category: '分詞', level: lv(2) },
+  ] };
+  const pick = (level, db) => c.BANK.pick({ part: '5', n: 999, where: { category: ['分詞'], level }, order: 'listed', db });
+  const pub = (d) => ITEMS.filter((r) => r.part === '5' && r.category === '分詞' && r.difficulty === d).map((r) => r.id);
+  const d4 = await pick([lv(4)], true), d3 = await pick([lv(3)], true), d2 = await pick([lv(2)], true), d34 = await pick([lv(3), lv(4)], true);
+  const d3pub = await pick([lv(3)], false), d1 = await pick([lv(1)], true);
+  const byDiff = await c.BANK.pick({ part: '5', n: 999, where: { category: ['分詞'], difficulty: ['進階'] }, order: 'listed', db: true });
+  const ok = J(d4) === J(['p5-zz71']) && J(d3) === J(pub('進階').concat(['p5-zz72', 'p5-zz73'])) && J(d2) === J(pub('中級').concat(['p5-zz74']))
+    && J(d34) === J(pub('進階').concat(['p5-zz71', 'p5-zz72', 'p5-zz73'])) && J(d3pub) === J(pub('進階')) && J(d1) === J(pub('基礎'))
+    && J(byDiff) === J(pub('進階').concat(['p5-zz71', 'p5-zz72', 'p5-zz73']));
+  const bad = await rejects(c.BANK.pick({ part: '5', n: 1, where: { level: lv(3) } }));
+  return { ok: ok && bad === 'TypeError', detail: J({ d4, d3: d3.slice(-3), d2: d2.slice(-2), bad }) };
 };
 
 (async () => {

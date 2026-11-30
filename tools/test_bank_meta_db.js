@@ -116,6 +116,53 @@ T['格式檢查:手改出題文欄位、長句子、重複題號時 --check 不�
   return { ok: r.every((s) => s === 1), detail: J(r) };
 });
 
+/* ---------- 最難一級(level):來源可以多一欄 level,值是 D1–D4,要跟 difficulty 對得上 ---------- */
+const LV = (n) => 'D' + n;
+const lvItems = () => [
+  { id: 'p5-zz91', difficulty: '進階', category: '分詞', level: LV(4) },
+  { id: 'p5-zz92', difficulty: '中級', category: '分詞', level: LV(2) },
+  { id: 'l2-zz93', difficulty: '進階', category: 'WH問句', question: 'Where is it?', level: LV(3) },
+  { id: 'l1-zz94', difficulty: '基礎', level: LV(1) },
+];
+T['level:來源有 level 的列,索引多一欄 level;沒有 level 的列跟原本一樣'] = () => {
+  const items = lvItems().concat([{ id: 'p5-zz95', difficulty: '進階', category: '分詞' }]);
+  const r = M.build(items, M.usedIds(REPO));
+  const by = new Map(r.rows.map((x) => [x.id, x]));
+  const ok = !r.errors.length && by.get('p5-zz91').level === LV(4) && by.get('l2-zz93').level === LV(3) && by.get('l1-zz94').level === LV(1)
+    && !('level' in by.get('p5-zz95')) && J(Object.keys(by.get('p5-zz95'))) === J(['id', 'part', 'difficulty', 'category']);
+  const back = tmp((d) => { const f = path.join(d, 'm.js'); fs.writeFileSync(f, M.render(r.rows)); return M.readFile(f).errors; });
+  return { ok: ok && !back.length, detail: J({ errors: r.errors, back, rows: r.rows.map((x) => x.level || '-') }) };
+};
+T['level:沒有 level 的來源產出的索引跟原本逐位元相同(假題目的樣子不變)'] = () => tmp((d) => {
+  const out = path.join(d, 'm.js');
+  const r = run('--src', path.join(FIX, 'items.json'), '--out', out);
+  const same = fs.readFileSync(out, 'utf8') === fs.readFileSync(path.join(FIX, 'meta-db.js'), 'utf8').replace(/\r\n/g, '\n');
+  return { ok: r.status === 0 && same, detail: J([r.status, same]) };
+});
+T['level:值不在 D1–D4、跟 difficulty 對不上、P6 與 P7 帶 level 都不能放進索引;訊息只有題號與欄位名'] = () => {
+  const bad = [
+    { id: 'p5-zz81', difficulty: '進階', category: '分詞', level: 'D5' },
+    { id: 'p5-zz82', difficulty: '中級', category: '分詞', level: LV(4) },
+    { id: 'p5-zz83', difficulty: '進階', category: '分詞', level: LV(1) },
+    { id: 'p5-zz84', difficulty: '基礎', category: '分詞', level: 4 },
+  ];
+  const r = M.build(bad, M.usedIds(REPO));
+  const rowBad = M.rowProblems({ id: 'p6-zz85', part: '6', types: ['文法'], size: 4, level: LV(3) });
+  const rowBad7 = M.rowProblems({ id: 'p7-zz86', part: '7', format: 'single', size: 2, words: 100, ptypes: ['email'], level: LV(3) });
+  const onlyIds = r.errors.every((e) => /^p5-zz8\d:/.test(e) && /level/.test(e));
+  const ok = r.errors.length === 4 && !r.rows.length && onlyIds && rowBad.some((x) => /level/.test(x)) && rowBad7.some((x) => /level/.test(x));
+  return { ok, detail: J({ errors: r.errors, rowBad, rowBad7 }) };
+};
+T['level:索引檔手改出不一致的 level 時 --check 不通過;OPTIONAL 有匯出(轉檔工具要讀)'] = () => tmp((d) => {
+  const out = path.join(d, 'x.js');
+  fs.writeFileSync(out, 'window.BANK_META_DB = {"v": 1, "items": [\n{"id":"p5-zz01","part":"5","difficulty":"中級","category":"分詞","level":"' + LV(3) + '"}\n]};\n');
+  const bad = run('--check', '--out', out).status;
+  fs.writeFileSync(out, 'window.BANK_META_DB = {"v": 1, "items": [\n{"id":"p5-zz01","part":"5","difficulty":"進階","category":"分詞","level":"' + LV(4) + '"}\n]};\n');
+  const good = run('--check', '--out', out).status;
+  const opt = M.OPTIONAL && ['1', '2', '3', '4', '5'].every((p) => J(M.OPTIONAL[p]) === J(['level'])) && !M.OPTIONAL['6'] && !M.OPTIONAL['7'];
+  return { ok: bad === 1 && good === 0 && !!opt, detail: J([bad, good, M.OPTIONAL]) };
+});
+
 (() => {
   let pass = 0;
   const names = Object.keys(T);

@@ -17,7 +17,7 @@
       "id": "tip-P5-sub_conj",
       "part": "P5",
       "title": "先看接法，再看兩句的關係",
-      "body": "選項有連接詞也有介系詞時，先看空格後面。有主詞加動詞的子句用連接詞，只有名詞用介系詞。像 once approved 這樣省掉主詞與 be 動詞的也算子句。再比兩句的關係：相反用 although，原因用 because，條件用 if 或 unless（除非），時間用 once 或 until。",
+      "body": "選項有連接詞與介系詞時，先看空格後面。主詞加動詞的子句用連接詞，只有名詞或 -ing 用介系詞。像 once approved 省掉主詞與 be 動詞的也算子句。再比兩句關係：相反用 although，原因用 because，條件用 if 或 unless（除非），時間用 once 或 until。",
       "example": {
         "en": "------- the shipment arrives by noon, we will not be able to fill today's orders.\n(A) Despite (B) Once (C) Unless (D) Because of",
         "zh": "後面是子句，刪 A、D。沒到貨就不能出貨，選 C。B 的「一到貨」接不上。",

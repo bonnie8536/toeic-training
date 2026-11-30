@@ -145,6 +145,13 @@
     const a = anchorOf();
     return !!a && (a.listening === level || a.reading === level);
   }
+  /* 新帳號(註冊未滿 7 天,跟伺服器的每日上限同一個時間 CLOUD.user.created_at)的進階學生一天只開一堂:
+     課程題的每日上限是新帳號比較少;進階課程開著、課表任一科是進階時回 { dailyMax: 1 }(給 PACK_CORE.unlockState),其他回 {} */
+  function unlockOpt(lv) {
+    const C = root.CLOUD, at = C && C.user ? Date.parse(C.user.created_at) : NaN;
+    const adv = isPlain(lv) && (lv.listening === 'advanced' || lv.reading === 'advanced');
+    return advOn() && adv && Number.isFinite(at) && Date.now() - at < 7 * 864e5 ? { dailyMax: 1 } : {};
+  }
   /* 換裝置:有 plan、本機還沒有本期任何進度時,先合併雲端的第 1 堂再決定上課的級別(錨照第 1 堂的進度,不只看 plan)。
      只在進階課程開著時讀雲端;關著不讀 */
   async function anchorSync() {
@@ -702,7 +709,7 @@
   }
 
   root.LESSON_DATA = Object.freeze({
-    packs, pilot, pilotNow, plan: readPlan, levels, states, open, start, ctx, testForm, fillFixed, trial, freeze, advanced: advOn, anchorSync,
+    packs, pilot, pilotNow, plan: readPlan, levels, states, open, start, ctx, testForm, fillFixed, trial, freeze, advanced: advOn, anchorSync, unlockOpt,
     inputs, reviewOpt, weakOpt, testIds: pretestIds, testParts, record, segment, snapshot, sync, hist, roundRecords, mockSeen, outsideSeen,
     hits, wrong, passed, reviewed, checkpoint, tests, pretest, planReview, flush, clock, firstAttempts, placementReserve,
     setWeekly, askWeekly, weekInputs, calibrate,

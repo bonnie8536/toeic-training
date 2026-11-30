@@ -461,7 +461,7 @@
     const LC = window.LESSON_CORE;
     const on = !!LC && list.some(k => !!(k && k.plan));
     const T = on ? LC.TEXT.admin : null;
-    const text = keys => { const c = LC.currentNo(keys); return c === 'done' ? T.done : c ? T.at(c.no) : T.none; };
+    const text = keys => LC.adminText(keys);   // 上進階課表的學生多寫級別(js/lesson-core.js)
     return {
       head: () => (on ? h('th', null, T.col) : null),
       cell: keys => (on ? h('td', { class: 'num' }, text(keys)) : null),

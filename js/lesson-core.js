@@ -72,6 +72,7 @@
       failed: '載入失敗', retry: '重試', itemsFailed: '題目載入失敗', reload: '重新整理', badData: '課程資料有誤', home: '回首頁',
       notFound: '找不到這一堂', back: '回課程', locked: (m) => '先完成' + lessonNo(m), goTo: (m) => '前往' + lessonNo(m),
       limit: (n) => lessonNo(n) + '明天開放', notLive: (n) => lessonNo(n) + '尚未開放', daily: '每日練習',
+      limitNew: '註冊滿 7 天後，每天可以上 2 堂',
     },
     lesson: {
       back: '← 回課程', backTo: (n) => '← 回' + lessonNo(n), kicker: lessonNo, steps: '段落',
@@ -252,6 +253,15 @@
     if (last) return pick(last);
     const p = k.plan.packs, lv = (x) => { const m = /^pack-(\w+)-v\d+$/.exec(String(x || '')); return m ? m[1] : null; };
     return isPlain(p) && lv(p.listening) && lv(p.reading) ? { listening: lv(p.listening), reading: lv(p.reading) } : null;
+  }
+
+  /* 教師後台「目前堂號」的字:沒有 plan「—」、完成、第 n 堂;那一堂上進階課表時多寫級別(第 n 堂　進階、聽力進階、閱讀進階) */
+  function adminText(keys) {
+    const T = TEXT.admin, c = currentNo(keys);
+    if (c === 'done') return T.done;
+    if (!c) return T.none;
+    const lv = currentLevels(keys, c.no), adv = ['listening', 'reading'].filter((k) => !!lv && lv[k] === 'advanced');
+    return adv.length ? T.atLevel(c.no, adv.length === 2 ? 'both' : adv[0]) : T.at(c.no);
   }
 
   /* ---------- 段落總覽 ---------- */
@@ -565,7 +575,7 @@
 
   root.LESSON_CORE = Object.freeze({
     PILOT_ORDER, TEXT, PART_NAME, POINT_NAME, VERDICT, TEST_QUOTA, REDO,
-    pilotState, courseLevels, lessonTitle, homeModel, rowStatus, lessonKey, currentNo, currentLevels, wordEntry, steps,
+    pilotState, courseLevels, lessonTitle, homeModel, rowStatus, lessonKey, currentNo, currentLevels, adminText, wordEntry, steps,
     stepKind, partOfId, idsOf, rounds, syncKeys, answerable, answeredIn, blockDone, nextStep,
     itemKeys, firstOf, reconcile, judged, verdictsOf, rerecord, testLimit, testResume, partsOf,
     vocabOptions, weekWordsFrom, pointName,

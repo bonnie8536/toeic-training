@@ -214,14 +214,14 @@
     const states = Object.assign({}, D.states());
     if (S.state) states[S.no] = S.state;
     const LP = root.LESSON_PLAN, plan = D.plan();
-    const u = P.unlockState({ packs: S.files.packs, levels: S.levels, states, today: today(), optional: LP && plan ? LP.optionalOf(plan) : undefined });
+    const u = P.unlockState(Object.assign({ packs: S.files.packs, levels: S.levels, states, today: today(), optional: LP && plan ? LP.optionalOf(plan) : undefined }, D.unlockOpt(S.levels)));
     return { status: u.lessons[S.no - 1].status, next: u.next };
   }
   function showStatus(st, focus) {
     if (st.status === 'done') return showDone();
     if (st.status === 'not_live') return empty('notLive', focus);
     if (st.status === 'locked') return empty('locked', focus, { m: st.next });
-    return empty('limit', focus);
+    return empty('limit', focus, D.unlockOpt(S.levels).dailyMax ? { note: T.empty.limitNew } : undefined);
   }
   /* 有進度時補凍結、個人段試排;前測超過 24 小時或時間用完就交卷(LESSON_TEST.expire);小檢核判定前關頁的補判(LESSON_PERSONAL.judge) */
   async function prepare() {

@@ -123,12 +123,13 @@
     const today = P.dayOf(nowSec()), plan = D.plan();
     const optional = LP && plan ? LP.optionalOf(plan) : undefined;
     let states = D.states();
-    let unlock = P.unlockState({ packs, levels, states, today, optional });
+    const daily = D.unlockOpt ? D.unlockOpt(levels) : {};   // 新帳號的進階學生一天一堂
+    let unlock = P.unlockState(Object.assign({ packs, levels, states, today, optional }, daily));
     for (let n = 0; !local && unlock.next !== null && n < 24; n++) {
       const no = unlock.next;
       const r = await D.open(no);
       if (r && r.state) states = Object.assign({}, states, { [no]: r.state });
-      unlock = P.unlockState({ packs, levels, states, today, optional });
+      unlock = P.unlockState(Object.assign({ packs, levels, states, today, optional }, daily));
       if (!(r && r.state && r.state.doneAt)) break;
     }
     /* 做過的堂照那一堂自己的級別拼(兩台級別不同時以進度裡的為準) */

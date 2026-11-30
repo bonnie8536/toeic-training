@@ -184,7 +184,7 @@
     if (st && st.levels && typeof st.levels === 'object') { try { return compose(packs, st.levels, no); } catch (e) { /* 用目前的級別 */ } }
     return compose(packs, levels, no);
   }
-  /* 每一堂能不能上。opt = { packs, levels, states: { <堂號>: 進度 }, today, optional(no)(可以沒有:都必上) }。
+  /* 每一堂能不能上。opt = { packs, levels, states: { <堂號>: 進度 }, today, optional(no)(可以沒有:都必上), dailyMax(一天最多開幾堂,沒給是 2) }。
      回 { lessons: [{ no, status, optional }], next }:status 'done'(全部段交卷或略過)、'open'、'locked'(前一個必上的堂固定段沒交完)、
      'not_live'(還沒開放,顯示「第 n 堂尚未開放」)、'daily_limit'(今天已經開了 2 堂,明天再上;課後練習也算);
      optional 是 true 的是課後練習(每週 1 堂時的偶數堂):不擋下一堂,只有這種列才帶 optional。
@@ -193,6 +193,7 @@
     const { packs, levels, today } = opt;
     const states = opt.states || {}, optional = typeof opt.optional === 'function' ? opt.optional : () => false;
     const lessons = [];
+    const max = Number.isInteger(opt.dailyMax) && opt.dailyMax > 0 ? opt.dailyMax : DAILY_MAX;
     const startedToday = Object.keys(states).filter((n) => states[n] && states[n].startedAt && dayOf(states[n].startedAt) === today).length;
     let prevFixed = true, next = null;
     for (let no = 1; no <= 24; no++) {
@@ -201,7 +202,7 @@
       if (st && st.doneAt) status = 'done';
       else if (no > l.liveThrough) status = 'not_live';
       else if (!prevFixed) status = 'locked';
-      else if (!(st && st.startedAt) && startedToday >= DAILY_MAX) status = 'daily_limit';
+      else if (!(st && st.startedAt) && startedToday >= max) status = 'daily_limit';
       else status = 'open';
       if (next === null && status !== 'done' && !extra) next = no;
       lessons.push(extra ? { no, status, optional: true } : { no, status });

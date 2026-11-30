@@ -146,6 +146,8 @@
     });
     return b;
   }
+  /* 進階課程開著(js/lesson-data.js 的 advanced();沒載入當關著):程度調整說明用 linesAdv */
+  const advanced = () => !!(root.LESSON_DATA && typeof root.LESSON_DATA.advanced === 'function' && root.LESSON_DATA.advanced());
   /* changed:{ listening: [舊, 新] | null, reading };都沒變回 null */
   function calibNotice(changed) {
     const c = changed || {}, T = core().TEXT.calib;
@@ -154,7 +156,7 @@
     if (!rows.length) return null;
     const id = 'lsn-calib-h-' + (++seq);
     return el('section', { class: 'lsn-calib', 'aria-labelledby': id }, [
-      el('div', { class: 'lsn-calib-head' }, [el('h2', { class: 'me-sec-h', id, text: T.h }), infoButton(T.info, T.h, T.lines)]),
+      el('div', { class: 'lsn-calib-head' }, [el('h2', { class: 'me-sec-h', id, text: T.h }), infoButton(T.info, T.h, advanced() ? T.linesAdv : T.lines)]),
       el('ul', { class: 'me-list' }, rows)]);
   }
 

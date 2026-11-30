@@ -247,7 +247,7 @@
       badData: { text: E.badData, action: { label: E.home, href: 'index.html' } },
       notLive: { text: E.notLive(x.no), action: daily, links: toList },
       locked: { text: E.locked(x.m), action: { label: E.goTo(x.m), href: 'lesson.html?no=' + x.m } },
-      limit: { text: E.limit(x.no), action: daily, links: toList },
+      limit: Object.assign({ text: E.limit(x.no), action: daily, links: toList }, x.note ? { extra: [el('p', { class: 'ui-empty-note' }, x.note)] } : {}),
     }[kind];
   }
   function empty(kind, extra) {

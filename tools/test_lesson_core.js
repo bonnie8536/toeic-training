@@ -515,7 +515,7 @@ T['wordEntry:文章字、動詞、片語 → { base, en, pos, zh };找不到回 
   };
   eq(C.wordEntry({ kind: 'vocab', article: 'art-1', base: 'quarterly' }, maps), { base: 'quarterly', en: 'quarterly', pos: 'adj.', zh: '每季的' });
   eq(C.wordEntry({ kind: 'verb', id: 'v-1' }, maps), { base: 'go', en: 'go · went · gone', pos: '', zh: '去' });
-  eq(C.wordEntry({ kind: 'phrase', id: 'ph-1' }, maps), { base: 'put on', en: 'put on', pos: '', zh: '穿上' });
+  eq(C.wordEntry({ kind: 'phrase', id: 'ph-1' }, maps), { base: 'put on', en: 'put on', pos: 'phr.', zh: '穿上' });
   [{ kind: 'phrase', id: 'ph-9' }, { kind: 'phrase', id: 'ph-1' }].forEach((w, i) => assert.equal(C.wordEntry(w, i ? { articles: new Map(), verbs: new Map() } : maps), null));
   assert.equal(C.wordEntry({ kind: 'vocab', article: 'art-1', base: 'nope' }, maps), null);
 };

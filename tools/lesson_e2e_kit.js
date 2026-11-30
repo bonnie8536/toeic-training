@@ -46,7 +46,8 @@ async function advance(ms) {
 }
 
 /* ---------- 伺服器 ---------- */
-const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null, bankMeta: null, bankConfig: null, bankDelay: 0, htmlCache: false };   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
+const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null, bankMeta: null, bankConfig: null, bankDelay: 0, htmlCache: false, packsAdvanced: null, packAdvanced: null };
+/* 進階課程:packsAdvanced(true／false)換掉 js/packs-config.js 的 PACKS_ADVANCED(null 照 repo 的檔);packAdvanced(學習包 JSON)換掉 /data/packs/pack_advanced.json */   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
 /* 課程題:bankMeta、bankConfig 換掉 /data/bank-meta-db.js、/js/bank-config.js 的內容(null 用 repo 的檔);bankDelay:bank_get 慢幾毫秒才回;
    /media/ 底下的 .mp3、.jpg 回 repo 裡第一個音檔、照片(假的媒體位置);htmlCache:網頁送 no-cache(不是 no-store,進得了上一頁快取) */
 const MEDIA_DIR = { '.mp3': 'audio', '.jpg': 'img/listening' };
@@ -64,13 +65,17 @@ function serve(root, port) {
       if (p === '/js/cloud-config.js') return send("window.CLOUD_CONFIG = { url: 'https://fakeproj.supabase.co', anonKey: 'x' };");
       if (p === '/data/bank-meta-db.js' && SV.bankMeta !== null) return send(SV.bankMeta);
       if (p === '/js/bank-config.js' && SV.bankConfig !== null) return send(SV.bankConfig);
+      if (p === '/data/packs/pack_advanced.json' && SV.packAdvanced) return send(J(SV.packAdvanced), TYPES['.json']);
       if (p.startsWith('/media/') && MEDIA_DIR[path.extname(p)]) return send(fs.readFileSync(mediaFile(path.extname(p))), TYPES[path.extname(p)]);
       if (p === '/sw.js' || (SV.failPacks && p.startsWith('/data/packs/')) || (SV.notFound && SV.notFound.test(p))) { res.writeHead(404); return res.end(); }
       const file = path.join(root, p);
       if (!path.resolve(file).startsWith(root)) { res.writeHead(403); return res.end(); }
       fs.readFile(file, (err, buf) => {
         if (err) { res.writeHead(404); return res.end(); }
-        if (p === '/js/packs-config.js') return send(String(buf).replace(/window\.PACKS_PILOT_CLASSES = \[[^\]]*\];/,'window.PACKS_PILOT_CLASSES = ' + J([PILOT]) + ';'));
+        if (p === '/js/packs-config.js') {
+          const cfg = String(buf).replace(/window\.PACKS_PILOT_CLASSES = \[[^\]]*\];/,'window.PACKS_PILOT_CLASSES = ' + J([PILOT]) + ';');
+          return send(SV.packsAdvanced === null ? cfg : cfg.replace('window.PACKS_ADVANCED = false;', 'window.PACKS_ADVANCED = ' + !!SV.packsAdvanced + ';'));
+        }
         if (p === '/js/plans-config.js' && SV.paid) return send(String(buf).replace('window.PAID_UI = false;', 'window.PAID_UI = true;'));
         send(buf, TYPES[path.extname(file)] || 'application/octet-stream');
       });
@@ -183,10 +188,11 @@ async function tab(u, o) {
   const sid = (await B.send('Target.attachToTarget', { targetId, flatten: true })).result.sessionId;
   const send = (m, p) => B.send(m, p, sid);
   const origin = o.origin || 'http://127.0.0.1:' + PORT;
-  const p = { u, ctx, sid, send, origin, errors: [], clockId: null, size: o.mobile ? [375, 812, true] : [1280, 900, false] };
+  const p = { u, ctx, sid, send, origin, errors: [], requests: [], clockId: null, size: o.mobile ? [375, 812, true] : [1280, 900, false] };
   B.subs.set(sid, (msg) => {
     if (msg.method === 'Runtime.exceptionThrown') p.errors.push((msg.params.exceptionDetails.exception || {}).description || msg.params.exceptionDetails.text);
     if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') p.errors.push(msg.params.args.map((a) => a.value || a.description || '').join(' '));
+    if (msg.method === 'Network.requestWillBeSent') p.requests.push(msg.params.request.method + ' ' + msg.params.request.url);
   });
   p.eval = async (expr) => {
     const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
@@ -215,6 +221,7 @@ async function tab(u, o) {
   p.step = () => p.eval(ROBOT + ';window.__step()');
   p.close = async () => { pages.delete(p); B.subs.delete(sid); await B.send('Target.closeTarget', { targetId }); };
   await send('Page.enable'); await send('Runtime.enable');
+  if (o.net) await send('Network.enable');   // 記下網路請求(p.requests:「方法 網址」)
   await p.metrics(...p.size);
   if (o.touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB.sdkScript(u) });

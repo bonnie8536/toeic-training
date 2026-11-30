@@ -86,6 +86,17 @@ T['A6 進階字表:第 1–4 週各 30 字(文章字 24＋片語 6)、通過檢�
   assert.ok(WORDS.words.every((w) => !w.base || !all.has(w.base.toLowerCase())), '跟入門、門檻字表不重複');
 };
 
+T['A6b 進階字表的片語照產生器指定的清單(職場常用),不收入門程度的片語;不收單篇文章特有、偏簡單的字'] = () => {
+  const G = require('./gen_words.js'), plan = G.PLAN.advanced;
+  assert.ok(Array.isArray(plan.phrases) && plan.phrases.length === 24, '產生器要指定 24 個片語');
+  assert.deepEqual(WORDS.words.filter((w) => w.kind === 'phrase').map((w) => w.id), plan.phrases);
+  const basic = ['ph-101', 'ph-103', 'ph-109', 'ph-116', 'ph-117', 'ph-118', 'ph-121', 'ph-123'];
+  assert.deepEqual(WORDS.words.filter((w) => basic.indexOf(w.id) > -1).map((w) => w.id), []);
+  const skip = ['artificial intelligence', 'customer service', 'microplastic', 'microscope'];
+  assert.deepEqual(WORDS.words.filter((w) => w.base && skip.indexOf(w.base.toLowerCase()) > -1).map((w) => w.base), []);
+  assert.deepEqual(WORDS.words.filter((w) => ['art-18b', 'art-19a', 'art-19b'].indexOf(w.article) > -1).map((w) => w.base), [], '科普、生活主題的文章不收');
+};
+
 T['A7 gen_words --level advanced --out:只寫那一級的字表,內容跟 repo 的相同'] = () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gen-words-'));
   try {

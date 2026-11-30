@@ -7,7 +7,11 @@
      下載本次同意之條款(只對已有固定網址頁的版本)、沒用過的期有「申請全額退款」。
    - 解除及退款之說明、開始使用之說明、聯絡信箱放在整個區塊最後一次,不每筆重複。字都從 js/legal-text.js 拿。
    - 申請全額退款:兩段確認(跟刪除帳號同一個做法);送出後本期立即停止使用,不能撤回。
-   - 伺服器回來的字一律用文字節點,不用 innerHTML 放。 */
+   - 伺服器回來的字一律用文字節點,不用 innerHTML 放。
+   - 自動續訂區(放在最上面):只有 PAID_AUTO_UI 打開,或使用權 my_access.auto 不是 null 時才讀 CLOUD.mySubscriptions();
+     兩個都不成立就不多送任何請求。自動續訂中的每一張:方案、次期扣款資訊(LEGAL.autoNext)、終止自動續訂之效果、
+     「終止自動續訂」(描邊)→ 確認(LEGAL.cancel.confirm,「確認終止」「取消」)→ 換成終止完成文字並重新讀。
+     已終止或已結束、當期還沒屆滿的:只寫終止完成的文字(使用者終止寫全文;其他事由寫前兩句)。 */
 (function () {
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const VERSION_RE = /^terms-\d{4}-\d{2}-\d{2}$/;
@@ -37,10 +41,11 @@
   }
   function isPlan(p) { return isObj(p) && (p.item === 'student' || p.item === 'teacher') && (p.status === 'paid' || p.status === 'refunded'); }
 
-  /* 一筆付款的各行字(不含按鈕與連結) */
+  /* 一筆付款的各行字(不含按鈕與連結);自動續訂的期多寫期次 */
   function payLines(p) {
     const G = L();
     const out = ['方案：' + planName(p), (p.purchase_mode === 'auto' ? '本期金額：' : '金額：') + money(p.amount)];
+    if (p.purchase_mode === 'auto' && Number.isInteger(p.period_seq) && p.period_seq > 0) out.push('期次：第' + p.period_seq + '期');
     if (p.starts_at && p.ends_at) {
       const span = G.startText(p.starts_at) + '起至' + G.startText(p.ends_at) + '止';
       out.push('使用期間：' + span);
@@ -182,6 +187,73 @@
     panel.append(h('p', { class: 'me-bill-more' }, h('a', { href: 'pricing.html' }, '查看方案')));
   }
 
+  /* ---------- 自動續訂區 ---------- */
+  /* 要不要讀自己的委託:PAID_AUTO_UI 打開,或使用權說目前有自動續訂 */
+  function wantAuto(C) {
+    return window.PAID_AUTO_UI === true || (isObj(C && C.access) && C.access.auto !== null && C.access.auto !== undefined);
+  }
+  /* '2027-01-31' → 「2027年1月31日」 */
+  function ymdText(v) {
+    const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) : null;
+    return m ? Number(m[1]) + '年' + Number(m[2]) + '月' + Number(m[3]) + '日' : '';
+  }
+  /* 已終止或已結束的那一張:終止日期時間與當期(已付各期最後一期)屆滿日 */
+  function doneText(s) {
+    const G = L(), at = G.startText(s.cancelled_at || s.ended_at || ''), end = G.endDate(s.current_end || '');
+    if (!at || !end) return '';
+    if (s.status === 'cancelled') return G.cancel.done(at, end);
+    return '自動續訂已於' + at + '終止。當期使用期間至' + end + '24時止。';
+  }
+  function autoBlock(s, C, redraw) {
+    const G = L();
+    const box = h('div', { class: 'me-bill-sec me-auto' });
+    box.append(h('p', { class: 'me-bill-h' }, '自動續訂（每月自動扣款）　' + planName({ item: s.kind, seats: s.seats })));
+    if (s.status !== 'active') {
+      const t = doneText(s);
+      if (t) box.append(h('p', { class: 'me-pay-line' }, t));
+      return box;
+    }
+    const next = ymdText(s.next_charge_on);
+    if (next) box.append(h('p', { class: 'me-pay-line' }, G.autoNext(next, s.amount)));
+    box.append(h('p', { class: 'me-pay-law' }, G.cancelEffect));
+    const btn = h('button', { class: 'btn me-auto-cancel', type: 'button' }, '終止自動續訂');
+    const msg = h('p', { class: 'me-bill-msg bad', role: 'alert' });
+    msg.hidden = true;
+    btn.addEventListener('click', () => cancelFlow(s, C, { box, btn, msg, redraw }));
+    box.append(h('div', { class: 'me-pay-act' }, btn, msg));
+    return box;
+  }
+  async function cancelFlow(s, C, ui) {
+    const G = L();
+    const ok = await ask({ title: '終止自動續訂', body: G.cancel.confirm(G.endDate(s.current_end || '')), ok: G.cancel.ok, cancel: G.cancel.no });
+    if (!ok) return;
+    ui.btn.disabled = true;
+    ui.msg.hidden = true; ui.msg.textContent = '';
+    try {
+      const r = await C.cancelMySubscription(s.id);
+      const done = doneText(Object.assign({}, s, isObj(r) ? r : {}, { status: 'cancelled' }));
+      ui.box.replaceChildren(h('p', { class: 'me-bill-h' }, '自動續訂（每月自動扣款）　' + planName({ item: s.kind, seats: s.seats })),
+        h('p', { class: 'me-pay-line', tabindex: '-1' }, done));
+      if (typeof ui.redraw === 'function') ui.redraw();
+    } catch (e) {
+      ui.btn.disabled = false;
+      ui.msg.textContent = (e && e.message) || '發生錯誤\n請稍後再試';
+      ui.msg.hidden = false;
+    }
+  }
+  async function autoSection(C, redraw) {
+    if (!wantAuto(C) || typeof C.mySubscriptions !== 'function' || !L()) return null;
+    let list;
+    try {
+      list = await C.mySubscriptions();
+    } catch (e) {
+      return h('p', { class: 'me-bill-msg bad', role: 'alert' }, '讀取失敗，請重新整理。');
+    }
+    const subs = (Array.isArray(list) ? list : []).filter(x => isObj(x) && x.id && (x.status === 'active' || x.current_open === true));
+    if (!subs.length) return null;
+    return h('div', { class: 'me-autos' }, subs.map(s => autoBlock(s, C, redraw)));
+  }
+
   /* panel:展開的那一格;C:CLOUD;lines:paywall 的 billingLines */
   async function fill(panel, C, lines) {
     panel.innerHTML = '';
@@ -192,7 +264,12 @@
     } catch (e) {
       console.warn('付款紀錄改用舊的讀法：', e);
     }
-    if (isObj(d)) return draw(panel, d, C, lines);
+    if (isObj(d)) {
+      const auto = await autoSection(C, () => { fill(panel, C, lines); });
+      draw(panel, d, C, lines);
+      if (auto) panel.prepend(auto);
+      return;
+    }
     try {
       drawOld(panel, await C.myBilling(), lines);
     } catch (e) {
@@ -201,5 +278,5 @@
     }
   }
 
-  window.ME_BILLING = { fill, payLines, useLine, refundLine, grantLine, money, planName };
+  window.ME_BILLING = { fill, payLines, useLine, refundLine, grantLine, money, planName, doneText, wantAuto };
 })();

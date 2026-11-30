@@ -90,7 +90,8 @@
     order: no => '訂單編號：' + no,
     withdraw: (until, end) => '本期解除期限：' + until + '24時；本期使用期間屆滿：' + end + '24時。',
     withdrawQueued: (until, start, end) => '本期解除期限：使用期間起算前，或至' + until + '24時；本期使用期間：' + start + '起至' + end + '24時止。',
-    auto: (date, amt) => '自動續訂（每月自動扣款）：次期扣款日' + date + '，扣款金額' + yen(amt) + '。扣款日7日前以電子郵件通知。得隨時於『我的』頁面或以電子郵件寄至' + MAIL + '終止自動續訂。',
+    /* 跟「我的」頁同一份文字:放在 js/legal-text.js(「我的」頁沒有載入這支檔案) */
+    auto: (date, amt) => window.LEGAL.autoNext(date, amt),
     link: '下載本次同意之服務條款及退款政策',
   });
 

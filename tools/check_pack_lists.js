@@ -2,7 +2,7 @@
    用法:node tools/check_pack_lists.js(也會被 tools/check_packs.js 呼叫)。有錯誤 exit 1。
    新字表:字序 1 起連號;每週一段連續的字序、週與週接得起來;字都在站上的文章單字或不規則動詞裡、沒有重複;
            packVersion 跟學習包一致;每週字數不超過規劃,少於規劃只提醒(字源去掉重複後不夠)。
-   題目清單:id 不重複、都在題目索引、不在淘汰名單;每個 Part 都有題;小檢核區塊要的題量在清單裡夠不夠(不夠只提醒)。 */
+   題目清單:id 不重複、都在題目索引(含資料庫題的索引)、不在淘汰名單;每個 Part 都有題;小檢核區塊要的題量在清單裡夠不夠(不夠只提醒)。 */
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -11,14 +11,23 @@ const path = require('path');
 const REPO = path.join(__dirname, '..');
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(REPO, f), 'utf8'));
 
-function loadSources() {
+/* 題目索引:data/bank-meta.js 加上資料庫題的 data/bank-meta-db.js(檔案存在才讀;opts.dbMetaFile 可換一個檔)。
+   同一題號在兩份索引都有就丟錯。 */
+function loadSources(opts) {
+  const o = opts || {};
   const ctx = { console };
   ctx.window = ctx;
   vm.createContext(ctx);
   ['data/articles.js', 'data/verbs.js', 'data/bank-meta.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(REPO, f), 'utf8'), ctx, { filename: f }));
+  const dbFile = o.dbMetaFile || path.join(REPO, 'data/bank-meta-db.js');
+  if (fs.existsSync(dbFile)) vm.runInContext(fs.readFileSync(dbFile, 'utf8'), ctx, { filename: dbFile });
+  const dbItems = (ctx.BANK_META_DB && Array.isArray(ctx.BANK_META_DB.items)) ? ctx.BANK_META_DB.items : [];
+  const own = new Set(ctx.BANK_META.items.map((m) => m.id));
+  const both = dbItems.filter((m) => own.has(m.id)).map((m) => m.id);
+  if (both.length) throw new Error('題號同時在兩份索引：' + both.join('、'));
   const vocab = new Set();
   ctx.TOEIC.articles.forEach((a) => a.vocab.forEach((v) => vocab.add(a.id + '|' + v.base + '|' + v.pos)));
-  return { vocab, verbs: new Set(ctx.TOEIC.verbs.map((v) => v.id)), bank: ctx.BANK_META.items, retired: new Set(readJson('data/retired.json').retired.map((x) => x.id)) };
+  return { vocab, verbs: new Set(ctx.TOEIC.verbs.map((v) => v.id)), bank: ctx.BANK_META.items.concat(dbItems), retired: new Set(readJson('data/retired.json').retired.map((x) => x.id)) };
 }
 
 function checkWords(list, pack, src) {

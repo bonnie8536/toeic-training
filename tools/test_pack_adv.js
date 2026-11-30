@@ -32,7 +32,10 @@ T['A1 進階包:schema 通過、24 堂、draft 開放到第 0 堂、版號 1.0.0
   assert.deepEqual(CP.checkPack(ADV, DATA, { schema: SCHEMA, words: true, count: await CP.bankCounts([ADV], DATA.bank) }).errors, []);
   assert.deepEqual([ADV.level, ADV.packId, ADV.status, ADV.liveThrough, ADV.packVersion, ADV.lessons.length], ['advanced', 'pack-advanced-v1', 'draft', 0, '1.0.0', 24]);
   const text = read('data/packs/pack_advanced.json');
-  ['\u8349\u7a3f', 'J15', '\u8a08\u756b', '\u898f\u683c', 'D:/'].forEach((w) => assert.ok(text.indexOf(w) < 0, '有不能公開的字 ' + w));
+  assert.ok(!/[A-Za-z]:[\\/]|\/Users\//.test(text), '有本機路徑');
+  const P = require('./private_patterns.js').loadPrivatePatterns();
+  if (P.skipped) console.log('  （字樣清單略過：' + P.skipped + '）');
+  assert.deepEqual(require('./private_patterns.js').privateHits(text, P.patterns), [], '有字樣清單上的字');
 };
 
 T['A2 第 6 堂閱讀段:沒有文章與移轉考題,技巧卡＋連接詞引導 4＋連接詞限時 6＋關係詞限時 7,800 秒'] = () => {

@@ -1,6 +1,5 @@
 [
   "-    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, trialIntentOk, accessStatus, trialEndsSoon,",
-  "+    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, notePaidUse, requestRefundUnused, myPaidPeriods, deletePreview, trialIntentOk, accessStatus, trialEndsSoon,",
   "+  /* 付費期第一次開始使用(付費頁開頁時)、沒用過的期申請全額退款、每一筆付款與它開通的那一期 */",
   "+  function notePaidUse(what) { return callRpc('note_paid_use', { p_what: String(what || '') }); }",
   "+  function requestRefundUnused(id) { return callRpc('request_refund_unused', { p_payment: String(id || '') }); }",
@@ -14,5 +13,14 @@
   "+  async function startCheckout(sku, agreement) {",
   "+    if (!agreement || !Array.isArray(agreement.consents)) throw new Error('請重新整理頁面後再購買');",
   "-        body: JSON.stringify({ sku: String(sku), consent: true, consent_at: String(consentAt) }),",
-  "+        body: JSON.stringify({ sku: String(sku), mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version }),"
+  "+    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, notePaidUse, requestRefundUnused, myPaidPeriods, deletePreview, mySubscriptions, cancelMySubscription, trialIntentOk, accessStatus, trialEndsSoon,",
+  "+  /* 自動續訂:自己的委託(「我的」頁)、終止一張委託 */",
+  "+  function mySubscriptions() { return callRpc('my_subscriptions', {}); }",
+  "+  function cancelMySubscription(id) { return callRpc('cancel_my_subscription', { p_sub: String(id || '') }); }",
+  "+        body: JSON.stringify(Object.assign({ sku: String(sku), mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version },",
+  "+          agreement.mode === 'auto' ? { charge_day: agreement.charge_day } : {})),",
+  "+      const err = new Error(twoLines(m.slice(0, 120)));",
+  "+      if (body && typeof body.error === 'string' && /^[a-z_]{1,40}$/.test(body.error)) err.code = body.error;   // 購買視窗依代碼重畫(例如扣款日已變)",
+  "+      throw err;",
+  "-      throw new Error(twoLines(m.slice(0, 120)));"
 ]

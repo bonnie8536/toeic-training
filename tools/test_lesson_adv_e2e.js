@@ -1,7 +1,7 @@
 /* 進階課程開著時的無頭 Chrome 測試:測試伺服器把 js/packs-config.js 的 PACKS_ADVANCED 換成 true、進階包換成開放到第 8 堂的複本、
    課程題索引與設定換成假的(repo 的檔不動);課程題的題文一律是假的(「測試題」)。不撥時鐘(只往後撥日期,避開一天兩堂的限制)。
    課程題索引:預設照公開題庫的分類與難度造一份(題號 l1-zz、l2-zz、p5-zz 開頭),另外 5 題分詞標最難一級;
-   --meta <bank-meta-db.js> 改用那個檔的題號與分類(試轉或正式的索引;只讀題號與分類,題文照樣是假的,不寫進 repo)。
+   --meta <bank-meta-db.js> 改用那個檔的題號與分類(轉檔產出的索引;只讀題號與分類,題文照樣是假的,不寫進 repo)。
    情境:1 還沒開始的進階學生(首頁、課程頁、第 1 堂、第 3 堂整堂、第 4–8 堂、第 9 堂);2 借門檻上到第 5 堂的學生這一期照門檻;
    3 高分學生上進階;4 聽進階讀入門;5 最難一級(有題時選到、沒有時借進階);6 新帳號一天一堂;7 教師後台;8 開過再關。
    用法:node tools/test_lesson_adv_e2e.js [--port <埠,用兩個:伺服器、Chrome 除錯>] [--tmp <Chrome 使用者資料的資料夾>] [--shots <截圖資料夾>] [--meta <索引檔>] [--only <名稱的一段>] */
@@ -208,9 +208,21 @@ T['6 新帳號(註冊 3 天)的進階學生:今天上過第 1 堂,第 2 堂明�
   assert.deepStrictEqual([await p.text('.ui-empty-text'), await p.text('.ui-empty-note')], ['第 2 堂明天開放', '註冊滿 7 天後，每天可以上 2 堂']);
   assert.strictEqual(await p.eval("document.querySelector('.ui-empty-text').nextElementSibling.className"), 'ui-empty-note', '說明接在標題下面');
   await shot(p, '06_新帳號一天一堂');
+  /* 首頁卡與課程總覽也照一天一堂:首頁卡第 2 堂是「明天開放」、不出「開始第 2 堂」;課程總覽第 2 堂那一列是「未開放」、不能點(跟一天兩堂上滿時同一種列) */
+  const second = async (q) => {
+    await q.go('index.html', 1200);
+    await q.wait("/明天開放|開始第 2 堂/.test((document.querySelector('.lsn-home') || {}).innerText || '')", '首頁卡第 2 堂', 20000);
+    const home = await q.eval("[[...document.querySelectorAll('.lsn-home .mock-tag')].map((x) => x.textContent), !!document.querySelector('.lsn-home-go')]");
+    await q.go('lessons.html', 1200);
+    await q.wait("document.querySelectorAll('.lsn-row').length > 1 && !/^\\s*$/.test(document.querySelectorAll('.lsn-row')[1].querySelector('.lsn-row-st').textContent)", '課程總覽第 2 堂', 20000);
+    return home.concat(await q.eval("(() => { const r = document.querySelectorAll('.lsn-row')[1]; return [r.querySelector('.lsn-row-st').textContent, r.tagName === 'A']; })()"));
+  };
+  assert.deepStrictEqual(await second(p), [['明天開放'], false, '未開放', false], '新帳號的首頁卡與課程總覽');
   const old = Object.assign(learner(c, 108, '舊帳號辛', AA), { created_at: new Date(nowMs() - 30 * DAY_MS).toISOString() });
   await seed(c, old, AA, [1], { today: true });
   const q = await tab(old, {});
+  const oldHome = await second(q);
+  assert.deepStrictEqual([oldHome[1], oldHome[2], oldHome[3]], [true, '未開始', true],'舊帳號的首頁卡與課程總覽照常開第 2 堂:' + J(oldHome));
   assert.deepStrictEqual(idOf(await startLesson(q, 2)), ['advanced-L02', 'advanced-L02']);
   noErrors(p, '新帳號'); noErrors(q, '舊帳號');
   await p.close(); await q.close();

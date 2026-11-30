@@ -61,6 +61,9 @@
       h: '程度調整', listening: '聽力', reading: '閱讀', move: (a, b) => (LEVEL_NAME[a] || a) + ' → ' + (LEVEL_NAME[b] || b), info: '程度調整說明',
       lines: ['依第 2 到 4 堂第一次作答的答對率調整', '每科至少 20 題才調整', '答對率高於 80% 升一級，低於 45% 降一級', '每一期只調整一次',
         '從第 5 堂起照新程度排課', '進階、高分目前照門檻課表上課', '到「我的」可以改程度'],
+      /* 進階課程開著時(js/lesson-data.js 的 advanced()):只換第 6 行 */
+      linesAdv: ['依第 2 到 4 堂第一次作答的答對率調整', '每科至少 20 題才調整', '答對率高於 80% 升一級，低於 45% 降一級', '每一期只調整一次',
+        '從第 5 堂起照新程度排課', '升到進階、高分的科目這一期照原課表', '到「我的」可以改程度'],
     },
     s8: { first: '開始第 1 堂', start: (n) => '開始' + lessonNo(n), resume: (n) => '繼續' + lessonNo(n) },
     list: { h1: '課程', done: doneOf, label: '24 堂', complete: '完成', segs: segsOf, todo: '未開始', closed: '未開放', optional: '課後練習' },
@@ -97,7 +100,11 @@
     checkpoint: { title: '小檢核', count: (n) => n + ' 題', aboutMin: (m) => '約 ' + m + ' 分鐘', note: '結果在本堂最後顯示', soloNote: '結果在交卷後顯示', start: '開始', reading: '閱讀',
       missing: (names) => '這次沒有' + [].concat(names).join('、') + '的題' },
     wrapup: { kicker: lessonNo, next: '繼續', wrong: (k) => '錯題 ' + k + ' 題', checkpoint: '小檢核', checkpointReview: '小檢核解析', met: '達標', hold: '持平', weak: '弱點', none: '沒有出題', point: POINT_NAME },
-    admin: { col: '目前堂號', at: lessonNo, done: '完成', none: '—' },
+    admin: {
+      col: '目前堂號', at: lessonNo, done: '完成', none: '—',
+      /* 上進階課表的學生:which 是 'both'(兩科都是進階)、'listening'、'reading' */
+      atLevel: (n, which) => lessonNo(n) + '　' + (which === 'listening' ? '聽力' : which === 'reading' ? '閱讀' : '') + LEVEL_NAME.advanced,
+    },
     /* 課程題取不到時段落總覽通知列的兩行(發生什麼、怎麼辦);每天上限旁邊一顆 ⓘ(info);missing 是本堂結果裡沒有載入的題 */
     bank: {
       offline: ['連不上網路', '連線後再按一次'], reload: ['連不上網路', '重新整理後再按一次'], timeout: ['題目載入太久', '稍後再按一次'],
@@ -149,10 +156,19 @@
     return hit ? { state: 'pilot', classId: hit.id } : { state: 'no', classId: null };
   }
 
-  /* 上課用的級別:兩科的進階、高分一律上門檻包;不是四級之一回 null */
-  function courseLevels(levels) {
+  /* 上課用的級別(每一科各算);不是四級之一回 null。入門、門檻照原級別。進階、高分:
+     opt.anchor(這一期開期時的課表級別,沒開期是 null)那一科是 advanced 就上進階、有錨但不是進階上門檻(這一期照原課表上完);
+     沒有錨時 opt.advanced(進階課程的開關)是 true 上進階,不是 true 上門檻。opt 沒給時跟只開兩包時一樣(進階、高分上門檻) */
+  function courseLevels(levels, opt) {
     if (!isPlain(levels) || LEVELS.indexOf(levels.listening) < 0 || LEVELS.indexOf(levels.reading) < 0) return null;
-    return { listening: COURSE_LEVEL[levels.listening], reading: COURSE_LEVEL[levels.reading] };
+    const o = isPlain(opt) ? opt : {}, anchor = isPlain(o.anchor) ? o.anchor : null;
+    const one = (k) => {
+      const lv = levels[k];
+      if (COURSE_LEVEL[lv] === lv) return lv;
+      if (anchor && anchor[k]) return anchor[k] === 'advanced' ? 'advanced' : 'threshold';
+      return o.advanced === true ? 'advanced' : COURSE_LEVEL[lv];
+    };
+    return { listening: one('listening'), reading: one('reading') };
   }
   /* 堂名一律用閱讀級那一包的 */
   function lessonTitle(lesson) {
@@ -219,6 +235,23 @@
       if (!isPlain(s) || !s.doneAt) return { no };
     }
     return 'done';
+  }
+
+  /* 教師後台:那一堂上的級別 { listening, reading }。那一堂有進度用進度的;沒有用本期最近開始(開始時間最晚)那一堂的;
+     都沒有用 plan.packs('pack-<級>-v1');沒有 plan 回 null */
+  function currentLevels(keys, no) {
+    const k = isPlain(keys) ? keys : {};
+    if (!isPlain(k.plan)) return null;
+    const term = Number.isInteger(k.plan.term) && k.plan.term >= 1 && k.plan.term <= 99 ? k.plan.term : 1;
+    const ok = (s) => isPlain(s) && isPlain(s.levels) && typeof s.levels.listening === 'string' && typeof s.levels.reading === 'string';
+    const pick = (s) => ({ listening: s.levels.listening, reading: s.levels.reading });
+    const own = Number.isInteger(no) && no >= 1 && no <= 24 ? k[lessonKey(term, no)] : null;
+    if (ok(own)) return pick(own);
+    let last = null;
+    for (let n = 1; n <= 24; n++) { const s = k[lessonKey(term, n)]; if (ok(s) && s.startedAt && (!last || s.startedAt >= last.startedAt)) last = s; }
+    if (last) return pick(last);
+    const p = k.plan.packs, lv = (x) => { const m = /^pack-(\w+)-v\d+$/.exec(String(x || '')); return m ? m[1] : null; };
+    return isPlain(p) && lv(p.listening) && lv(p.reading) ? { listening: lv(p.listening), reading: lv(p.reading) } : null;
   }
 
   /* ---------- 段落總覽 ---------- */
@@ -507,6 +540,18 @@
     const r = D.vocabItem(p, w, String(seed));
     return { options: r.options.slice(), answer: r.a };
   }
+  /* 字表的一個字 → 字卡與單字小考用的 { base, en, pos, zh };找不到回 null。
+     maps = { articles, verbs, phrases }(id → 那一筆的 Map;片語檔 data/phrases.js 只有進階字表要,沒載就是沒有) */
+  function wordEntry(w, maps) {
+    const m = maps || {};
+    const get = (k, id) => (m[k] && typeof m[k].get === 'function' ? m[k].get(id) : null);
+    if (!isPlain(w)) return null;
+    if (w.kind === 'verb') { const v = get('verbs', w.id); return v ? { base: v.base, en: [v.base, v.past, v.pp].join(' · '), pos: '', zh: v.zh } : null; }
+    if (w.kind === 'phrase') { const p = get('phrases', w.id); return p ? { base: p.phrase, en: p.phrase, pos: '', zh: p.zh } : null; }
+    const a = get('articles', w.article);
+    const v = a && (a.vocab || []).filter((x) => x.base === w.base)[0];
+    return v ? { base: v.base, en: v.base, pos: v.pos || '', zh: v.zh } : null;
+  }
   /* 字表(data/packs/words_<級>.json)→ weekWords(週, 'this_week'|'last_week'|'three_weeks_ago') → 字序字串;沒有那一週回空陣列 */
   function weekWordsFrom(file) {
     const weeks = file && isPlain(file.weeks) ? file.weeks : {};
@@ -520,7 +565,7 @@
 
   root.LESSON_CORE = Object.freeze({
     PILOT_ORDER, TEXT, PART_NAME, POINT_NAME, VERDICT, TEST_QUOTA, REDO,
-    pilotState, courseLevels, lessonTitle, homeModel, rowStatus, lessonKey, currentNo, steps,
+    pilotState, courseLevels, lessonTitle, homeModel, rowStatus, lessonKey, currentNo, currentLevels, wordEntry, steps,
     stepKind, partOfId, idsOf, rounds, syncKeys, answerable, answeredIn, blockDone, nextStep,
     itemKeys, firstOf, reconcile, judged, verdictsOf, rerecord, testLimit, testResume, partsOf,
     vocabOptions, weekWordsFrom, pointName,

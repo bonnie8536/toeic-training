@@ -170,6 +170,7 @@
     if (p.state === 'unknown') return empty('unknown', focus, { retry: () => open(true).catch(fail) });
     if (p.state !== 'pilot') return empty('off', focus);
     S.classId = p.classId;
+    await D.anchorSync();   // 換裝置時先合併第 1 堂,再決定上課的級別(進階課程開著才讀雲端)
     S.levels = D.levels();
     if (!S.levels) return empty('noLevels', focus);
     if (!(await loadFiles())) return empty('failed', focus, { retry: () => open(true).catch(fail) });
@@ -518,20 +519,13 @@
 
   /* ---------- 字卡與單字小考 ---------- */
   const wordFile = () => (S.files && S.files.words ? S.files.words[S.lesson.levels.reading] : null);
-  function vocabWord(a, base) {
-    const v = a && (a.vocab || []).filter((x) => x.base === base)[0];
-    return v ? { base: v.base, en: v.base, pos: v.pos || '', zh: v.zh } : null;
-  }
-  const verbWord = (v) => (v ? { base: v.base, en: [v.base, v.past, v.pp].join(' · '), pos: '', zh: v.zh } : null);
+  /* 字的對照在 LESSON_CORE.wordEntry(文章字、動詞、片語;片語檔由 LESSON_DATA.packs 在開堂前載好) */
   function wordOf(id) {
     if (!S.words) {
-      const X = root.TOEIC || {}, file = wordFile();
-      const arts = new Map((X.articles || []).map((a) => [a.id, a])), verbs = new Map((X.verbs || []).map((v) => [v.id, v]));
+      const X = root.TOEIC || {}, file = wordFile(), byId = (list) => new Map((list || []).map((x) => [x.id, x]));
+      const maps = { articles: byId(X.articles), verbs: byId(X.verbs), phrases: byId(X.phrases) };
       S.words = new Map();
-      ((file && file.words) || []).forEach((w) => {
-        const r = w.kind === 'verb' ? verbWord(verbs.get(w.id)) : vocabWord(arts.get(w.article), w.base);
-        if (r) S.words.set(String(w.n), r);
-      });
+      ((file && file.words) || []).forEach((w) => { const r = C.wordEntry(w, maps); if (r) S.words.set(String(w.n), r); });
     }
     return S.words.get(String(id)) || null;
   }

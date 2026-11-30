@@ -23,10 +23,13 @@
 
   /* ---------- 學習包、字表、小檢核清單(同一頁只讀一次;讀不到不記,下次重讀) ---------- */
   const SRC = {
-    pack: { entry: 'data/packs/pack_entry.json', threshold: 'data/packs/pack_threshold.json' },
-    words: { entry: 'data/packs/words_entry.json', threshold: 'data/packs/words_threshold.json' },
+    pack: { entry: 'data/packs/pack_entry.json', threshold: 'data/packs/pack_threshold.json', advanced: 'data/packs/pack_advanced.json' },
+    words: { entry: 'data/packs/words_entry.json', threshold: 'data/packs/words_threshold.json', advanced: 'data/packs/words_advanced.json' },
     pool: 'data/packs/checkpoint_pool.json',
+    phrases: 'data/phrases.js',
   };
+  /* 進階課程的開關(js/packs-config.js 的 PACKS_ADVANCED);函式裡才讀 */
+  const advOn = () => root.PACKS_ADVANCED === true;
   const files = new Map();
   const mem = { packs: null, words: {}, pool: null };
   function getJson(url) {
@@ -42,15 +45,36 @@
     files.set(url, p);
     return p;
   }
-  /* 回 { packs: { entry, threshold }, words: { entry, threshold }, pool };opt.lite 只讀兩包學習包(首頁、課程總覽),words、pool 是 null */
+  /* 回 { packs: { entry, threshold }, words: { entry, threshold }, pool };opt.lite 只讀學習包(首頁、總覽),words、pool 是 null。
+     進階課程開著、或這一期的錨有進階(開過再關的學生照原課表上完)時,packs、words 多一個 advanced(多讀進階包與進階字表) */
   async function packs(opt) {
-    const [entry, threshold] = await Promise.all([getJson(SRC.pack.entry), getJson(SRC.pack.threshold)]);
-    mem.packs = { entry, threshold };
+    const adv = advOn() || anchorHas('advanced');
+    const [entry, threshold, advanced] = await Promise.all([getJson(SRC.pack.entry), getJson(SRC.pack.threshold)].concat(adv ? [getJson(SRC.pack.advanced)] : []));
+    mem.packs = adv ? { entry, threshold, advanced } : { entry, threshold };
     if (opt && opt.lite) return { packs: mem.packs, words: null, pool: null };
-    const [we, wt, pool] = await Promise.all([getJson(SRC.words.entry), getJson(SRC.words.threshold), getJson(SRC.pool)]);
-    mem.words = { entry: we, threshold: wt };
+    const [we, wt, pool, wa] = await Promise.all([getJson(SRC.words.entry), getJson(SRC.words.threshold), getJson(SRC.pool)].concat(adv ? [getJson(SRC.words.advanced)] : []));
+    mem.words = adv ? { entry: we, threshold: wt, advanced: wa } : { entry: we, threshold: wt };
     mem.pool = pool;
+    if (adv) await phrasesFor(wa);
     return { packs: mem.packs, words: mem.words, pool };
+  }
+  /* 字表有片語(kind 'phrase')時載一次 data/phrases.js(只有進階字表有;沒有片語的字表不載,頁面的請求照舊)。
+     要在第一次查字之前載完;載不到記 console.error,那幾個片語略過 */
+  let phraseRun = null;
+  function phrasesFor(file) {
+    const has = file && Array.isArray(file.words) && file.words.some((w) => w && w.kind === 'phrase');
+    const doc = root.document;
+    if (!has || (root.TOEIC && Array.isArray(root.TOEIC.phrases)) || !doc || typeof doc.createElement !== 'function') return Promise.resolve();
+    if (!phraseRun) {
+      phraseRun = new Promise((resolve) => {
+        const s = doc.createElement('script');
+        s.src = SRC.phrases;
+        s.onload = () => resolve();
+        s.onerror = () => { phraseRun = null; console.error('讀不到 ' + SRC.phrases); resolve(); };
+        (doc.head || doc.body).append(s);
+      });
+    }
+    return phraseRun;
   }
 
   /* ---------- 試行班 ---------- */
@@ -105,8 +129,28 @@
   /* ---------- 進度 ---------- */
   function termOf(plan) { return isPlain(plan) && Number.isInteger(plan.term) && plan.term >= 1 && plan.term <= 99 ? plan.term : 1; }
   const curTerm = () => termOf(readPlan());
-  /* 上課用的級別(兩科的進階、高分換成門檻);沒有起始程度回 null */
-  function levels() { return core().courseLevels(store.get('levels', null)); }
+  /* 上課用的級別(LESSON_CORE.courseLevels:入門、門檻照原級別;進階、高分看這一期的錨與進階課程的開關);沒有起始程度回 null */
+  function levels() { return core().courseLevels(store.get('levels', null), { advanced: advOn(), anchor: anchorOf() }); }
+  /* 這一期的錨(開期時的課表級別):本期堂號最小、有級別的那份進度(兩台合併取開始早的那份,跟實際上過的課一致);
+     沒有進度時看 plan.packs('pack-<級>-v1');都沒有(還沒開期)回 null */
+  function anchorOf() {
+    if (!hasStore()) return null;
+    const st = states(), first = Object.keys(st).map(Number).sort((a, b) => a - b).map((no) => st[no]).filter((s) => isPlain(s) && isPlain(s.levels))[0];
+    if (first) return { listening: first.levels.listening, reading: first.levels.reading };
+    const plan = readPlan(), p = isPlain(plan) && isPlain(plan.packs) ? plan.packs : null;
+    const lv = (x) => { const m = /^pack-([a-z]+)-v\d+$/.exec(String(x || '')); return m ? m[1] : null; };
+    return p && lv(p.listening) && lv(p.reading) ? { listening: lv(p.listening), reading: lv(p.reading) } : null;
+  }
+  function anchorHas(level) {
+    const a = anchorOf();
+    return !!a && (a.listening === level || a.reading === level);
+  }
+  /* 換裝置:有 plan、本機還沒有本期任何進度時,先合併雲端的第 1 堂再決定上課的級別(錨照第 1 堂的進度,不只看 plan)。
+     只在進階課程開著時讀雲端;關著不讀 */
+  async function anchorSync() {
+    if (!advOn() || !hasStore() || !isPlain(readPlan()) || Object.keys(states()).length) return;
+    try { await pack().loadLesson(curTerm(), 1); } catch (e) { console.warn('讀不到雲端的第 1 堂，照本機的課表：', e); }
+  }
   function localLesson(term, no) {
     const lessonKey = pack().lessonKey;
     return store.get(lessonKey(term, no), null);
@@ -258,28 +302,29 @@
     const account = id.charAt(0) === 'u' ? 'c' + id.slice(1).replace(/-/g, '') : id;
     const done = new Set(Object.keys(placementSeen()).map((k) => k.split(':')[0]));
     const pool = mem.pool.ids.filter((x) => !done.has(x)), out = mem.pool.ids.filter((x) => done.has(x)).sort();
-    const key = [account, lesson.no, lesson.levels.listening, lesson.levels.reading, out.join(',')].join('|');
+    const la = advOn();
+    const key = [account, lesson.no, lesson.levels.listening, lesson.levels.reading, out.join(','), la].join('|');
     return () => {
       if (!reserves.has(key)) {
-        const run = Promise.resolve().then(() => pack().reserveFor(mem.packs, lesson.levels, lesson.no, { account, pool, bank: root.BANK }))
+        const run = Promise.resolve().then(() => pack().reserveFor(mem.packs, lesson.levels, lesson.no, Object.assign({ account, pool, bank: root.BANK }, la ? { levelAware: true } : {})))
           .catch((e) => { reserves.delete(key); console.warn('預留題算不出來，這次不預留：', e); return []; });
         reserves.set(key, run);
       }
       return reserves.get(key);
     };
   }
-  /* 選題的 ctx(要先 await packs() 才有字表與小檢核清單) */
+  /* 選題的 ctx(要先 await packs() 才有字表與小檢核清單);進階課程開著時多 levelAware(照題目級別選,見 js/pack-core.js) */
   function ctx(lesson, now) {
     const records = practiceRecords(), testIds = pretestIds();
     const words = mem.words[lesson.levels.reading];
-    return {
+    return Object.assign(advOn() ? { levelAware: true } : {}, {
       bank: root.BANK, records, seen: seenIds(records, now * 1000, testIds),
       checkpointPool: mem.pool && Array.isArray(mem.pool.ids) ? mem.pool.ids.filter((id) => testIds.indexOf(id) < 0) : undefined,
       reserve: reserveOf(lesson),
       ear: root.TOEIC && root.TOEIC.ear,
       earRecords: { ear_d: store.get('ear_d', {}) || {}, ear_mp: store.get('ear_mp', {}) || {}, ear_n: store.get('ear_n', {}) || {}, ear_s: store.get('ear_s', {}) || {} },
       weekWords: words ? core().weekWordsFrom(words) : undefined, random: Math.random, now,
-    };
+    });
   }
   /* 前測組卷:照配額 BANK.pick(不限難度、沒做過的先),Part 1→7 排成兩個 id 陣列 → { 0: 聽力, 1: 閱讀 }。
      先避開下一次小檢核的預留題(c.reserve),不夠才用 */
@@ -657,7 +702,7 @@
   }
 
   root.LESSON_DATA = Object.freeze({
-    packs, pilot, pilotNow, plan: readPlan, levels, states, open, start, ctx, testForm, fillFixed, trial, freeze,
+    packs, pilot, pilotNow, plan: readPlan, levels, states, open, start, ctx, testForm, fillFixed, trial, freeze, advanced: advOn, anchorSync,
     inputs, reviewOpt, weakOpt, testIds: pretestIds, testParts, record, segment, snapshot, sync, hist, roundRecords, mockSeen, outsideSeen,
     hits, wrong, passed, reviewed, checkpoint, tests, pretest, planReview, flush, clock, firstAttempts, placementReserve,
     setWeekly, askWeekly, weekInputs, calibrate,

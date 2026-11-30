@@ -11,7 +11,8 @@
      沒有網路時不開始聽力(兩科都做的改成先做閱讀)。
    · 中途離開:24 小時內回來從下一格接著做(activeRun);離開前問一次。
    網址:?sec=L|R 只做一科;?start=1 直接開始(從新用戶設定來,帶 first=R 是先做閱讀);?from=onboard 結果頁主按鈕回新用戶設定;?view=last 看最近一次的結果。
-   課程預留題排除:RESERVE_ON 是開關(現在關),打開時讀 LESSON_DATA.placementReserve() 給的題目 id(頁面要另外載課程的檔才有)。 */
+   課程預留題排除:RESERVE_ON 是開關(現在關),打開時讀 LESSON_DATA.placementReserve() 給的題目 id(頁面要另外載課程的檔才有)。
+   打開時 placement.html 要在課程的檔前面一起載 js/packs-config.js(進階課程的開關),預留題才跟課程頁算的一樣。 */
 (function (root) {
   'use strict';
   const SCRIPT = Object.freeze({

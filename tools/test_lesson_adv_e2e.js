@@ -226,7 +226,8 @@ T['7 教師後台:上進階課表的學生寫「第 n 堂　進階」,借門檻�
   await p.wait("document.querySelector('.cat-table')", '學生表', 20000);
   const vals = await p.eval("[...document.querySelectorAll('.cat-table tr')].slice(1).filter((tr) => !tr.querySelector('td[colspan]')).map((tr) => tr.children[4].textContent).sort()");
   assert.deepStrictEqual(vals, ['第 3 堂　進階', '第 5 堂']);
-  await shot(p, '05_教師後台');
+  /* 手機寬時表格在自己的框裡橫向捲動:截圖前捲到「目前堂號」那一欄 */
+  await shot(p, '05_教師後台', { before: () => p.eval("(() => { const th = document.querySelectorAll('.cat-table tr:first-child th')[4]; let box = th; while (box && box.scrollWidth <= box.clientWidth) box = box.parentElement; if (box && th) box.scrollLeft = th.offsetLeft - 8; return true; })()") });
   noErrors(p, '老師');
   await p.close();
 };

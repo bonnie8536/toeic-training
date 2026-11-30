@@ -240,7 +240,7 @@ async function tab(u, o) {
 
 /* ---------- 截圖:每個畫面 375 與 1280 兩張 ---------- */
 const NAMES = {};
-async function shot(p, name) {
+async function shot(p, name, o) {   // o.before(寬):每個寬度截圖前先跑(例:把橫向捲動的表格捲到要看的欄)
   if (!SHOTS || NAMES[name]) return;
   NAMES[name] = true;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -254,6 +254,7 @@ async function shot(p, name) {
     /* 整頁截圖:視窗拉到整頁高(只拉一次,專心模式的頁面高度跟著視窗長),固定在底部的作答列才會在頁面最下面,
        不然會疊在第一個視窗的底部、蓋住中間的內容 */
     if (full > h) { await p.metrics(w, full, mobile); await sleep(400); }
+    if (o && o.before) { await o.before(w); await sleep(200); }
     const r = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: w, height: full, scale: 1 } });
     fs.writeFileSync(path.join(SHOTS, name + '_' + w + '.png'), Buffer.from(r.result.data, 'base64'));
   }

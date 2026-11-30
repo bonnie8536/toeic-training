@@ -7,7 +7,7 @@
      加 --check:只比對、不寫,跟現在的檔不同就結束碼 1;只寫 --check:檢查現在的檔格式對不對
      加 --out <檔>:寫到別的地方(測試用)
    檢查:題號格式、不跟 data/bank-meta.js 與 data/retired.json 重複、自己不重複、組的小題數(P3、P4 是 3,P6 是 4,P7 是 2 到 5)、
-   P6 空格號是 1 起照順序、輸出只有允許的欄位。錯誤訊息只寫題號與欄位名,不印題文。 */
+   P6 空格號是 1 起照順序、輸出只有允許的欄位;P1–P5 的來源可以多一欄 level(D1–D4,要跟 difficulty 對得上:D1 基礎、D2 中級、D3 與 D4 進階),有才帶進索引。錯誤訊息只寫題號與欄位名,不印題文。 */
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -21,6 +21,17 @@ const FIELDS = {
   '4': ['id', 'part', 'difficulty', 'type', 'size'], '5': ['id', 'part', 'difficulty', 'category'], '6': ['id', 'part', 'types', 'size'],
   '7': ['id', 'part', 'format', 'size', 'words', 'ptypes'],
 };
+/* 可以有、可以沒有的欄位:level 是題目的級別(D1–D4,D4 是最難一級;difficulty 仍是三級),來源有才帶 */
+const OPTIONAL = { '1': ['level'], '2': ['level'], '3': ['level'], '4': ['level'], '5': ['level'] };
+const LEVEL_RE = /^D[1-4]$/;
+const LEVEL_DIFF = { D1: '基礎', D2: '中級', D3: '進階', D4: '進階' };
+/* level 的問題(沒有 level 回空陣列) */
+function levelProblems(part, x) {
+  if (!('level' in x)) return [];
+  if (!OPTIONAL[part]) return ['level'];
+  if (typeof x.level !== 'string' || !LEVEL_RE.test(x.level)) return ['level'];
+  return LEVEL_DIFF[x.level] === x.difficulty ? [] : ['level 跟 difficulty 不一致'];
+}
 const SIZE = { '3': [3, 3], '4': [3, 3], '6': [4, 4], '7': [2, 5] };
 const CODE = /^(?=.{1,24}$)[^\s{}<>]+(?: [^\s{}<>]+){0,2}$/;   // 分類、類型、格式:短代碼(最多三個字,例如 text message chain),不是句子
 
@@ -29,6 +40,10 @@ const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const flat = (v) => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(flat).join(' ')
   : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => ['t', 'header', 'time'].indexOf(k) < 0).map(([, x]) => flat(x)).join(' ') : '');
 function rowOf(x) {
+  const row = rowBase(x);
+  return OPTIONAL[row.part] && typeof x.level === 'string' ? Object.assign(row, { level: x.level }) : row;
+}
+function rowBase(x) {
   const part = x.id.charAt(1);
   const base = { id: x.id, part };
   if (part === '1') return Object.assign(base, { difficulty: x.difficulty });
@@ -56,15 +71,17 @@ function problems(x) {
     if (part === '6' && Array.isArray(x.questions) && x.questions.some((q) => !q || typeof q.type !== 'string')) out.push('questions[].type');
     if (part === '7' && (!Array.isArray(x.passages) || !x.passages.length || x.passages.some((p) => !p || typeof p.type !== 'string'))) out.push('passages');
   } else if (x.questions !== undefined) out.push('questions');
-  return out;
+  return out.concat(levelProblems(part, x));
 }
 /* 輸出的一筆只有允許的欄位,字串欄位只有題號與短代碼 */
 function rowProblems(r) {
   const out = [];
-  const allow = FIELDS[r && r.part];
-  if (!allow || typeof r.id !== 'string' || !ID_RE.test(r.id) || r.id.charAt(1) !== r.part) return ['id 或 part'];
+  const need = FIELDS[r && r.part];
+  if (!need || typeof r.id !== 'string' || !ID_RE.test(r.id) || r.id.charAt(1) !== r.part) return ['id 或 part'];
+  const allow = need.concat(OPTIONAL[r.part] || []);
   Object.keys(r).forEach((k) => { if (allow.indexOf(k) < 0) out.push('多了欄位 ' + k); });
-  allow.forEach((k) => { if (!(k in r)) out.push('少了欄位 ' + k); });
+  need.forEach((k) => { if (!(k in r)) out.push('少了欄位 ' + k); });
+  if (OPTIONAL[r.part]) levelProblems(r.part, r).forEach((p) => out.push(p));
   ['difficulty', 'category', 'type', 'format'].forEach((k) => { if (k in r && (typeof r[k] !== 'string' || !CODE.test(r[k]))) out.push(k); });
   ['types', 'ptypes'].forEach((k) => { if (k in r && (!Array.isArray(r[k]) || r[k].some((v) => typeof v !== 'string' || !CODE.test(v)))) out.push(k); });
   ['size', 'words'].forEach((k) => { if (k in r && !Number.isInteger(r[k])) out.push(k); });
@@ -144,7 +161,7 @@ function loadSources(list) {
   return items;
 }
 
-module.exports = { rowOf, build, render, readFile, loadSources, usedIds, rowProblems, FIELDS };
+module.exports = { rowOf, build, render, readFile, loadSources, usedIds, rowProblems, FIELDS, OPTIONAL };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

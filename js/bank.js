@@ -25,10 +25,12 @@
   const RECORD_KEY = { '1': 'listen_p1', '2': 'listen_p2', '3': 'listen_p3', '4': 'listen_p4', '5': 'drill_p5', '6': 'drill_p6', '7': 'drill_p7' };
   const KEY = p => RECORD_KEY[p];
   const ID_PART = /^(?:l([1-4])|p([5-7]))-/;   // 聽力 l1-、閱讀 p5- 開頭
-  /* where 的欄位:陣列是「任一符合」;P6 的 type 看各小題(有一題的題型符合就算) */
+  /* where 的欄位:陣列是「任一符合」;P6 的 type 看各小題(有一題的題型符合就算)。
+     level 是題目的級別(D1–D4):課程題有 level 欄位就用它,沒有(含題庫題)照難度換(基礎 D1、中級 D2、進階 D3) */
   const WHERE = {
-    difficulty: 'list', category: 'list', type: 'list', format: 'list', size: 'list', maxWords: 'number', canYou: 'boolean',
+    difficulty: 'list', category: 'list', type: 'list', format: 'list', size: 'list', maxWords: 'number', canYou: 'boolean', level: 'list',
   };
+  const LEVEL_OF = { 基礎: 'D1', 中級: 'D2', 進階: 'D3' };
   const ORDERS = ['fresh', 'random', 'listed'];
 
   function partOfId(id) {
@@ -181,7 +183,7 @@
      spec = {
        part:    '1'–'7'(必填)
        n:       要幾個(P1、P2、P5 是題,其他是組),0 以上的整數(必填)
-       where:   { difficulty: [], category: [], type: [], format: [], size: [], maxWords: 225, canYou: false }(選填,見 WHERE)
+       where:   { difficulty: [], category: [], type: [], format: [], size: [], maxWords: 225, canYou: false, level: [] }(選填,見 WHERE)
                 沒有該欄位的題不符合那個條件(例如 P6、P7 沒有 difficulty)
        within:  只從這些 id 裡選(選填)
        exclude: 不選這些 id(選填)
@@ -220,6 +222,7 @@
       if (k === 'maxWords') return typeof row.words === 'number' && row.words <= want;
       if (k === 'canYou') return typeof row.canYou === 'boolean' && row.canYou === want;
       if (k === 'type' && row.types) return row.types.some(t => want.indexOf(t) > -1);
+      if (k === 'level') { const lv = row.level || LEVEL_OF[row.difficulty]; return lv !== undefined && want.indexOf(lv) > -1; }
       return row[k] !== undefined && want.indexOf(row[k]) > -1;
     });
   }

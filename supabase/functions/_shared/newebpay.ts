@@ -297,16 +297,20 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 // 只收 JSON 明文。我們一律送 RespondType=JSON,藍新回的明文也是 JSON;
 // query string(String 格式)跟我們自己的付款請求明文是同一種格式,收了就分不出來,一律丟錯。
 // Result 一定要是物件(或內容是物件的 JSON 字串),不是就丟錯,不再當成空物件繼續。
+// 定期定額的委託單查詢回小寫 status、message、result,大寫沒有時改讀小寫。
 function parsePlain(text: string): { status: string | null; message: string | null; result: Record<string, unknown> } {
   const t = text.trim();
   if (!t.startsWith('{')) throw new Error('not_json');
   const j: unknown = JSON.parse(t);
   if (!isPlainObject(j)) throw new Error('not_object');
-  let result: unknown = j.Result;
+  const pickKey = (upper: string, lower: string): unknown => (j[upper] !== undefined ? j[upper] : j[lower]);
+  let result: unknown = pickKey('Result', 'result');
   if (typeof result === 'string') result = JSON.parse(result);
   if (!isPlainObject(result)) throw new Error('bad_result');
-  const status = typeof j.Status === 'string' ? j.Status : null;
-  const message = j.Message === undefined || j.Message === null ? null : String(j.Message);
+  const st = pickKey('Status', 'status');
+  const msg = pickKey('Message', 'message');
+  const status = typeof st === 'string' ? st : null;
+  const message = msg === undefined || msg === null ? null : String(msg);
   return { status, message, result };
 }
 
@@ -367,6 +371,21 @@ export function parsePayTime(s: unknown): string | null {
   if (!m) return null;
   const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+08:00`;
   return Number.isNaN(Date.parse(iso)) ? null : iso;
+}
+
+// 定期定額的時間:建立委託回的 AuthTime 是 YmdHis('20231115153213'),每期授權的 AuthDate 是 'Y-m-d h:i:s'。
+// 都照台灣時間讀;日期、時間要真的存在(2 月 30 日、25 時都不算)。
+// 一次付清的 PayTime 仍只收 parsePayTime 那一種寫法(YmdHis 在那裡要記成看不懂、交給站長)。
+export function parsePeriodTime(s: unknown): string | null {
+  if (typeof s !== 'string') return null;
+  const t = s.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T+](\d{2}):(\d{2}):(\d{2})$/.exec(t) ?? /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(t);
+  if (!m) return null;
+  const [y, mo, d, h, mi, se] = m.slice(1, 7).map(Number);
+  const back = new Date(Date.UTC(y, mo - 1, d, h, mi, se));
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d
+    || back.getUTCHours() !== h || back.getUTCMinutes() !== mi || back.getUTCSeconds() !== se) return null;
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+08:00`;
 }
 
 // 已付款的條件:Status = SUCCESS、有 PayTime、訂單編號與金額都跟我們的紀錄一樣。
@@ -447,4 +466,198 @@ export async function verifyQueryResponse(json: { Status?: string; Result?: unkn
   if (merchantOrderNo !== undefined && String(r.MerchantOrderNo) !== merchantOrderNo) return { ok: false, error: 'order_mismatch', result: null };
   if (amount !== undefined && Number(r.Amt) !== amount) return { ok: false, error: 'amount_mismatch', result: null };
   return { ok: true, error: null, result: r };
+}
+
+// ---------- 信用卡定期定額(自動續訂) ----------
+// 建立委託:瀏覽器整頁 POST 兩欄 MerchantID_、PostData_ 到 PERIOD_GATEWAY。
+//   PostData_ = bin2hex(AES-256-CBC(http_build_query(參數))),補齊照手冊的 PKCS#7(16 位元組);沒有 TradeSha。
+// 通知:外層只有 Period 一欄(同一種密文),沒有簽章。只能靠解得開、是 JSON、內層商店代號對、
+//   依種類必有的欄位齊全、不帶請求才有的欄位;訂單編號是不是我們的委託、委託單號與金額對不對由資料庫再擋。
+
+export const PERIOD_GATEWAY: Readonly<Record<Env, string>> = Object.freeze({
+  test: 'https://ccore.newebpay.com/MPG/period',
+  production: 'https://core.newebpay.com/MPG/period',
+});
+export const PERIOD_ALTER_URL: Readonly<Record<Env, string>> = Object.freeze({
+  test: 'https://ccore.newebpay.com/MPG/period/AlterStatus',
+  production: 'https://core.newebpay.com/MPG/period/AlterStatus',
+});
+export const PERIOD_VERSION = '1.5';
+export const PERIOD_ALTER_VERSION = '1.0';
+// 補齊長度集中在這裡:手冊的公開範例用 16 或 32 算出的密文相同,測試環境實測後再定
+export const PERIOD_BLOCK = 16;
+// 不申請卡號更新服務,期數給上限,藍新會截到卡片到期月
+export const PERIOD_TIMES = 99;
+
+export type PeriodOrder = {
+  MerOrderNo: string; ProdDesc: string; PeriodAmt: number; PeriodPoint: string;
+  ReturnURL: string; NotifyURL: string; BackURL: string; PayerEmail: string;
+};
+export type PeriodFields = { MerchantID_: string; PostData_: string };
+
+function urlOk(k: string, u: unknown): void {
+  if (typeof u !== 'string' || u.length === 0 || u.length > 100) throw new Error(`newebpay: ${k} 要 1 到 100 字`);
+  let url: URL;
+  try { url = new URL(u); } catch { throw new Error(`newebpay: ${k} 不是有效網址`); }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`newebpay: ${k} 要是 http 或 https`);
+  if (url.port !== '') throw new Error(`newebpay: ${k} 只能用 80 或 443 port`);
+}
+
+function validatePeriodOrder(o: PeriodOrder): void {
+  if (!o || typeof o !== 'object') throw new TypeError('newebpay: order 要是物件');
+  if (typeof o.MerOrderNo !== 'string' || !/^[ST]\d{12}[A-Z0-9]{7}$/.test(o.MerOrderNo)) throw new Error('newebpay: MerOrderNo 格式不對');
+  // 品名只能中文、英文、數字、空格、底線
+  if (typeof o.ProdDesc !== 'string' || o.ProdDesc.length === 0 || [...o.ProdDesc].length > 100
+    || !/^[\p{Script=Han}A-Za-z0-9 _]+$/u.test(o.ProdDesc)) throw new Error('newebpay: ProdDesc 只能有中文、英文、數字、空格、底線');
+  if (!Number.isSafeInteger(o.PeriodAmt) || o.PeriodAmt <= 0 || o.PeriodAmt > 999999) throw new Error('newebpay: PeriodAmt 要是正整數');
+  if (typeof o.PeriodPoint !== 'string' || !/^(0[1-9]|[12]\d|3[01])$/.test(o.PeriodPoint)) throw new Error('newebpay: PeriodPoint 要是 01 到 31');
+  for (const k of ['ReturnURL', 'NotifyURL', 'BackURL'] as const) urlOk(k, o[k]);
+  if (typeof o.PayerEmail !== 'string' || o.PayerEmail.length > 50 || !/^[^\s@]+@[^\s@]+$/.test(o.PayerEmail)) {
+    throw new Error('newebpay: PayerEmail 格式不對或超過 50 字');
+  }
+}
+
+// 建立委託的兩個欄位。PeriodStartType 2 = 立即授權首期金額;不送 LangType、PeriodFirstdate、PeriodMemo
+export async function makePeriodFields({ merchantId, hashKey, hashIV, order, timeStamp }: {
+  merchantId: string; hashKey: string; hashIV: string; order: PeriodOrder; timeStamp?: number | string;
+}): Promise<PeriodFields> {
+  if (typeof merchantId !== 'string' || !/^[A-Za-z0-9]{1,15}$/.test(merchantId)) throw new Error('newebpay: MerchantID 格式不對');
+  validatePeriodOrder(order);
+  const ts = timeStamp ?? Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(Number(ts)) || Number(ts) <= 0) throw new Error('newebpay: TimeStamp 要是 Unix 秒數');
+  const plain = buildTradeInfoQuery([
+    ['RespondType', 'JSON'], ['TimeStamp', String(ts)], ['Version', PERIOD_VERSION],
+    ['MerOrderNo', order.MerOrderNo], ['ProdDesc', order.ProdDesc], ['PeriodAmt', order.PeriodAmt],
+    ['PeriodType', 'M'], ['PeriodPoint', order.PeriodPoint], ['PeriodStartType', 2], ['PeriodTimes', PERIOD_TIMES],
+    ['ReturnURL', order.ReturnURL], ['NotifyURL', order.NotifyURL], ['BackURL', order.BackURL],
+    ['PayerEmail', order.PayerEmail], ['EmailModify', 0], ['PaymentInfo', 'N'], ['OrderInfo', 'N'],
+  ]);
+  return { MerchantID_: merchantId, PostData_: await aesEncryptHex(plain, hashKey, hashIV, { blockSize: PERIOD_BLOCK }) };
+}
+
+// 只出現在我們送出的請求、不會出現在藍新回傳裡的欄位:帶著就不是通知
+const PERIOD_REQUEST_KEYS = ['NotifyURL', 'ReturnURL', 'BackURL', 'PayerEmail', 'PeriodStartType', 'TimeStamp', 'ProdDesc', 'PaymentInfo', 'OrderInfo'];
+
+export type PeriodKind = 'created' | 'charge';
+export type ParsedPeriod = {
+  ok: boolean; kind: PeriodKind | null; status: string | null; message: string | null;
+  result: Record<string, unknown> | null; error: string | null;
+};
+const pfail = (error: string): ParsedPeriod => ({ ok: false, kind: null, status: null, message: null, result: null, error });
+const has = (r: Record<string, unknown>, k: string) => r[k] !== undefined && r[k] !== null && String(r[k]) !== '';
+
+// 讀 Period 一欄(FormData、URLSearchParams、字串或物件都可以)
+function periodField(body: NotifyBody): unknown {
+  if (typeof body === 'string') return new URLSearchParams(body).get('Period');
+  if (body && typeof (body as FormLike).get === 'function') return (body as FormLike).get('Period');
+  if (body && typeof body === 'object') {
+    return Object.prototype.hasOwnProperty.call(body, 'Period') ? (body as Record<string, unknown>).Period : null;
+  }
+  return null;
+}
+
+// 定期定額的通知,只讀 Period 一欄。
+// 種類:有 PeriodNo、DateArray、AuthTimes = created(委託建立,含首期授權);有 PeriodNo、AlreadyTimes = charge(每期授權);
+// 其他(一次付清的 TradeInfo、我們自己的 PostData_、缺欄位)一律不收。
+export async function parsePeriodNotify(body: NotifyBody, { merchantId, hashKey, hashIV }: Partial<Keys> = {}): Promise<ParsedPeriod> {
+  if (!merchantId || !hashKey || !hashIV) throw new Error('newebpay: parsePeriodNotify 需要 merchantId、hashKey、hashIV');
+  keyBytes(hashKey, hashIV);
+  const raw = periodField(body);
+  if (typeof raw !== 'string' || raw === '') return pfail('missing_fields');
+  if (raw.length > 16384 || !/^[0-9a-fA-F]+$/.test(raw) || raw.length % 32 !== 0) return pfail('bad_period');
+  let plain: string;
+  try { plain = await aesDecryptHex(raw, hashKey, hashIV); } catch { return pfail('decrypt_failed'); }
+  let parsed: ReturnType<typeof parsePlain>;
+  try { parsed = parsePlain(plain); } catch { return pfail('bad_payload'); }
+  const r = parsed.result;
+  if (PERIOD_REQUEST_KEYS.some((k) => Object.prototype.hasOwnProperty.call(r, k))) return pfail('request_echo');
+  if (String(r.MerchantID ?? '') !== merchantId) return pfail('merchant_mismatch');
+  if (typeof parsed.status !== 'string' || parsed.status === '') return pfail('no_status');
+  if (typeof r.MerchantOrderNo !== 'string' || !/^[ST]\d{12}[A-Z0-9]{7}$/.test(r.MerchantOrderNo)) return pfail('no_order');
+  let kind: PeriodKind | null = null;
+  if (has(r, 'PeriodNo') && has(r, 'DateArray') && has(r, 'AuthTimes')) kind = 'created';
+  else if (has(r, 'PeriodNo') && has(r, 'AlreadyTimes')) kind = 'charge';
+  if (!kind) return pfail('unknown_kind');
+  return { ok: true, kind, status: parsed.status, message: parsed.message, result: r, error: null };
+}
+
+// 瀏覽器帶回的 Period(ReturnURL):只要訂單編號,解不開回 null
+export async function periodOrderOf(body: NotifyBody, keys: Keys): Promise<string | null> {
+  try {
+    const raw = periodField(body);
+    if (typeof raw !== 'string' || raw.length > 16384) return null;
+    const r = parsePlain(await aesDecryptHex(raw, keys.hashKey, keys.hashIV)).result;
+    if (String(r.MerchantID ?? '') !== keys.merchantId) return null;
+    const o = r.MerchantOrderNo ?? r.MerOrderNo;
+    return typeof o === 'string' && /^[ST]\d{12}[A-Z0-9]{7}$/.test(o) ? o : null;
+  } catch {
+    return null;
+  }
+}
+
+// 授權成功:Status = SUCCESS,而且 RespondCode 是 00 或 0000
+export function periodSuccess(p: ParsedPeriod | null | undefined): boolean {
+  if (!p || !p.ok || p.status !== 'SUCCESS' || !p.result) return false;
+  const code = String(p.result.RespondCode ?? '');
+  return code === '00' || code === '0000';
+}
+
+// DateArray('2023-11-15,2023-12-05,…')→ 日期陣列;任何一個不是真的日期就回 null
+export function parseDateArray(v: unknown): string[] | null {
+  const parts = Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(',').map((s) => s.trim()) : null;
+  if (!parts || parts.length === 0 || parts.length > 120) return null;
+  for (const d of parts) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+    if (!m) return null;
+    const back = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (back.getUTCMonth() !== +m[2] - 1 || back.getUTCDate() !== +m[3]) return null;
+  }
+  return parts;
+}
+
+// 卡號只留後四碼(CardNo 是「前六碼******後四碼」;前六碼不存)
+export function card4Of(v: unknown): string | null {
+  const m = /(\d{4})$/.exec(String(v ?? ''));
+  return m ? m[1] : null;
+}
+
+// 修改委託狀態(終止)的兩個欄位。這一版沒有任何函式呼叫它:終止委託由站長在藍新後台手動做
+export async function makeAlterStatusFields({ merchantId, hashKey, hashIV, merOrderNo, periodNo, timeStamp }: {
+  merchantId: string; hashKey: string; hashIV: string; merOrderNo: string; periodNo: string; timeStamp?: number | string;
+}): Promise<PeriodFields> {
+  if (typeof merchantId !== 'string' || !/^[A-Za-z0-9]{1,15}$/.test(merchantId)) throw new Error('newebpay: MerchantID 格式不對');
+  if (typeof merOrderNo !== 'string' || !/^[A-Za-z0-9_]{1,30}$/.test(merOrderNo)) throw new Error('newebpay: MerOrderNo 格式不對');
+  if (typeof periodNo !== 'string' || !/^[A-Za-z0-9]{1,20}$/.test(periodNo)) throw new Error('newebpay: PeriodNo 格式不對');
+  const plain = buildTradeInfoQuery([
+    ['RespondType', 'JSON'], ['Version', PERIOD_ALTER_VERSION], ['MerOrderNo', merOrderNo], ['PeriodNo', periodNo],
+    ['AlterType', 'terminate'], ['TimeStamp', String(timeStamp ?? Math.floor(Date.now() / 1000))],
+  ]);
+  return { MerchantID_: merchantId, PostData_: await aesEncryptHex(plain, hashKey, hashIV, { blockSize: PERIOD_BLOCK }) };
+}
+
+// 委託單查詢的兩個欄位與回應解讀(回應是小寫 status、result)。這一版沒有任何函式呼叫它們;
+// 查詢網址與 Version 要等申請時照手冊填
+export async function makePeriodQueryFields({ merchantId, hashKey, hashIV, merOrderNo, periodNo, version, timeStamp }: {
+  merchantId: string; hashKey: string; hashIV: string; merOrderNo: string; periodNo: string; version: string; timeStamp?: number | string;
+}): Promise<PeriodFields> {
+  if (!version) throw new Error('newebpay: 委託單查詢的 Version 要明講');
+  if (typeof merchantId !== 'string' || !/^[A-Za-z0-9]{1,15}$/.test(merchantId)) throw new Error('newebpay: MerchantID 格式不對');
+  const plain = buildTradeInfoQuery([
+    ['RespondType', 'JSON'], ['Version', version], ['MerOrderNo', merOrderNo], ['PeriodNo', periodNo],
+    ['TimeStamp', String(timeStamp ?? Math.floor(Date.now() / 1000))],
+  ]);
+  return { MerchantID_: merchantId, PostData_: await aesEncryptHex(plain, hashKey, hashIV, { blockSize: PERIOD_BLOCK }) };
+}
+
+export async function parsePeriodQuery(cipherHex: string, { merchantId, hashKey, hashIV }: Keys):
+  Promise<{ ok: boolean; status: string | null; result: Record<string, unknown> | null; error: string | null }> {
+  let parsed: ReturnType<typeof parsePlain>;
+  try {
+    parsed = parsePlain(await aesDecryptHex(cipherHex, hashKey, hashIV));
+  } catch {
+    return { ok: false, status: null, result: null, error: 'bad_payload' };
+  }
+  if (String(parsed.result.MerchantID ?? merchantId) !== merchantId) return { ok: false, status: null, result: null, error: 'merchant_mismatch' };
+  const ok = parsed.status === 'SUCCESS';
+  return { ok, status: parsed.status, result: parsed.result, error: ok ? null : 'status_' + parsed.status };
 }

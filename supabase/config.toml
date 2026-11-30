@@ -1,4 +1,4 @@
-# Supabase CLI 的函式設定(只放藍新金流這兩支;其他設定照 Supabase 預設)。
+# Supabase CLI 的函式設定(藍新金流兩支與寄信一支;其他設定照 Supabase 預設)。
 # 部署時用 supabase functions deploy 指定函式名稱與 --project-ref。
 
 # 本機用的名稱(CLI 讀設定檔時要有;跟線上專案代號無關,部署時用 --project-ref 指定線上專案)
@@ -9,4 +9,8 @@ verify_jwt = true
 
 [functions.newebpay-notify]
 # 藍新主機的付款通知與買方瀏覽器的 POST 都沒有 Supabase 的 JWT。函式裡每個路徑都先驗 TradeSha,驗不過就回 400。
+verify_jwt = false
+
+[functions.send-mail]
+# 由資料庫排程呼叫(沒有使用者的 JWT)。函式只認 x-cron-secret 標頭,跟 Secret CRON_SECRET 用固定時間比對。
 verify_jwt = false

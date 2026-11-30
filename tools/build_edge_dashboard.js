@@ -3,13 +3,13 @@
    這支把每支函式需要的檔案攤平到同一個資料夾,並把 '../_shared/xxx.ts' 改成 './xxx.ts',其他內容一字不改。
    用法:node tools/build_edge_dashboard.js <輸出資料夾>
      例:node tools/build_edge_dashboard.js <輸出資料夾>
-   輸出:<輸出資料夾>/newebpay-checkout/*.ts、<輸出資料夾>/newebpay-notify/*.ts
+   輸出:<輸出資料夾>/newebpay-checkout/*.ts、newebpay-notify/*.ts、send-mail/*.ts
    每個檔案在後台編輯器新增一個同名檔案、整份貼上;index.ts 是進入點。 */
 const fs = require('fs');
 const path = require('path');
 
 const FN = path.join(__dirname, '..', 'supabase', 'functions');
-const FUNCTIONS = ['newebpay-checkout', 'newebpay-notify'];
+const FUNCTIONS = ['newebpay-checkout', 'newebpay-notify', 'send-mail'];
 const IMPORT_RE = /from '(\.\.\/_shared\/|\.\/)([a-z_]+\.ts)'/g;
 
 function collect(fnName) {

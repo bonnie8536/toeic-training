@@ -7,7 +7,11 @@
 //   * 金額只看 _shared/products.ts,瀏覽器送來的任何金額都不用。
 //   * HashKey、HashIV、商店代號只從 Supabase Secrets 讀(NEWEBPAY_HASH_KEY、NEWEBPAY_HASH_IV、NEWEBPAY_MERCHANT_ID),
 //     不寫在程式裡、不印在 log、不回給瀏覽器。
-//   * 只開信用卡一次付清(CREDIT = 1)。
+//   * 單次購買只開信用卡一次付清(CREDIT = 1)。
+//   * 自動續訂(mode = auto,AUTO_RENEW_OPEN 為 true 才收):只有月繳的學生、老師方案;回定期定額的兩個欄位
+//     (MerchantID_、PostData_)與 PERIOD_GATEWAY,資料庫 newebpay_begin_subscription 建委託。
+//     臺北 23:30–24:00 不建單(auto_late_night);送來的 charge_day 要等於現在的臺北日期(charge_day_changed);
+//     帳號 Email 超過 50 字不建單(藍新的付款人 Email 必填、最多 50 字)。這幾種只回英文代碼。
 //   * test10(站長 NT$10 測試)由資料庫檢查是不是站長,不是就擋。
 //   * 開賣時間只看 Secret NEWEBPAY_SALES_START。沒設、空白或格式錯都當成還沒開賣;開賣前除了 test10 什麼都不賣,
 //     正式、測試環境都一樣,回 409 {error: 'not_open', message}。
@@ -18,7 +22,8 @@
 //     資料庫 newebpay_begin_checkout 會再檢查一次(_paid_consent_ok),記下購買方式、排序過的項目、版本與伺服器時間。
 // 錯誤回應都帶 message(給人看的中文);error 是代碼(not_open、not_allowed)或跟 message 相同的文字。
 
-import { MPG_GATEWAY, makeMpgFields, type Env } from '../_shared/newebpay.ts';
+import { MPG_GATEWAY, PERIOD_GATEWAY, makeMpgFields, makePeriodFields, type Env } from '../_shared/newebpay.ts';
+import { chargeDay, lateNight } from '../_shared/period.ts';
 import { AUTO_RENEW_OPEN, CONSENT_ITEMS, CONSENT_VERSION, findProduct, type Product, type PurchaseMode } from '../_shared/products.ts';
 import { getAuthUser, makeRpc, type FetchLike, type RestError } from '../_shared/supabase_rest.ts';
 import { SITE as LIVE_SITE, SITE_ORIGINS } from '../_shared/site.ts';
@@ -52,6 +57,8 @@ export type CheckoutDeps = {
   fetch: FetchLike;
   log?: Log;
   now?: () => Date;
+  // 只給測試用:代替 products.ts 的 AUTO_RENEW_OPEN(index.ts 不傳,正式環境一律看常數)
+  autoOpen?: boolean;
 };
 
 type Config = {
@@ -184,12 +191,13 @@ function itemsOk(mode: PurchaseMode, v: unknown): string[] | null {
 }
 
 // 購買方式與勾選的同意。回 { ok, agreement } 或 { ok: false, 失敗的狀態碼、代碼、訊息 }
-export function checkAgreement(body: Record<string, unknown>): { ok: true; agreement: Agreement } | ({ ok: false } & AgreementFail) {
+export function checkAgreement(body: Record<string, unknown>, autoOpen: boolean = AUTO_RENEW_OPEN):
+  { ok: true; agreement: Agreement } | ({ ok: false } & AgreementFail) {
   const no = (status: number, code: string, message: string) => ({ ok: false as const, status, code, message });
   if (!Object.prototype.hasOwnProperty.call(body, 'mode')) return no(409, 'page_old', MSG_PAGE_OLD);
   const mode = body.mode;
   if (mode !== 'single' && mode !== 'auto') return no(400, 'mode_bad', MSG_MODE);
-  if (mode === 'auto' && AUTO_RENEW_OPEN !== true) return no(409, 'auto_not_open', MSG_AUTO);
+  if (mode === 'auto' && autoOpen !== true) return no(409, 'auto_not_open', MSG_AUTO);
   const items = itemsOk(mode, body.consents);
   if (!items) return no(400, 'consent_missing', MSG_ITEMS);
   if (body.version !== CONSENT_VERSION) return no(409, 'version_changed', MSG_VERSION);
@@ -272,6 +280,39 @@ export function createCheckoutHandler(deps: CheckoutDeps): (req: Request) => Pro
     return { orderNo, fields, error };
   }
 
+  // 自動續訂:組定期定額的兩個欄位(首期當下授權,之後每月 PeriodPoint 日扣款),再建委託、待付款與同意紀錄
+  async function beginAuto(cfg: Config, userId: string, email: string, p: Product, ag: Agreement, day: number) {
+    const orderNo = makeOrderNo(cfg.env, now());
+    const fields = await makePeriodFields({
+      merchantId: cfg.merchantId, hashKey: cfg.hashKey, hashIV: cfg.hashIV,
+      timeStamp: Math.floor(now().getTime() / 1000),
+      order: {
+        MerOrderNo: orderNo, ProdDesc: p.autoDesc as string, PeriodAmt: p.amount, PeriodPoint: String(day).padStart(2, '0'),
+        ReturnURL: `${cfg.notifyUrl}/period/return`, NotifyURL: `${cfg.notifyUrl}/period`,
+        BackURL: `${SITE}/pay-result.html?back=1`, PayerEmail: email,
+      },
+    });
+    const rpc = makeRpc({ url: cfg.supabaseUrl, key: cfg.serviceKey, fetch: deps.fetch });
+    const { error } = await rpc('newebpay_begin_subscription', {
+      p_user: userId, p_sku: p.sku, p_item: p.item, p_seats: p.seats, p_amount: p.amount, p_order_no: orderNo,
+      p_env: cfg.env, p_consent: CONSENT_VERSION, p_items: ag.items, p_period_point: day,
+    });
+    return { orderNo, fields, error };
+  }
+
+  // 自動續訂建單前的檢查。回 null = 可以建單,否則回錯誤回應。
+  // 送出的 charge_day(購買視窗同意框寫的「每月幾日」)要等於現在的臺北日期:不同就是視窗開著跨日了,要重看重勾。
+  function autoBlock(p: Product, body: Record<string, unknown>, email: string | null, origin: string | null): Response | null {
+    if (!p.autoDesc) return fail(400, MSG_SKU, origin, 'auto_sku_bad');
+    const day = body.charge_day;
+    if (!Number.isInteger(day) || (day as number) < 1 || (day as number) > 31) return fail(400, MSG_PAGE_OLD, origin, 'charge_day_missing');
+    const t = now();
+    if (lateNight(t)) return fail(409, 'auto_late_night', origin, 'auto_late_night');
+    if (day !== chargeDay(t)) return fail(409, 'charge_day_changed', origin, 'charge_day_changed');
+    if (!email || email.length > 50 || !/^[^\s@]+@[^\s@]+$/.test(email)) return fail(409, 'email_too_long', origin, 'email_too_long');
+    return null;
+  }
+
   return async function handle(req: Request): Promise<Response> {
     const origin = req.headers.get('origin');
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
@@ -303,7 +344,7 @@ export function createCheckoutHandler(deps: CheckoutDeps): (req: Request) => Pro
       if (!b.ok) return fail(b.status, b.status === 413 ? MSG_RETRY : MSG_SKU, origin);
       const p = findProduct(b.body.sku);
       if (!p) return fail(400, MSG_SKU, origin);
-      const ag = checkAgreement(b.body);
+      const ag = checkAgreement(b.body, deps.autoOpen ?? AUTO_RENEW_OPEN);
       if (!ag.ok) return fail(ag.status, ag.message, origin, ag.code);
       // 停賣的商品任何時候都不建單(直接呼叫函式也一樣)
       if (!p.onSale) return fail(409, MSG_NOT_ON_SALE, origin, 'not_on_sale');
@@ -311,6 +352,17 @@ export function createCheckoutHandler(deps: CheckoutDeps): (req: Request) => Pro
       // 不能有人從瀏覽器主控台直接呼叫、買到真的方案。沒設開賣時間就一直是開賣前。
       if (p.sku !== 'test10' && (cfg.salesStart === null || now().getTime() < cfg.salesStart)) {
         return fail(409, notOpenMessage(cfg.salesStart), origin, 'not_open');
+      }
+
+      if (ag.agreement.mode === 'auto') {
+        const blocked = autoBlock(p, b.body, user.email, origin);
+        if (blocked) return blocked;
+        const day = b.body.charge_day as number;
+        let a = await beginAuto(cfg, user.id, user.email as string, p, ag.agreement, day);
+        if (a.error && a.error.code === '23505') a = await beginAuto(cfg, user.id, user.email as string, p, ag.agreement, day);
+        if (a.error) return dbError(a.error, origin);
+        log.info(`newebpay-checkout: ${a.orderNo} ${p.sku} auto created`);
+        return json(200, { action: PERIOD_GATEWAY[cfg.env], fields: a.fields, order_no: a.orderNo }, origin);
       }
 
       let r = await beginOnce(cfg, user.id, user.email, p, ag.agreement);

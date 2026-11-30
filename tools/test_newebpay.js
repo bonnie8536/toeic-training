@@ -1328,7 +1328,7 @@ function walk(dir) {
     d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]);
 }
 
-test('config.toml:只有 newebpay-notify 關掉 verify_jwt', () => {
+test('config.toml:只有 newebpay-notify 與 send-mail 關掉 verify_jwt', () => {
   const toml = fs.readFileSync(path.join(REPO, 'supabase', 'config.toml'), 'utf8');
   const sections = {};
   let cur = null;
@@ -1341,7 +1341,7 @@ test('config.toml:只有 newebpay-notify 關掉 verify_jwt', () => {
   assert.equal(sections['functions.newebpay-notify'].verify_jwt, 'false');
   assert.equal(sections['functions.newebpay-checkout'].verify_jwt, 'true');
   const off = Object.entries(sections).filter(([, v]) => v.verify_jwt === 'false').map(([k]) => k);
-  assert.deepEqual(off, ['functions.newebpay-notify']);
+  assert.deepEqual(off, ['functions.newebpay-notify', 'functions.send-mail']);
 });
 
 test('build_edge_dashboard:攤平後沒有上層 import,檔案齊全,內容只改 import 路徑', () => {
@@ -1350,8 +1350,9 @@ test('build_edge_dashboard:攤平後沒有上層 import,檔案齊全,內容只�
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'nwp-dash-'));
   try {
     const r = build(out);
-    assert.deepEqual(r['newebpay-checkout'], ['handler.ts', 'index.ts', 'newebpay.ts', 'products.ts', 'site.ts', 'supabase_rest.ts']);
+    assert.deepEqual(r['newebpay-checkout'], ['handler.ts', 'index.ts', 'newebpay.ts', 'period.ts', 'products.ts', 'site.ts', 'supabase_rest.ts']);
     assert.deepEqual(r['newebpay-notify'], ['handler.ts', 'index.ts', 'newebpay.ts', 'site.ts', 'supabase_rest.ts']);
+    assert.deepEqual(r['send-mail'], ['handler.ts', 'index.ts', 'mail_text.ts', 'newebpay.ts', 'resend.ts', 'supabase_rest.ts']);
     for (const [fnName, files] of Object.entries(r)) {
       for (const f of files) {
         const src = fs.readFileSync(path.join(out, fnName, f), 'utf8');

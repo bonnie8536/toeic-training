@@ -16,6 +16,7 @@ export type Product = Readonly<{
   desc: string;
   ownerOnly: boolean;
   onSale: boolean; // false = 停賣:代號、金額、品名都留著(舊的付款紀錄照樣認得),只是不能建單
+  autoDesc: string | null; // 自動續訂(定期定額)的品名;null = 不能選自動續訂(只有月繳的學生、老師方案可以)
 }>;
 
 // 付款前勾選同意「開始使用後不適用 7 天解除權」所根據的條款版本(terms.html、refund.html 的適用日期)。
@@ -41,9 +42,18 @@ export const STOPPED_SKUS: ReadonlySet<string> = new Set([
   'student_year', 'teacher10_year', 'teacher30_year', 'teacher60_year', 'correction_one', 'correction_five',
 ]);
 
+// 定期定額的品名只能有中文、英文、數字、空格、底線
+function autoDescOf(item: Item, months: number | null, seats: number | null): string | null {
+  if (months !== 1) return null;
+  if (item === 'student') return '衝衝英文 學生方案 每月自動續訂';
+  if (item === 'teacher') return '衝衝英文 老師方案 ' + seats + '位以內 每月自動續訂';
+  return null;
+}
+
 function p(sku: string, item: Item, months: number | null, seats: number | null, credits: number | null,
   amount: number, desc: string, ownerOnly = false): Product {
-  return Object.freeze({ sku, item, months, seats, credits, amount, desc, ownerOnly, onSale: !STOPPED_SKUS.has(sku) });
+  const autoDesc = ownerOnly ? null : autoDescOf(item, months, seats);
+  return Object.freeze({ sku, item, months, seats, credits, amount, desc, ownerOnly, onSale: !STOPPED_SKUS.has(sku), autoDesc });
 }
 
 const LIST: Product[] = [

@@ -2,13 +2,25 @@
    老師(名額、到期、寬限)、14 天內結束的使用權、試用快結束的帳號、既有帳號統計、最近 50 筆付款。
    只讀不寫;每個 Email 都可以點進查帳號(記收款、贈送、退款都在那裡做)。
    寬限的天數規則只在資料庫,這裡只寫「寬限中」,不自己算寬限到哪一天。
-   做法參考 Stripe 首頁與 Gumroad 的銷售總覽:幾段清單,每一筆點進去是那個客戶。 */
+   做法參考 Stripe 首頁與 Gumroad 的銷售總覽:幾段清單,每一筆點進去是那個客戶。
+   自動續訂(只有 PAID_AUTO_UI 打開,或 owner_overview 的 auto 欄有任何一個數字大於 0 時才讀,關著時請求跟原本一樣):
+   最上面「待停扣」(owner_stop_queue,次期扣款日早的在前,剩 3 天以內標紅,「已在藍新終止」兩段確認、備註必填)、
+   「自動續訂」清單(owner_subscriptions;代為終止要填收信時間、停止提供可勾主管機關要求,都兩段確認、備註必填)、
+   「通知信」(owner_mail_list 的寄送失敗與暫停寄送,可以重寄)、暫停新訂閱的開關。 */
 (function () {
   const O = window.ADMIN_OWNER;
   if (!O) return;
   const { text, arr, str, isObj } = O;
   const DAYS = 14;
   const NOW_SOURCE = { paid: '已付費', class: '由班級提供', comp: '贈送', legacy: '既有帳號' };
+  const AUTO_STATUS = { pending: '等待成立', active: '自動續訂中', cancelled: '使用者終止', ended: '已結束', void: '不生效力', failed: '未成立', expired: '逾時' };
+  const END_REASON = { charge_failed: '扣款未成功', card_expired: '卡片到期', account_deleted: '刪除帳號', contract_ended: '方案契約終止',
+    upgrade: '升級名額', role_changed: '改為非老師', price_not_agreed: '未同意調價', stopped_by_site: '本站停止提供' };
+  const MAIL_KIND = { auto_created: '成立', auto_charged: '扣款成功', pre_charge: '扣款前通知', cancel_done: '終止確認', auto_ended: '終止通知',
+    last_period: '最後一期', site_stop: '停止提供', after_cancel: '終止後扣款', owner_stop: '待停扣提醒', owner_digest: '每日待辦' };
+  const autoCount = a => isObj(a) && ['subscriptions', 'stop_needed', 'mail_failed', 'mail_held'].some(k => Number(a[k]) > 0);
+  const plan = s => (s.kind === 'teacher' ? '老師方案 ' + (Number(s.seats) || 0) + ' 人' : '學生方案');
+  const need = v => (str(v).trim() ? '' : '請寫備註。');
 
   /* 老師那一行(_teacher_status 的欄位) */
   function teacherLine(t, nowIso) {
@@ -46,6 +58,82 @@
       draw(r.data);
       const sec = refundSection(q);
       if (sec) body.prepend(sec);
+      if (window.PAID_AUTO_UI === true || autoCount(r.data.auto)) {
+        const [sq, subs, mails] = await Promise.all([O.rpc('owner_stop_queue', {}), O.rpc('owner_subscriptions', { p_status: null }), O.rpc('owner_mail_list', {})]);
+        if (s !== seq) return;
+        autoSections(sq, subs, mails, r.data.auto).reverse().forEach(x => body.prepend(x));
+      }
+    }
+
+    /* ---------- 自動續訂 ---------- */
+    const act = async (fn, args) => { const x = await O.rpc(fn, args); if (x.ok) load(); return x; };
+    function autoSections(sq, subs, mails, auto) {
+      const out = [];
+      const rows = arr(sq.ok && isObj(sq.data) ? sq.data.rows : null);
+      const stop = sq.ok ? items(rows, x => {
+        const left = Number(x.days_left);
+        const li = h('li', { class: 'ow-item ow-stop' + (x.flags && arr(x.flags).includes('anchor_mismatch') ? ' is-warn' : '') },
+          h('div', { class: 'ow-item-top' }, mail(x.email), text('span', 'ow-item-text', plan(x)), text('span', 'ow-code', str(x.period_no)),
+            text('span', 'ow-state', END_REASON[x.end_reason] || AUTO_STATUS[x.status] || str(x.status)),
+            text('span', 'ow-when' + (left <= 3 ? ' is-warn' : ''), x.next_charge_on ? '次期扣款日 ' + str(x.next_charge_on) + '，剩 ' + left + ' 天' : '沒有次期')));
+        const b = h('button', { class: 'btn ow-auto-stopped', type: 'button' }, '已在藍新終止');
+        b.addEventListener('click', () => { O.dialog({ title: '已在藍新終止', who: str(x.email), from: b,
+          lines: ['請先在藍新後台終止委託 ' + str(x.period_no) + '，再按記下。'],
+          fields: [{ name: 'note', label: '備註', type: 'text', maxlength: 200, check: need }], ok: '記下已終止',
+          confirmTwice: () => '確定記下', submit: v => act('owner_mark_gateway_stopped', { p_sub: x.id, p_note: str(v.note).trim() }) }); });
+        li.append(h('div', { class: 'ow-item-act' }, b));
+        return li;
+      }) : text('p', 'ow-msg bad', sq.message);
+      if (stop) out.push(h('section', { class: 'ow-sec ow-stops' }, text('h3', 'ow-sec-h', '待停扣'),
+        text('p', 'ow-ov-sub', '請在次期扣款日前一天以前到藍新後台終止委託，再按「已在藍新終止」。'), stop));
+      out.push(subsSection(subs, auto));
+      const ms = arr(mails.ok && isObj(mails.data) ? mails.data.rows : null);
+      if (!mails.ok || ms.length) {
+        out.push(h('section', { class: 'ow-sec ow-mails' }, text('h3', 'ow-sec-h', '通知信'), mails.ok ? items(ms, m => {
+          const b = h('button', { class: 'btn ow-mail-retry', type: 'button' }, '重寄');
+          b.addEventListener('click', async () => { b.disabled = true; const x = await act('owner_mail_retry', { p_id: m.id }); if (!x.ok) { b.disabled = false; say(x.message, 'bad'); } });
+          return h('li', { class: 'ow-item' }, h('div', { class: 'ow-item-top' }, text('span', 'ow-item-text', MAIL_KIND[m.kind] || str(m.kind)),
+            text('span', 'ow-state', m.status === 'held' ? '暫停寄送' : '寄送失敗'), text('span', 'ow-when', O.shortTime(m.created_at)),
+            text('span', 'ow-method', str(m.last_error))), h('div', { class: 'ow-item-act' }, b));
+        }) : text('p', 'ow-msg bad', mails.message)));
+      }
+      return out;
+    }
+    function subsSection(subs, auto) {
+      const a = isObj(auto) ? auto : {};
+      const paused = a.new_paused === true;
+      const tog = h('button', { class: 'btn ow-auto-pause', type: 'button' }, paused ? '恢復受理新訂閱' : '暫停新訂閱');
+      tog.addEventListener('click', () => { O.dialog({ title: paused ? '恢復受理新訂閱' : '暫停新訂閱', from: tog,
+        lines: [paused ? '恢復後，可以再建立新的自動續訂。' : '暫停後，不受理新的自動續訂；已成立的照常扣款與入帳。'],
+        ok: paused ? '恢復' : '暫停', confirmTwice: () => '確定', submit: () => act('owner_set_auto_new_paused', { p_paused: !paused }) }); });
+      const head = h('div', { class: 'ow-ov-top' }, text('span', 'ow-state', '自動續訂開放：' + (a.renew_open === true ? '是' : '否') + '（要改請照上線步驟）'), tog);
+      const list = subs.ok ? items(arr(isObj(subs.data) ? subs.data.rows : null), x => {
+        const li = h('li', { class: 'ow-item' + (x.status === 'active' ? '' : ' is-off') },
+          h('div', { class: 'ow-item-top' }, mail(x.email), text('span', 'ow-item-text', plan(x)), text('span', 'ow-amount', '新臺幣' + str(x.amount) + '元'),
+            text('span', 'ow-state', (AUTO_STATUS[x.status] || str(x.status)) + (x.end_reason ? '：' + (END_REASON[x.end_reason] || str(x.end_reason)) : '')),
+            text('span', 'ow-when', x.next_charge_on ? '次期扣款日 ' + str(x.next_charge_on) : '')),
+          text('p', 'ow-ov-line', '錨點 ' + (x.anchor_at ? O.shortTime(x.anchor_at) : '無') + '　已扣 ' + (Number(x.charged) || 0) + '／' + (x.auth_times == null ? '無' : x.auth_times)
+            + ' 期　卡末四碼 ' + (str(x.card4) || '無') + '　扣款前通知 ' + (str(x.last_notice) || '無')));
+        if (x.status === 'active') {
+          const c = h('button', { class: 'btn ow-auto-cancel', type: 'button' }, '代為終止');
+          c.addEventListener('click', () => { O.dialog({ title: '代為終止（使用者寄信）', who: str(x.email), from: c,
+            lines: ['收信時間是信件到達客服信箱的時間；收信時間之後扣到的期全額返還。'],
+            fields: [{ name: 'at', label: '收信時間（例：2026-12-05 10:03）', type: 'text', maxlength: 16,
+              check: v => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(str(v).trim()) ? '' : '請照例子寫收信時間。') },
+            { name: 'note', label: '備註', type: 'text', maxlength: 200, check: need }],
+            ok: '代為終止', danger: true, confirmTwice: () => '確定終止',
+            submit: v => act('owner_cancel_subscription', { p_sub: x.id, p_received_at: str(v.at).trim().replace(' ', 'T') + ':00+08:00', p_note: str(v.note).trim() }) }); });
+          const st = h('button', { class: 'btn ow-auto-siteStop', type: 'button' }, '停止提供');
+          st.addEventListener('click', () => { O.dialog({ title: '停止提供自動續訂', who: str(x.email), from: st,
+            lines: ['一般情形：次期扣款日 7 日前通知，扣款日起不再扣款。主管機關要求：立即終止。'],
+            fields: [{ name: 'auth', label: '主管機關要求', type: 'checkbox' }, { name: 'note', label: '備註', type: 'text', maxlength: 200, check: need }],
+            ok: '停止提供', danger: true, confirmTwice: () => '確定停止',
+            submit: v => act('owner_stop_subscription', { p_sub: x.id, p_authority: v.auth === true, p_note: str(v.note).trim() }) }); });
+          li.append(h('div', { class: 'ow-item-act' }, c, st));
+        }
+        return li;
+      }) : text('p', 'ow-msg bad', subs.message);
+      return h('section', { class: 'ow-sec ow-autos' }, text('h3', 'ow-sec-h', '自動續訂'), head, list || text('p', 'ow-empty-line', '還沒有自動續訂'));
     }
 
     /* 待退款(owner_refund_queue,期限早的在前)。沒有申請時這段不出現;讀不到就寫原因 */

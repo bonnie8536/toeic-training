@@ -357,7 +357,8 @@
   }
   /* ---------- 使用紀錄與退款申請 ---------- */
   const REFUND_REASON = { unused: '尚未開始使用，使用者申請', account_deleted: '刪除帳號', role_changed: '改為學生',
-    upgrade: '升級名額，比例返還', owner: '站長登記', not_applied: '已收款未開通' };
+    upgrade: '升級名額，比例返還', owner: '站長登記', not_applied: '已收款未開通',
+    after_cancel: '終止後仍扣款', no_notice: '未依約通知即扣款', duplicate: '重複成立' };
   function pageNameOf(what) { const L = window.LEGAL; return (L && typeof L.pageName === 'function' && L.pageName(what)) || str(what); }
   /* 「12/03 20:15」(臺北時間) */
   function shortTime(iso) { const p = ymd(iso); return p ? two(p.m) + '/' + two(p.d) + ' ' + two(p.hh) + ':' + two(p.mi) : ''; }

@@ -161,6 +161,16 @@ T['K7 程度調整:有變的科一列(不可點)、ⓘ 開說明面板七行;都
   eq([e.sheets[0].opt.title, e.sheets[0].el.querySelectorAll('p').length], ['程度調整', 7]);
   eq([e.W.calibNotice({ listening: null, reading: null }), e.W.calibNotice(null)], [null, null]);
 };
+T['K7b 程度調整說明:進階課程開著(LESSON_DATA.advanced())用 linesAdv,關著與沒載 LESSON_DATA 照舊'] = () => {
+  const lines = (adv) => {
+    const e = env();
+    if (adv !== undefined) e.ctx.LESSON_DATA = { advanced: () => adv };
+    e.W.calibNotice({ listening: ['threshold', 'advanced'], reading: null }).querySelector('.lsn-info').click();
+    return e.sheets[0].el.querySelectorAll('p').map((p) => p.textContent);
+  };
+  const C = env().ctx.LESSON_CORE.TEXT.calib;
+  eq([lines(undefined), lines(false), lines(true)], [C.lines, C.lines, C.linesAdv]);
+};
 T['K8 獨立小檢核的結果:結算卡(第 n 堂、大字小檢核、鵜鶘 happy、繼續回課程總覽,沒有點心的 earnId);下面直接接判定清單,沒有同名標題'] = () => {
   const e = env(), list = e.doc.createElement('ul');
   const r = e.W.soloResult(4, [list]);

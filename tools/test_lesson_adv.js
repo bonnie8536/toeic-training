@@ -144,6 +144,15 @@ T['選題 ctx:開著時 levelAware 是 true(預留題也帶);關著時沒有這�
   assert.ok(on.n > 0 && off.n > 0);
 };
 
+T['新帳號一天一堂:開關開著、課表有進階、註冊未滿 7 天時 unlockOpt 給 dailyMax 1;其他(關著、門檻、註冊滿 7 天、不知道註冊時間)不給'] = () => {
+  const made = (days) => new Date((NOW - days * 86400) * 1000).toISOString();
+  const opt = (o, lv, created) => { const e = env(o); e.ctx.CLOUD.user.created_at = created; return e.D.unlockOpt(lv); };
+  const TTx = { listening: 'threshold', reading: 'threshold' }, AT = { listening: 'advanced', reading: 'threshold' };
+  eq([opt({ advanced: true }, AA, made(3)), opt({ advanced: true }, AT, made(6.9)), opt({ advanced: true }, AA, made(8)), opt({ advanced: true }, TTx, made(1)),
+    opt({}, AA, made(1)), opt({ advanced: true }, AA, undefined)], [{ dailyMax: 1 }, { dailyMax: 1 }, {}, {}, {}, {}]);
+  eq(env().ctx.LESSON_CORE.TEXT.empty.limitNew, '註冊滿 7 天後，每天可以上 2 堂');
+};
+
 T['頁面:載了 js/lesson-data.js 或 js/lesson-home.js 的頁,一定先載 js/packs-config.js(開關每一頁一致)'] = () => {
   const pages = fs.readdirSync(K.REPO).filter((f) => /\.html$/.test(f));
   const bad = [];

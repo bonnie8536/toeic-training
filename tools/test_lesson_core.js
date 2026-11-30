@@ -495,6 +495,18 @@ T['currentLevels:那一堂的進度 → 本期最近開始的一堂 → plan.pac
   eq(C.currentNo({ plan: { term: 1 } }), { no: 1 });
 };
 
+T['adminText:教師後台「目前堂號」的字;上進階課表的學生多寫級別,入門、門檻照舊只寫第 n 堂'] = () => {
+  const lv = (a, b) => ({ listening: a, reading: b }), pk = (a, b) => ({ listening: 'pack-' + a + '-v1', reading: 'pack-' + b + '-v1' });
+  const done = (l) => ({ startedAt: 1, doneAt: 2, levels: l });
+  eq([C.adminText({}), C.adminText({ plan: { term: 1 } }), C.adminText({ plan: { term: 1 }, les_t1_01: { startedAt: 1, doneAt: null } })], ['—', '第 1 堂', '第 1 堂']);
+  eq(C.adminText({ plan: { term: 1, packs: pk('advanced', 'advanced') }, les_t1_01: done(lv('advanced', 'advanced')), les_t1_02: done(lv('advanced', 'advanced')) }), '第 3 堂　進階');
+  eq(C.adminText({ plan: { term: 1, packs: pk('advanced', 'threshold') } }), '第 1 堂　聽力進階');
+  eq(C.adminText({ plan: { term: 1, packs: pk('threshold', 'threshold') }, les_t1_01: done(lv('threshold', 'threshold')) }), '第 2 堂');
+  const all = { plan: { term: 1, packs: pk('advanced', 'advanced') } };
+  for (let n = 1; n <= 24; n++) all[P.lessonKey(1, n)] = { doneAt: 1 };
+  eq(C.adminText(all), '完成');
+};
+
 T['wordEntry:文章字、動詞、片語 → { base, en, pos, zh };找不到回 null'] = () => {
   const maps = {
     articles: new Map([['art-1', { vocab: [{ base: 'quarterly', pos: 'adj.', zh: '每季的' }] }]]),

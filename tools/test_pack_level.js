@@ -132,6 +132,16 @@ T['L6 小檢核的預留題:reserveFor 的 ctx 帶 levelAware 時預留題也照
   return off.ids.length + ' 題';
 };
 
+T['L7 每天堂數:unlockState 的 dailyMax 有給就照它(新帳號的進階學生一天 1 堂),沒給是 2'] = () => {
+  const C = sandbox(), P = C.PACK_CORE;
+  const PACKS = { entry: JSON.parse(read('data/packs/pack_entry.json')), threshold: JSON.parse(read('data/packs/pack_threshold.json')) };
+  const TT = { listening: 'threshold', reading: 'threshold' }, today = P.dayOf(NOW);
+  const done1 = Object.assign(P.newState(P.compose(PACKS, TT, 1), NOW), { doneAt: NOW + 10 });
+  const st = (opt) => P.unlockState(Object.assign({ packs: PACKS, levels: TT, states: { 1: done1 }, today }, opt)).lessons[1].status;
+  assert.deepStrictEqual([st({}), st({ dailyMax: 2 }), st({ dailyMax: 1 })], ['open', 'open', 'daily_limit']);
+  return 'ok';
+};
+
 (async () => {
   let pass = 0;
   const names = Object.keys(T);

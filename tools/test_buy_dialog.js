@@ -486,15 +486,17 @@ const cases = {
     const ok = cmp(r.listen, [1, 1]) && r.during && r.after && r.mine && cmp(r.backListen, [0, 0]) && r.backUntouched && cmp(r.again, [1, 1]) && r.again2 && r.closed;
     return { ok, detail: JSON.stringify(r) };
   },
-  '自動續訂不能選(伺服器 auto_allowed 是理由代碼):選項停用並記代碼、不放字;兩個選項都不預選;換到可以的項目恢復;送出時帶同意框的扣款日': async () => {
+  '自動續訂不能選(伺服器 auto_allowed 是理由代碼):選項停用並記代碼、選項正下方放 LEGAL.autoBlocked 的指示句;兩個選項都不預選;換到可以的項目恢復;送出時帶同意框的扣款日': async () => {
     const t = acc({ auto_allowed: { student: 'plan_active', teacher10: true, teacher30: true, teacher60: true } });
     const L = open({ auto: true, access: t });
     const a = modeRadio(L.box, 'auto'), s = modeRadio(L.box, 'single');
-    const before = L.box.textContent;
-    const r0 = { dis: a.disabled, why: a.getAttribute('data-reason'), ac: a.checked, sc: s.checked };
+    const whyNode = L.box.byClass('buy-opt-why')[0];
+    const r0 = { dis: a.disabled, why: a.getAttribute('data-reason'), ac: a.checked, sc: s.checked,
+      text: whyNode && !whyNode.hidden ? whyNode.textContent : null };
     const LT = open({ auto: true, access: t }, 'teacher');
     const at = modeRadio(LT.box, 'auto');
-    const r1 = { dis: at.disabled, why: at.getAttribute('data-reason') };
+    const tw = LT.box.byClass('buy-opt-why')[0];
+    const r1 = { dis: at.disabled, why: at.getAttribute('data-reason'), hid: !tw || tw.hidden === true };
     /* 可以選的時候:送出 { mode: auto, ..., charge_day: 臺北 26 日 } */
     const L2 = open({ auto: true, access: acc({ auto_allowed: { student: true } }) });
     await tick(modeRadio(L2.box, 'auto'));
@@ -505,13 +507,29 @@ const cases = {
     const old = open({ auto: true, access: acc({}) });
     const checks = [
       r0.dis === true && r0.why === 'plan_active' && r0.ac === false && r0.sc === false,
-      L.box.textContent === before && !/plan_active/.test(L.box.textContent),
-      r1.dis === false && r1.why === null,
+      r0.text === '請於目前之方案或本站贈送之使用期限屆滿後，再選擇自動續訂。' && !/plan_active/.test(L.box.textContent),
+      r1.dis === false && r1.why === null && r1.hid,
       !!sent && sent.mode === 'auto' && sent.charge_day === 26 && cmp(sent.consents, ['exclusion_auto', 'terms', 'auto_renew', 'age_auto']),
       modeRadio(L3.box, 'auto').disabled === false,
       modeRadio(old.box, 'auto').disabled === false,
     ];
     return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ r0, r1, sent }) };
+  },
+  '自動續訂不能選的各種理由:指示句逐字;自動續訂中的「『我的』頁面」連到 me.html;不認得的理由用其他情形那一句': async () => {
+    const want = { auto_active: '本方案已有自動續訂，請至『我的』頁面查看。', auto_pending: '自動續訂付款處理中，請於30分鐘後再試。',
+      teacher_active: '請於目前之方案或本站贈送之使用期限屆滿後，再選擇自動續訂。', email_long: '帳號之電子郵件地址超過50字，請選擇單次購買。',
+      paused: '自動續訂暫停受理，請選擇單次購買。', closed: '自動續訂暫停受理，請選擇單次購買。', owner: '本帳號無法選擇自動續訂，請選擇單次購買。',
+      no_end: '本帳號無法選擇自動續訂，請選擇單次購買。' };
+    const got = {};
+    let link = null;
+    for (const k of Object.keys(want)) {
+      const L = open({ auto: true, access: acc({ auto_allowed: { student: k } }) });
+      const w = L.box.byClass('buy-opt-why')[0];
+      got[k] = w && !w.hidden ? w.textContent : null;
+      if (k === 'auto_active' && w) { const an = w.find(n => n.tagName === 'A')[0]; link = an ? [an.getAttribute('href'), an.textContent] : null; }
+    }
+    const checks = [Object.keys(want).every(k => got[k] === want[k]), !!link && link[0] === 'me.html' && link[1] === '『我的』頁面'];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ got, link }) };
   },
   '自動續訂送出後伺服器回扣款日已變(charge_day_changed):回第一畫面、勾選清空;其他錯誤照舊留在確認畫面': async () => {
     const err = Object.assign(new Error('暫時無法建立付款'), { code: 'charge_day_changed' });

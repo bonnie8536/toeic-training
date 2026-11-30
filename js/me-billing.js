@@ -11,7 +11,8 @@
    - 自動續訂區(放在最上面):只有 PAID_AUTO_UI 打開,或使用權 my_access.auto 不是 null 時才讀 CLOUD.mySubscriptions();
      兩個都不成立就不多送任何請求。自動續訂中的每一張:方案、次期扣款資訊(LEGAL.autoNext)、終止自動續訂之效果、
      「終止自動續訂」(描邊)→ 確認(LEGAL.cancel.confirm,「確認終止」「取消」)→ 換成終止完成文字並重新讀。
-     已終止或已結束、當期還沒屆滿的:只寫終止完成的文字(使用者終止寫全文;其他事由寫前兩句)。 */
+     次期扣款日 9 日前 0 時起至扣款日 24 時止,最上面放扣款前通知(LEGAL.preNotice 四款與解除及退款、開始使用之說明)。
+     使用者自己終止、當期還沒屆滿的:只寫終止完成的文字;其他事由結束的不放(事由與屆滿以電子郵件通知)。 */
 (function () {
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const VERSION_RE = /^terms-\d{4}-\d{2}-\d{2}$/;
@@ -197,14 +198,32 @@
     const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) : null;
     return m ? Number(m[1]) + '年' + Number(m[2]) + '月' + Number(m[3]) + '日' : '';
   }
-  /* 已終止或已結束的那一張:終止日期時間與當期(已付各期最後一期)屆滿日 */
+  /* 使用者自己終止的那一張:終止日期時間與當期(已付各期最後一期)屆滿日。
+     其他事由(扣款失敗、升級、停止提供等)的終止,事由與屆滿以電子郵件通知,這裡不借用終止完成的字(回空字串) */
   function doneText(s) {
-    const G = L(), at = G.startText(s.cancelled_at || s.ended_at || ''), end = G.endDate(s.current_end || '');
-    if (!at || !end) return '';
-    if (s.status === 'cancelled') return G.cancel.done(at, end);
-    return '自動續訂已於' + at + '終止。當期使用期間至' + end + '24時止。';
+    const G = L(), at = G.startText(s.cancelled_at || ''), end = G.endDate(s.current_end || '');
+    if (s.status !== 'cancelled' || !at || !end) return '';
+    return G.cancel.done(at, end);
   }
-  function autoBlock(s, C, redraw) {
+  /* 扣款前通知:次期扣款日 9 日前 0 時(臺北)起至扣款日 24 時止顯示(服務條款第十三條之二第一項四款) */
+  const PRE_FROM_MS = 9 * 864e5;
+  function preNotice(s, now) {
+    const G = L(), P = G && G.preNotice;
+    const m = typeof s.next_charge_on === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.next_charge_on) : null;
+    if (!P || !m) return null;
+    const mid = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - 8 * 3600e3;
+    if (!(now >= mid - PRE_FROM_MS && now < mid + 864e5)) return null;
+    const start = G.startText(s.next_starts_at || ''), end = G.endDate(s.next_ends_at || '');
+    if (!start || !end) return null;
+    const used = s.current_first_use_at ? G.startText(s.current_first_use_at) : '';
+    const sec = h('div', { class: 'me-auto-pre' }, h('p', { class: 'me-bill-h' }, P.title));
+    [P.charge(ymdText(s.next_charge_on), s.amount), P.span(start, end), P.how, used ? P.used(used) : P.unused]
+      .forEach(t => sec.append(h('p', { class: 'me-pay-line' }, t)));
+    G.withdraw.concat([G.withdrawAuto, G.startUse[s.kind === 'teacher' ? 'teacher' : 'student']])
+      .forEach(t => sec.append(h('p', { class: 'me-pay-line' }, t)));   // 通知的第四款:跟其他款同字級、墨色
+    return sec;
+  }
+  function autoBlock(s, C, redraw, now) {
     const G = L();
     const box = h('div', { class: 'me-bill-sec me-auto' });
     box.append(h('p', { class: 'me-bill-h' }, '自動續訂（每月自動扣款）　' + planName({ item: s.kind, seats: s.seats })));
@@ -213,6 +232,8 @@
       if (t) box.append(h('p', { class: 'me-pay-line' }, t));
       return box;
     }
+    const pre = preNotice(s, now);
+    if (pre) box.append(pre);
     const next = ymdText(s.next_charge_on);
     if (next) box.append(h('p', { class: 'me-pay-line' }, G.autoNext(next, s.amount)));
     box.append(h('p', { class: 'me-pay-law' }, G.cancelEffect));
@@ -241,7 +262,8 @@
       ui.msg.hidden = false;
     }
   }
-  async function autoSection(C, redraw) {
+  /* 自動續訂中的,與使用者自己終止而當期還沒屆滿的(其他事由結束的不放) */
+  async function autoSection(C, redraw, now) {
     if (!wantAuto(C) || typeof C.mySubscriptions !== 'function' || !L()) return null;
     let list;
     try {
@@ -249,9 +271,9 @@
     } catch (e) {
       return h('p', { class: 'me-bill-msg bad', role: 'alert' }, '讀取失敗，請重新整理。');
     }
-    const subs = (Array.isArray(list) ? list : []).filter(x => isObj(x) && x.id && (x.status === 'active' || x.current_open === true));
+    const subs = (Array.isArray(list) ? list : []).filter(x => isObj(x) && x.id && (x.status === 'active' || (x.status === 'cancelled' && x.current_open === true)));
     if (!subs.length) return null;
-    return h('div', { class: 'me-autos' }, subs.map(s => autoBlock(s, C, redraw)));
+    return h('div', { class: 'me-autos' }, subs.map(s => autoBlock(s, C, redraw, now)));
   }
 
   /* panel:展開的那一格;C:CLOUD;lines:paywall 的 billingLines */
@@ -265,7 +287,8 @@
       console.warn('付款紀錄改用舊的讀法：', e);
     }
     if (isObj(d)) {
-      const auto = await autoSection(C, () => { fill(panel, C, lines); });
+      const sn = Date.parse(d.server_now);
+      const auto = await autoSection(C, () => { fill(panel, C, lines); }, isFinite(sn) ? Math.max(sn, Date.now()) : Date.now());
       draw(panel, d, C, lines);
       if (auto) panel.prepend(auto);
       return;

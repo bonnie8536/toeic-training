@@ -427,7 +427,28 @@ const cases = {
     ];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify(on.texts).slice(0, 300) };
   },
-  '學生方案自動續訂中:學生組不放按鈕(也不放字);老師方案自動續訂中,老師組照樣放名額較多的按鈕': async () => {
+  '學生方案自動續訂中:學生組不放按鈕,放 LEGAL.autoBlocked.pricing 那一句並連到「我的」頁;頁面沒有 LEGAL(舊價格頁)時整組不放': async () => {
+    const base = { active: true, source: 'paid', until: '2026-12-08T01:00:00Z', paid_through: '2026-12-08T01:00:00Z', trial_until: null, server_now: '2026-11-05T00:00:00Z',
+      teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null,
+      auto: { student: { next_charge_on: '2026-12-07', amount: 199 } } };
+    const { K, ctx } = load(makeWorld({ allOnSale: true }));
+    const s1 = K.slotFor('student', { signedIn: true, access: base });
+    const g1 = K.groupsFor({ paidUi: true, signedIn: true, access: base }).join();
+    const D = domLoad({ allOnSale: true });
+    const box = D.K.buySlot('student', true, s1, false);
+    const note = box.find(n => /pricing-buy-note/.test(n.className || ''))[0];
+    const a = note && note.find(n => n.tagName === 'A')[0];
+    const btns = box.find(n => n.tagName === 'BUTTON').length;
+    const saved = ctx.LEGAL;
+    ctx.LEGAL = undefined;
+    const s0 = K.slotFor('student', { signedIn: true, access: base });
+    ctx.LEGAL = saved;
+    const checks = [!!s1 && s1.button === false && s1.note === '學生方案自動續訂中，請至『我的』頁面管理。' && s1.link === 'me.html', /student/.test(g1),
+      !!note && note.textContent === '學生方案自動續訂中，請至『我的』頁面管理。', !!a && a.getAttribute('href') === 'me.html' && a.textContent === '『我的』頁面',
+      btns === 0, s0 === null];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ s1, g1 }) };
+  },
+  '學生方案自動續訂中:學生組不放購買按鈕;老師方案自動續訂中,老師組照樣放名額較多的按鈕': async () => {
     const base = { active: true, source: 'paid', until: '2026-12-08T01:00:00Z', paid_through: '2026-12-08T01:00:00Z', trial_until: null, server_now: '2026-11-05T00:00:00Z',
       teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null };
     const { K } = load(makeWorld({ allOnSale: true }));
@@ -438,7 +459,7 @@ const cases = {
     const s1 = K.slotFor('student', { signedIn: true, access: stu });
     const t1 = K.slotFor('teacher', { signedIn: true, access: tea });
     const s0 = K.slotFor('student', { signedIn: true, access: base });
-    const checks = [s1 === null, !!t1 && t1.button === true, K.teacherSkus(tea).join() === 'teacher30_month,teacher30_year,teacher60_month,teacher60_year',
+    const checks = [!!s1 && s1.button === false, !!t1 && t1.button === true, K.teacherSkus(tea).join() === 'teacher30_month,teacher30_year,teacher60_month,teacher60_year',
       !!s0 && s0.button === true, K.slotFor('student', { signedIn: true, access: Object.assign({}, base, { auto: null }) }).button === true];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ s1, t1 }) };
   },

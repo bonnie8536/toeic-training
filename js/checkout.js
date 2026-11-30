@@ -114,8 +114,11 @@
     const btn = note => ({ button: true, note: note || null });
     if (group === 'student') {
       if (!signedIn) return btn();
-      if (autoActive(a, 'student')) return null;   // 學生方案自動續訂中:不能另行單次購買
-
+      /* 學生方案自動續訂中:不能另行單次購買,不放按鈕,放 LEGAL.autoBlocked.pricing 那一句並連到「我的」頁(頁面沒有 LEGAL 就整組不放) */
+      if (autoActive(a, 'student')) {
+        const AB = isObj(window.LEGAL) && isObj(window.LEGAL.autoBlocked) ? window.LEGAL.autoBlocked : null;
+        return AB ? { button: false, note: AB.pricing, link: 'me.html' } : null;
+      }
       if (unlimitedStudent(a)) return { button: false, note: SAY.freeStudent };
       if (a && a.teacher_active === true && a.is_owner !== true) return btn(SAY.byTeacher);
       if (a && a.active === true && a.source === 'class') return btn(SAY.byClass);
@@ -511,13 +514,23 @@
   function buySlot(group, signedIn, slot, solid) {
     const s = slot || { button: true, note: null };
     const box = h('div', { class: 'pricing-buy' });
-    if (s.note) box.append(h('p', { class: 'pricing-buy-note' }, s.note));
+    if (s.note && s.link) box.append(linkNote(h('p', { class: 'pricing-buy-note' }), s.note, s.link));
+    else if (s.note) box.append(h('p', { class: 'pricing-buy-note' }, s.note));
     if (s.button) {
       const btn = h('button', { class: (solid === false ? 'btn' : 'btn primary') + ' pricing-buy-btn', type: 'button' }, signedIn ? GROUPS[group].title : '登入後購買');
       btn.addEventListener('click', () => { if (signedIn) buyDialog(group, btn); else openLogin(); });
       box.append(btn);
     }
     return box;
+  }
+
+  /* 說明句裡的「『我的』頁面」換成連結(LEGAL.autoBlocked.link);找不到那幾個字就整句照文字放 */
+  function linkNote(p, text, href) {
+    const L = window.LEGAL, key = L && isObj(L.autoBlocked) ? L.autoBlocked.link : '';
+    const i = key ? text.indexOf(key) : -1;
+    if (i < 0) { p.append(text); return p; }
+    p.append(text.slice(0, i), h('a', { href }, key), text.slice(i + key.length));
+    return p;
   }
 
   function place(main, group, signedIn, slot, solid) {

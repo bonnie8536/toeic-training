@@ -239,14 +239,14 @@ const cases = {
     const q = L.asked[0] || {};
     const checks = [
       !no.rpcs.some(r => /cancel/.test(r)),
-      q.body === '終止自動續訂後，本站不再為使用者購買次期方案。當期使用期間至2027年2月26日24時止，使用者得使用至屆滿。終止後仍有扣款者，本站全額返還。',
+      q.body === '使用者點選『確認終止』時，自動續訂即告終止。終止後，本站不再為使用者購買次期方案。當期使用期間至2027年2月26日24時止，使用者得使用至屆滿。終止後仍有扣款者，本站全額返還。',
       q.ok === '確認終止' && q.cancel === '取消',
       L.rpcs.includes('cancel_my_subscription:s1'),
       L.rpcs.filter(r => r === 'my_subscriptions').length === 2,
     ];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ q, rpcs: L.rpcs }) };
   },
-  'A4 已終止、當期還沒屆滿:使用者終止寫終止完成全文;其他事由寫前兩句;讀取失敗寫讀取失敗': async () => {
+  'A4 已終止、當期還沒屆滿:使用者終止寫終止完成全文;其他事由(扣款失敗等)不放區塊、不借用終止完成的字;讀取失敗寫讀取失敗': async () => {
     const base = { id: 's1', kind: 'student', amount: 199, current_end: '2027-01-26T16:00:00Z', current_open: true };
     const L = await draw({ data: data(STUDENT), auto: true, subs: [Object.assign({ status: 'cancelled', cancelled_at: '2026-12-05T02:03:00Z' }, base),
       Object.assign({ status: 'ended', ended_at: '2026-12-26T00:00:00Z', end_reason: 'charge_failed' }, base, { id: 's2' })] });
@@ -254,11 +254,28 @@ const cases = {
     const F = await draw({ data: data(STUDENT), auto: true, subsFail: true });
     const checks = [
       t[0] === '自動續訂已於2026年12月5日10時3分終止。當期使用期間至2027年1月26日24時止。終止後仍有扣款者，本站不開通該期方案，並於知悉之次日起15日內全額返還，使用者無須申請。',
-      t[1] === '自動續訂已於2026年12月26日8時0分終止。當期使用期間至2027年1月26日24時止。',
+      t.length === 1 && L.M.doneText(Object.assign({ status: 'ended', ended_at: '2026-12-26T00:00:00Z' }, base)) === '',
       L.panel.byText('終止自動續訂').length === 0,
       /讀取失敗，請重新整理。/.test(F.panel.textContent) && F.panel.byClass('me-pay').length === 1,
     ];
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify(t) };
+  },
+  'A6 扣款前通知:次期扣款日 9 日前 0 時起顯示四款(扣款日與金額、次期使用期間、終止方式、當期使用情形)與解除及退款、開始使用之說明;之前不顯示': async () => {
+    const sub = { id: 's1', kind: 'student', seats: null, amount: 199, status: 'active', next_charge_on: '2026-12-10', current_end: '2026-12-09T16:00:00Z',
+      next_starts_at: '2026-12-09T16:00:00Z', next_ends_at: '2027-01-09T16:00:00Z', current_first_use_at: '2026-12-02T03:04:00Z' };
+    const L = await draw({ data: data(STUDENT), auto: true, subs: [sub] });
+    const pre = L.panel.byClass('me-auto-pre')[0];
+    const t = pre ? pre.find(n => n.tagName === 'P').map(n => n.textContent) : [];
+    const G = L.G;
+    const want = ['扣款前通知', '扣款日及扣款金額：2026年12月10日，新臺幣199元。', '次期使用期間：2026年12月9日24時起至2027年1月9日24時止。',
+      '終止自動續訂之方式：得隨時於本頁點選『終止自動續訂』，或以電子郵件寄至rushuplanguage@gmail.com，通知本站終止自動續訂。',
+      '當期使用情形：已於2026年12月2日11時4分開始使用。'].concat(G.withdraw, [G.withdrawAuto, G.startUse.student]);
+    const U = await draw({ data: data(STUDENT), auto: true, subs: [Object.assign({}, sub, { current_first_use_at: null })] });
+    const ut = U.panel.byClass('me-auto-pre')[0] ? U.panel.byClass('me-auto-pre')[0].find(n => n.tagName === 'P').map(n => n.textContent) : [];
+    const E = await draw({ data: data(STUDENT), auto: true, subs: [Object.assign({}, sub, { next_charge_on: '2026-12-13' })] });
+    const checks = [JSON.stringify(t) === JSON.stringify(want), ut[4] === '當期使用情形：尚未開始使用。', E.panel.byClass('me-auto-pre').length === 0,
+      pre && L.panel.byClass('me-auto')[0].byText('終止自動續訂').length === 1];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify(t).slice(0, 300) };
   },
   'A5 使用權說有自動續訂(PAID_AUTO_UI 關著也一樣)就讀委託;沒有自動續訂的委託不放區塊': async () => {
     const L = await draw({ data: data(STUDENT), access: { auto: { student: { next_charge_on: '2027-01-26' } } }, subs: [] });

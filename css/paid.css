@@ -12,6 +12,10 @@
 .me-pay-act .me-bill-msg { white-space: pre-line; }
 .me-pay-confirm > span { display: block; }
 
+/* 自動續訂區的扣款前通知(次期扣款日 9 日前起):跟下面的次期扣款資訊用細線隔開 */
+.me-auto-pre { margin: 0 0 10px; padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+.me-auto-pre .me-bill-h { margin-bottom: 4px; }
+
 /* 解除及退款之說明(整個區塊最後一次) */
 .me-pay-legal { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
 .me-pay-law { margin: 0 0 6px; font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); overflow-wrap: anywhere; }
@@ -21,6 +25,9 @@
    確認畫面最後的收合區(details):標題跟內文同一個字級,保留瀏覽器原生的展開三角形,不做成按鈕樣式 */
 .buy-modes { margin-bottom: 2px; }
 .buy-mode-h { padding: 0; margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+/* 自動續訂選項停用時,選項正下方的指示句(對齊選項文字) */
+.buy-opt-why { margin: -2px 0 2px 28px; font-size: 14px; line-height: 1.6; color: var(--ink-soft); overflow-wrap: anywhere; }
+.buy-opt-why[hidden] { display: none; }
 .buy-body { display: grid; gap: 8px; }
 .buy-line, .buy-law { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 /* 解除及退款之說明、開始使用之說明(.buy-law)是排除七日內解除契約的告知,跟其他行同字級、墨色,不以小字、淡字顯示 */

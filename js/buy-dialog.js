@@ -186,9 +186,25 @@
       input.addEventListener('change', () => { if (input.checked) onPick(v); });
       return input;
     });
+    /* 自動續訂不能選時,選項正下方的指示句(gate 填字;平常藏起來) */
+    const why = h('p', { class: 'buy-opt-why', id: 'buy-auto-why' });
+    why.hidden = true;
+    const labels = radios.map(r => h('label', { class: 'buy-opt' }, r, h('span', { class: 'buy-opt-name' }, T().modes[r.getAttribute('value')])));
     const el = h('fieldset', { class: 'buy-opts buy-modes' }, h('legend', { class: 'buy-mode-h' }, T().modeLegend),
-      h('div', { class: 'buy-opt-list' }, radios.map(r => h('label', { class: 'buy-opt' }, r, h('span', { class: 'buy-opt-name' }, T().modes[r.getAttribute('value')])))));
-    return { el, radios };
+      h('div', { class: 'buy-opt-list' }, labels[0], why, labels.slice(1)));
+    return { el, radios, why };
+  }
+  /* 理由代碼 → 條文的指示句(LEGAL.autoBlocked);「『我的』頁面」那幾個字連到 me.html */
+  const WHY_KEY = { plan_active: 'plan', teacher_active: 'plan', auto_active: 'active', auto_pending: 'pending', email_long: 'email', paused: 'paused', closed: 'paused' };
+  function fillWhy(p, code) {
+    const AB = G() && isObj(G().autoBlocked) ? G().autoBlocked : null;
+    p.replaceChildren();
+    if (!code || !AB) { p.hidden = true; return; }
+    const text = AB[WHY_KEY[code] || 'other'];
+    const i = text.indexOf(AB.link);
+    if (i < 0) p.append(text);
+    else p.append(text.slice(0, i), h('a', { href: 'me.html' }, AB.link), text.slice(i + AB.link.length));
+    p.hidden = false;
   }
   /* 這個項目能不能選自動續訂:伺服器 my_access.auto_allowed 的那一級是 true 才可以;是理由代碼就不行(回代碼)。
      舊資料庫沒有 auto_allowed 時不擋(伺服器建單時會再檢查) */
@@ -241,6 +257,8 @@
       const why = autoReason(st.item, o.access);
       modes.radios[0].disabled = !!why;
       if (why) modes.radios[0].setAttribute('data-reason', why); else modes.radios[0].removeAttribute('data-reason');
+      if (why) modes.radios[0].setAttribute('aria-describedby', 'buy-auto-why'); else modes.radios[0].removeAttribute('aria-describedby');
+      fillWhy(modes.why, why);
       if (why && st.mode === 'auto') { st.mode = null; st.ticked.clear(); modes.radios[0].checked = false; }
     };
     const draw = () => {

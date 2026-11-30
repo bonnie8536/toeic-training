@@ -21,8 +21,12 @@ const REPO = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const exists = (f) => fs.existsSync(path.join(REPO, f));
 const json = (f) => JSON.parse(read(f));
-const PACKS = { entry: json('data/packs/pack_entry.json'), threshold: json('data/packs/pack_threshold.json') };
-const WORDS = { entry: json('data/packs/words_entry.json'), threshold: json('data/packs/words_threshold.json') };
+/* 進階包與進階字表檔案存在才讀;PACKS_LIVE 的進階是開放狀態、開到第 8 堂的複本(進階課程開關打開的測試用) */
+const PACKS = Object.assign({ entry: json('data/packs/pack_entry.json'), threshold: json('data/packs/pack_threshold.json') },
+  exists('data/packs/pack_advanced.json') ? { advanced: json('data/packs/pack_advanced.json') } : {});
+const WORDS = Object.assign({ entry: json('data/packs/words_entry.json'), threshold: json('data/packs/words_threshold.json') },
+  exists('data/packs/words_advanced.json') ? { advanced: json('data/packs/words_advanced.json') } : {});
+const PACKS_LIVE = Object.assign({}, PACKS, PACKS.advanced ? { advanced: Object.assign({}, PACKS.advanced, { status: 'live', liveThrough: 8 }) } : {});
 const POOL = json('data/packs/checkpoint_pool.json');
 const UID = '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
 const CPID = 'c' + UID.replace(/-/g, '');
@@ -164,6 +168,8 @@ function bare(file, extra) {
 
 const EE = { listening: 'entry', reading: 'entry' }, TT = { listening: 'threshold', reading: 'threshold' };
 const TE = { listening: 'threshold', reading: 'entry' }, ET = { listening: 'entry', reading: 'threshold' };
+const AA = { listening: 'advanced', reading: 'advanced' }, AT = { listening: 'advanced', reading: 'threshold' }, TA = { listening: 'threshold', reading: 'advanced' };
+const AE = { listening: 'advanced', reading: 'entry' }, EA = { listening: 'entry', reading: 'advanced' };
 const flush = () => new Promise((r) => setImmediate(r));
 
 /* 跑一組 { 名稱: 函式 },函式可以回 detail 字串;印 PASS／FAIL 與通過數,有失敗 exit 1 */
@@ -184,6 +190,6 @@ async function run(T) {
 }
 
 module.exports = {
-  REPO, read, exists, PACKS, WORDS, POOL, UID, CPID, DAY, DAY_MS, NOW, J, plain, eq,
-  CORE_FILES, BANK_FILES, cloudOf, storeOf, sessionOf, clockOf, env, bare, EE, TT, TE, ET, flush, run,
+  REPO, read, exists, PACKS, PACKS_LIVE, WORDS, POOL, UID, CPID, DAY, DAY_MS, NOW, J, plain, eq,
+  CORE_FILES, BANK_FILES, cloudOf, storeOf, sessionOf, clockOf, env, bare, EE, TT, TE, ET, AA, AT, TA, AE, EA, flush, run,
 };

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """技巧卡 data/tips.js（tools/merge_data.py 合併完題庫後呼叫；課程頁讀 window.TIP_CARDS）。
 來源 data/raw/tip_cards.json：{"v": 1, "cards": [...]}，每張卡 id、part、title、body、example、source，四個程度共用。
+之後加的卡放 data/tips_extra.json（同一個格式），接在原來源的卡後面；原來源的卡與順序不變。兩份的 id 不能重複。
 輸出只放這些欄位，照來源的順序；整份用 Object.freeze 凍結。
 產生時的檢查（不合格算硬錯誤，merge_data.py 不輸出任何檔）：
   id 照 tip-P<1–7>-<小寫英文與底線> 的格式、part 跟 id 的 Part 一致、id 不重複；
@@ -15,6 +16,7 @@
     從 Question: 那一行起顯示成題本印的題目與選項（題目也會播出，選項只印不播），前面的才標成聽到的句子。
   sentence（P5–P7）：全部是題本印的文字。
 單獨檢查：python tools/tips_build.py [來源檔]（預設 data/raw/tip_cards.json），加 --out 資料夾 會寫出 tips.js；有錯 exit 1。
+  --extra 檔 換掉接在後面的來源（預設 data/tips_extra.json，檔案不存在就只用原來源）。
 """
 import argparse
 import json
@@ -30,7 +32,8 @@ ID_RE = re.compile(r'tip-P([1-7])-[a-z]+(?:_[a-z]+)*')
 OPTION_RE = re.compile(r'\([A-D]\) \S')
 QUESTION = 'Question: '
 TITLE_MAX, BODY_MAX, ZH_MAX = 16, 150, 40
-HEAD = ('/* 技巧卡：由 tools/merge_data.py 從 data/raw/tip_cards.json 產生，不要手改。'
+EXTRA_NAME = 'tips_extra.json'
+HEAD = ('/* 技巧卡：由 tools/merge_data.py 從 data/raw/tip_cards.json（再接 data/tips_extra.json）產生，不要手改。'
         '欄位、示例的排法與顯示規則見 tools/tips_build.py。 */\n'
         'window.TIP_CARDS = (function freeze(x) {\n'
         '  Object.keys(x).forEach(function (k) { if (x[k] && typeof x[k] === \'object\') freeze(x[k]); });\n'
@@ -152,11 +155,28 @@ def load(path):
     return (None if errors else doc['cards']), errors
 
 
-def load_for_merge(src, explicit, out_dir):
-    """merge_data.py 用，回 (cards, errors, warnings)。
+def extra_path():
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', EXTRA_NAME)
+
+
+def with_extra(cards, errors, extra):
+    """原來源讀得到、沒有錯時，把接在後面的來源（存在才讀）接上去；id 跟前面的重複算錯誤。回 (cards, errors)。"""
+    if errors or cards is None or not extra or not os.path.exists(extra):
+        return cards, errors
+    more, more_errors = load(extra)
+    if more_errors:
+        return None, more_errors
+    have = {c['id'] for c in cards}
+    name = os.path.basename(extra)
+    dup = [f'{name} 第 {i + 1} 張 {c["id"]}：id {c["id"]} 重複' for i, c in enumerate(more) if c['id'] in have]
+    return (None, dup) if dup else (cards + more, [])
+
+
+def load_for_merge(src, explicit, out_dir, extra=None):
+    """merge_data.py 用，回 (cards, errors, warnings)。接在後面的來源預設是 data/tips_extra.json。
     來源不存在時：MERGE_TIPS 指定的來源（explicit）或輸出資料夾還留著舊的 tips.js 算錯誤（不然舊檔會一直被當成最新的），
     兩者都不是只提醒。"""
-    cards, errors = load(src)
+    cards, errors = with_extra(*load(src), extra or extra_path())
     if cards is not None or errors:
         return cards, errors, []
     if explicit:
@@ -192,11 +212,12 @@ def main(argv):
     ap = argparse.ArgumentParser(description='檢查技巧卡來源；加 --out 會寫出 tips.js')
     ap.add_argument('src', nargs='?', default=os.path.join(root, 'data', 'raw', 'tip_cards.json'))
     ap.add_argument('--out', help='寫出 tips.js 的資料夾')
+    ap.add_argument('--extra', default=extra_path(), help='接在後面的來源（預設 data/tips_extra.json）')
     args = ap.parse_args(argv)
     if not os.path.exists(args.src):
         print(f'找不到 {args.src}')
         return 1
-    cards, errors = load(args.src)
+    cards, errors = with_extra(*load(args.src), args.extra)
     out_dir = args.out
     for e in errors:
         print('  [E]', e)

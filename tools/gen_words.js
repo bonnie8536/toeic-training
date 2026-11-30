@@ -1,11 +1,15 @@
-/* 產生每週新字表 data/packs/words_entry.json、words_threshold.json。
-   用法:node tools/gen_words.js(寫檔;字序一次產生,之後跟著學習包版本走,不要隨意重產)
+/* 產生每週新字表 data/packs/words_entry.json、words_threshold.json、words_advanced.json。
+   用法:node tools/gen_words.js [--level <級>] [--out <資料夾>](寫檔;字序一次產生,之後跟著學習包版本走,不要隨意重產)
+     沒給 --level 照舊產入門、門檻兩份;--level advanced 只產進階那一份。--out 寫到別的資料夾(測試用,預設 data/packs)
    字從站上現有資料取,不新寫:
    - 文章單字:data/articles.js 各篇的 vocab,依文章等級取(入門:初級;門檻:初級接中級),同級依篇號,篇內依原順序;
      同一個字(原形加詞性)只取第一次出現;
    - 不規則動詞(只有入門):data/verbs.js 依原順序;文章單字裡跟不規則動詞同形的字不重複收。
    每週字數照課程規劃(入門第 1–11 週每週約 20 字、門檻第 1–6、8–11 週每週約 25 字);
    現有字源去掉重複後不夠時,每週等量減少,不補新字。
+   進階(advanced)另一套:文章單字依序取中級再中高級,入門、門檻字表收過的字(比原形,不分詞性)不收;
+   片語從 data/phrases.js 依原順序取(入門、門檻收過的、進階文章單字已有的不收);每週文章單字 24、片語 6(片語排在後面),
+   只產 weeks 列的週(開放的堂用到的週);字源不夠就停,不寫檔。
    字的 id 是字序(從 1 起的整數,字串寫法),一堂的進度鍵用它。 */
 'use strict';
 const fs = require('fs');
@@ -16,14 +20,16 @@ const REPO = path.join(__dirname, '..');
 const PLAN = {
   entry: { weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], perWeek: 20, levels: ['初級'], verbs: true, verbsByWeek: { 1: 10, 3: 13 } },
   threshold: { weeks: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11], perWeek: 25, levels: ['初級', '中級'], verbs: false, verbsByWeek: {} },
+  advanced: { weeks: [1, 2, 3, 4], perWeek: 30, vocabPerWeek: 24, phrasePerWeek: 6, levels: ['中級', '中高級'], after: ['entry', 'threshold'] },
 };
+const DEFAULT_LEVELS = ['entry', 'threshold'];
 
 function loadSource() {
   const ctx = { console };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['data/articles.js', 'data/verbs.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(REPO, f), 'utf8'), ctx, { filename: f }));
-  return { articles: ctx.TOEIC.articles, verbs: ctx.TOEIC.verbs };
+  ['data/articles.js', 'data/verbs.js', 'data/phrases.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(REPO, f), 'utf8'), ctx, { filename: f }));
+  return { articles: ctx.TOEIC.articles, verbs: ctx.TOEIC.verbs, phrases: ctx.TOEIC.phrases };
 }
 
 const artNo = (id) => { const m = /^art-(\d+)([a-z])$/.exec(id); return m[1] * 100 + m[2].charCodeAt(0); };
@@ -60,8 +66,39 @@ function verbQuota(sizes, weeks, fixed, verbTotal) {
   return q;
 }
 
+const packVersionOf = (level) => JSON.parse(fs.readFileSync(path.join(REPO, 'data/packs/pack_' + level + '.json'), 'utf8')).packVersion;
+
+/* 進階:前面幾級字表收過的字(原形小寫;動詞比 verbs.js 的原形) */
+function usedBefore(levels, src) {
+  const used = new Set();
+  levels.forEach((lv) => {
+    JSON.parse(fs.readFileSync(path.join(REPO, 'data/packs/words_' + lv + '.json'), 'utf8')).words.forEach((w) => {
+      if (w.kind === 'verb') used.add(src.verbs.filter((v) => v.id === w.id)[0].base.toLowerCase());
+      else used.add(String(w.base).toLowerCase());
+    });
+  });
+  return used;
+}
+function buildAdvanced(level, src) {
+  const plan = PLAN[level];
+  const used = usedBefore(plan.after, src);
+  const vocab = vocabList(src.articles, plan.levels, new Set()).filter((v) => !used.has(v.base.toLowerCase()));
+  const asVocab = new Set(vocab.map((v) => v.base.toLowerCase()));
+  const phrases = src.phrases.filter((p) => !used.has(p.phrase.toLowerCase()) && !asVocab.has(p.phrase.toLowerCase())).map((p) => ({ kind: 'phrase', id: p.id }));
+  const words = [], weeks = {};
+  plan.weeks.forEach((w, i) => {
+    const from = words.length + 1;
+    const v = vocab.slice(i * plan.vocabPerWeek, (i + 1) * plan.vocabPerWeek), p = phrases.slice(i * plan.phrasePerWeek, (i + 1) * plan.phrasePerWeek);
+    if (v.length < plan.vocabPerWeek || p.length < plan.phrasePerWeek) throw new Error('第 ' + w + ' 週字源不夠');
+    v.concat(p).forEach((x) => words.push(Object.assign({ n: words.length + 1 }, x)));
+    weeks[w] = { from, to: words.length };
+  });
+  return { schemaVersion: '1.0', level, packVersion: packVersionOf(level), planned: plan.perWeek, weeks, words };
+}
+
 function build(level, src) {
   const plan = PLAN[level];
+  if (plan.after) return buildAdvanced(level, src);
   const verbs = plan.verbs ? src.verbs.map((v) => ({ kind: 'verb', id: v.id })) : [];
   const vb = new Set(plan.verbs ? src.verbs.map((v) => v.base.toLowerCase()) : []);
   const vocab = vocabList(src.articles, plan.levels, vb);
@@ -77,7 +114,7 @@ function build(level, src) {
     vi += nv; wi += q[i];
     weeks[w] = { from, to: words.length };
   });
-  return { schemaVersion: '1.0', level, packVersion: JSON.parse(fs.readFileSync(path.join(REPO, 'data/packs/pack_' + level + '.json'), 'utf8')).packVersion, planned: plan.perWeek, weeks, words };
+  return { schemaVersion: '1.0', level, packVersion: packVersionOf(level), planned: plan.perWeek, weeks, words };
 }
 
 function render(o) {
@@ -85,14 +122,17 @@ function render(o) {
   return head + ',"words":[\n' + o.words.map((w) => JSON.stringify(w)).join(',\n') + '\n]}\n';
 }
 
-function main() {
+function main(argv) {
+  const arg = (k) => { const i = argv.indexOf(k); return i > -1 ? argv[i + 1] : null; };
+  const one = arg('--level'), out = arg('--out') ? path.resolve(arg('--out')) : path.join(REPO, 'data/packs');
+  if (one && !PLAN[one]) { console.log('沒有這一級：' + one); process.exitCode = 2; return; }
   const src = loadSource();
-  Object.keys(PLAN).forEach((level) => {
+  (one ? [one] : DEFAULT_LEVELS).forEach((level) => {
     const o = build(level, src);
-    fs.writeFileSync(path.join(REPO, 'data/packs/words_' + level + '.json'), render(o));
+    fs.writeFileSync(path.join(out, 'words_' + level + '.json'), render(o));
     const sz = Object.keys(o.weeks).map((w) => o.weeks[w].to - o.weeks[w].from + 1);
     console.log(level + '：' + o.words.length + ' 字；各週 ' + sz.join('、'));
   });
 }
-module.exports = { build, loadSource, PLAN };
-if (require.main === module) main();
+module.exports = { build, render, loadSource, PLAN };
+if (require.main === module) main(process.argv.slice(2));

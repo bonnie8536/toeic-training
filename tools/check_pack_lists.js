@@ -1,8 +1,9 @@
 /* 檢查每週新字表(data/packs/words_*.json)與小檢核可用題清單(data/packs/checkpoint_pool.json)。
    用法:node tools/check_pack_lists.js(也會被 tools/check_packs.js 呼叫)。有錯誤 exit 1。
-   新字表:字序 1 起連號;每週一段連續的字序、週與週接得起來;字都在站上的文章單字或不規則動詞裡、沒有重複;
+   新字表:字序 1 起連號;每週一段連續的字序、週與週接得起來;字都在站上的文章單字、不規則動詞或片語(data/phrases.js)裡、沒有重複;
            packVersion 跟學習包一致;每週字數不超過規劃,少於規劃只提醒(字源去掉重複後不夠)。
-   題目清單:id 不重複、都在題目索引(含資料庫題的索引)、不在淘汰名單;每個 Part 都有題;小檢核區塊要的題量在清單裡夠不夠(不夠只提醒)。 */
+   題目清單:id 不重複、都在題目索引(含資料庫題的索引)、不在淘汰名單;每個 Part 都有題;小檢核區塊要的題量在清單裡夠不夠(不夠只提醒)。
+   級別:data/packs 底下有學習包的級(入門、門檻在前);字表有才查。 */
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -18,7 +19,7 @@ function loadSources(opts) {
   const ctx = { console };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['data/articles.js', 'data/verbs.js', 'data/bank-meta.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(REPO, f), 'utf8'), ctx, { filename: f }));
+  ['data/articles.js', 'data/verbs.js', 'data/phrases.js', 'data/bank-meta.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(REPO, f), 'utf8'), ctx, { filename: f }));
   const dbFile = o.dbMetaFile || path.join(REPO, 'data/bank-meta-db.js');
   if (fs.existsSync(dbFile)) vm.runInContext(fs.readFileSync(dbFile, 'utf8'), ctx, { filename: dbFile });
   const dbItems = (ctx.BANK_META_DB && Array.isArray(ctx.BANK_META_DB.items)) ? ctx.BANK_META_DB.items : [];
@@ -27,7 +28,14 @@ function loadSources(opts) {
   if (both.length) throw new Error('題號同時在兩份索引：' + both.join('、'));
   const vocab = new Set();
   ctx.TOEIC.articles.forEach((a) => a.vocab.forEach((v) => vocab.add(a.id + '|' + v.base + '|' + v.pos)));
-  return { vocab, verbs: new Set(ctx.TOEIC.verbs.map((v) => v.id)), bank: ctx.BANK_META.items.concat(dbItems), retired: new Set(readJson('data/retired.json').retired.map((x) => x.id)) };
+  return { vocab, verbs: new Set(ctx.TOEIC.verbs.map((v) => v.id)), phrases: new Set((ctx.TOEIC.phrases || []).map((p) => p.id)),
+    bank: ctx.BANK_META.items.concat(dbItems), retired: new Set(readJson('data/retired.json').retired.map((x) => x.id)) };
+}
+/* 有學習包的級別:入門、門檻在前,其他照檔名 */
+function levels() {
+  const all = fs.readdirSync(path.join(REPO, 'data/packs')).map((f) => (/^pack_(?!schema)(\w+)\.json$/.exec(f) || [])[1]).filter(Boolean);
+  const first = ['entry', 'threshold'].filter((l) => all.indexOf(l) > -1);
+  return first.concat(all.filter((l) => first.indexOf(l) < 0).sort());
 }
 
 function checkWords(list, pack, src) {
@@ -39,10 +47,11 @@ function checkWords(list, pack, src) {
   const seen = new Set();
   list.words.forEach((w, i) => {
     if (w.n !== i + 1) bad('第 ' + (i + 1) + ' 個字的字序是 ' + w.n + '，要連號');
-    const key = w.kind === 'verb' ? 'verb|' + w.id : 'vocab|' + String(w.base).toLowerCase() + '|' + w.pos;
+    const key = w.kind === 'verb' || w.kind === 'phrase' ? w.kind + '|' + w.id : 'vocab|' + String(w.base).toLowerCase() + '|' + w.pos;
     if (seen.has(key)) bad('字序 ' + w.n + ' 重複：' + key);
     seen.add(key);
-    const ok = w.kind === 'verb' ? src.verbs.has(w.id) : w.kind === 'vocab' && src.vocab.has(w.article + '|' + w.base + '|' + w.pos);
+    const ok = w.kind === 'verb' ? src.verbs.has(w.id) : w.kind === 'phrase' ? !!src.phrases && src.phrases.has(w.id)
+      : w.kind === 'vocab' && src.vocab.has(w.article + '|' + w.base + '|' + w.pos);
     if (!ok) bad('字序 ' + w.n + ' 在站上的單字資料裡找不到');
   });
   let next = 1;
@@ -104,18 +113,18 @@ function main() {
     r.warnings.forEach((m) => console.log('提醒　' + name + ' ' + m));
     errors += r.errors.length;
   };
-  ['entry', 'threshold'].forEach((level) => {
+  levels().forEach((level) => {
     const f = 'data/packs/words_' + level + '.json';
     if (!fs.existsSync(path.join(REPO, f))) return;
     show(f, checkWords(readJson(f), readJson('data/packs/pack_' + level + '.json'), src));
   });
   if (fs.existsSync(path.join(REPO, 'data/packs/checkpoint_pool.json'))) {
     const pool = readJson('data/packs/checkpoint_pool.json');
-    ['entry', 'threshold'].forEach((level) => show('data/packs/checkpoint_pool.json（' + level + '）', checkPool(pool, src, readJson('data/packs/pack_' + level + '.json'))));
+    levels().forEach((level) => show('data/packs/checkpoint_pool.json（' + level + '）', checkPool(pool, src, readJson('data/packs/pack_' + level + '.json'))));
   }
   console.log(errors ? '有 ' + errors + ' 個錯誤' : '通過');
   return errors ? 1 : 0;
 }
 
-module.exports = { checkWords, checkPool, loadSources, main };
+module.exports = { checkWords, checkPool, loadSources, levels, main };
 if (require.main === module) process.exitCode = main();

@@ -9,6 +9,8 @@
      文法單元、英語耳程度在題庫裡有;題庫題用題目索引(data/bank-meta.js)算可用量;
    - 兩包能互相拼課表(聽力一級、閱讀另一級時每堂仍是 60 分)。
    開放的堂(≤ liveThrough)內容有問題算錯誤;之後的堂只列成提醒。題量不足、每週新字表還沒做,一律列成提醒。
+   課程選不到的區塊(沒有 ids、模組不在 js/pack-core.js 的 MODULES,例如文章、移轉考題)照同樣的規則:開放的堂算錯誤、之後的堂提醒。
+   每週新字表有了以後,開放的堂的單字區塊要的「這一週」字表沒有那一週算錯誤。
    技巧卡逐張查 data/tips.js(還沒產生時當作一張都沒有):tip_cards 區塊引用的卡,開放的堂缺了算錯誤,之後的堂缺的整包列一條提醒;
    有測驗檢討段(test_review)的堂,js/lesson-rules.js 測驗檢討會配的卡(每個 Part 一張)也照同樣的規則查。
    題庫篩不了的條件(legacyWhere 裡 bank.js 不認得的欄位,例如 stemKeyword;P3、P4 指定題型):選題時不篩、可用量會算多。
@@ -136,10 +138,30 @@ function checkBlock(b, data, opt) {
     const n = list.filter((q) => (b.select.where.earLevel || []).indexOf(q.level) > -1).length;
     if (n < b.count) out.push({ hard: true, msg: b.blockId + ' 英語耳題量不足：要 ' + b.count + '，有 ' + n });
   }
+  if (!b.ids && engineModules().indexOf(b.module) < 0) out.push({ hard: true, msg: b.blockId + ' 的模組 ' + b.module + ' 課程選不到' });
   if (b.module === 'tip_cards') b.ids.filter((x) => !data.tips.has(x.id)).forEach((x) => out.push({ group: 'tips', id: x.id, hard: true, msg: b.blockId + ' 的技巧卡 ' + x.id + ' 還沒有' }));
   if (b.module === 'article_vocab' && !opt.words) out.push({ group: 'words', id: b.blockId });
   if (b.bankStatus === 'needs_items') out.push({ hard: true, msg: b.blockId + ' 標成需要補題' });
   return out;
+}
+
+/* 課程引擎選得到的模組(js/pack-core.js 的 MODULES) */
+let MODULES = null;
+function engineModules() {
+  if (!MODULES) {
+    global.window = global;
+    require('../js/lesson-rules.js');
+    require('../js/pack-util.js');
+    require('../js/pack-core.js');
+    MODULES = global.PACK_CORE.MODULES.slice();
+  }
+  return MODULES;
+}
+/* 開放的堂的單字區塊:「這一週」的字表(opt.wordWeeks 是字表有的週)沒有那一週算錯誤 */
+function checkWeeks(l, b, opt, out, at) {
+  const which = b.module === 'article_vocab' && b.select && b.select.where && b.select.where.weekWords;
+  if (!opt.wordWeeks || !Array.isArray(which) || which.indexOf('this_week') < 0 || opt.wordWeeks.has(l.week)) return;
+  out.errors.push(at + b.blockId + ' 用到的每週新字表沒有第 ' + l.week + ' 週');
 }
 
 /* 內容:開放的堂是錯誤,之後的堂是提醒(分組的項目在之後的堂整包列一條) */
@@ -157,7 +179,7 @@ function checkContent(pack, data, out, opt) {
         const sec = secondsOf(s.blocks) + addReplay(s.slot, s.blocks), all = s.minutes * 60;
         if (sec < all * 0.85 || sec > all) put({ hard: true, msg: s.slot + ' 練習 ' + sec + ' 秒，占段時間 ' + Math.round(sec / all * 100) + '%（要 85–100%）' });
       }
-      (s.blocks || []).forEach((b) => checkBlock(b, data, opt).forEach(put));
+      (s.blocks || []).forEach((b) => { checkBlock(b, data, opt).forEach(put); if (live) checkWeeks(l, b, opt, out, at); });
     });
     if (l.checkpoint) {
       const sec = l.checkpoint.answerSeconds + 60 + secondsOf(l.checkpoint.fill);
@@ -235,7 +257,9 @@ async function main(files) {
   items.filter((x) => x.bad).forEach((x) => { console.log('錯誤　' + x.f + ' 讀不懂：' + x.bad); errors++; });
   const packs = [];
   ok.forEach(({ f, pack }) => {
-    opt.words = fs.existsSync(path.join(REPO, 'data/packs/words_' + pack.level + '.json'));
+    const wf = path.join(REPO, 'data/packs/words_' + pack.level + '.json');
+    opt.words = fs.existsSync(wf);
+    opt.wordWeeks = opt.words ? new Set(Object.keys(JSON.parse(fs.readFileSync(wf, 'utf8')).weeks || {}).map(Number)) : undefined;
     opt.pool = fs.existsSync(path.join(REPO, 'data/packs/checkpoint_pool.json'));
     const r = checkPack(pack, data, opt);
     packs.push(pack);

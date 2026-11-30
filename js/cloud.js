@@ -107,7 +107,7 @@
 
   window.CLOUD = { enabled, ready: Promise.resolve(null), user: null, isTeacher: false, sessionExpired: false, client: null, authError,
     authReturning: enabled && authReturning, login, logout, push, readKey, signUp, signInWithGoogle, resetPassword, updatePassword, resendConfirm, deleteAccount, updateName, nameOf,
-    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, notePaidUse, requestRefundUnused, myPaidPeriods, deletePreview, trialIntentOk, accessStatus, trialEndsSoon,
+    access: null, accessReady: Promise.resolve(null), refreshAccess, locked, cachedAccess, joinClass, startTeacherTrial, myBilling, notePaidUse, requestRefundUnused, myPaidPeriods, deletePreview, mySubscriptions, cancelMySubscription, trialIntentOk, accessStatus, trialEndsSoon,
     startCheckout, myCheckout, isOwner,
     saveSignupIntent, takeSignupIntent, clearSignupIntent, markLocalOnly, clearLocalOnly, syncKey, flushForMove, folderReady };
   /* 先合併再上傳的鍵。merge() 用到時才找合併函式:頁面沒載到(pet.js、sync-merge.js)就是 null,
@@ -857,6 +857,9 @@
   function deletePreview() { return callRpc('my_delete_preview', {}); }
   /* 付款結果頁查自己的一筆單(newebpay/paid_gateway_additions.sql 的 my_checkout;不是自己的單回 null)。只讀 */
   function myCheckout(orderNo) { return callRpc('my_checkout', { p_order_no: String(orderNo == null ? '' : orderNo) }); }
+  /* 自動續訂:自己的委託(「我的」頁)、終止一張委託 */
+  function mySubscriptions() { return callRpc('my_subscriptions', {}); }
+  function cancelMySubscription(id) { return callRpc('cancel_my_subscription', { p_sub: String(id || '') }); }
 
   /* 建立藍新付款單(Edge Function newebpay-checkout,js/checkout.js 呼叫)。
      只送商品代號與購買視窗的同意 { mode 購買方式, consents 勾選的項目代號, version 條款版本 }(js/checkout.js 的 pay 驗過):
@@ -885,7 +888,8 @@
       res = await fetch(cfg.url.replace(/\/+$/, '') + '/functions/v1/newebpay-checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: cfg.anonKey },
-        body: JSON.stringify({ sku: String(sku), mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version }),
+        body: JSON.stringify(Object.assign({ sku: String(sku), mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version },
+          agreement.mode === 'auto' ? { charge_day: agreement.charge_day } : {})),
         cache: 'no-store', credentials: 'omit', signal: ctl ? ctl.signal : undefined,
       });
     } catch (e) {
@@ -901,7 +905,9 @@
          英文代碼(not_open、method not allowed)不給人看 */
       const say = v => (typeof v === 'string' && /[^\x00-\x7f]/.test(v) ? v.trim() : '');
       const m = (body && (say(body.message) || say(body.error))) || '暫時無法建立付款\n請稍後再試';
-      throw new Error(twoLines(m.slice(0, 120)));
+      const err = new Error(twoLines(m.slice(0, 120)));
+      if (body && typeof body.error === 'string' && /^[a-z_]{1,40}$/.test(body.error)) err.code = body.error;   // 購買視窗依代碼重畫(例如扣款日已變)
+      throw err;
     }
     return body;
   }

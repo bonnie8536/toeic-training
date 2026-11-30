@@ -13,7 +13,10 @@
 (function () {
   const NB = ' ';   // 數字與單位之間不換行
   const GATEWAYS = Object.freeze({ S: 'https://core.newebpay.com/MPG/mpg_gateway', T: 'https://ccore.newebpay.com/MPG/mpg_gateway' });
+  /* 自動續訂(信用卡定期定額)的建立委託頁 */
+  const PERIOD_GATEWAYS = Object.freeze({ S: 'https://core.newebpay.com/MPG/period', T: 'https://ccore.newebpay.com/MPG/period' });
   const FIELD_KEYS = ['MerchantID', 'TradeInfo', 'TradeSha', 'Version'];
+  const PERIOD_KEYS = ['MerchantID_', 'PostData_'];
   const LAST_KEY = 'tr_pay_last';            // 這個分頁最後建立的訂單 { o, at }(sessionStorage;藍新的「返回商店」不帶訂單編號)
   const LAST_MS = 2 * 3600e3;
   const POLL_MS = 3000, POLL_LIMIT_MS = 60000;
@@ -111,6 +114,8 @@
     const btn = note => ({ button: true, note: note || null });
     if (group === 'student') {
       if (!signedIn) return btn();
+      if (autoActive(a, 'student')) return null;   // 學生方案自動續訂中:不能另行單次購買
+
       if (unlimitedStudent(a)) return { button: false, note: SAY.freeStudent };
       if (a && a.teacher_active === true && a.is_owner !== true) return btn(SAY.byTeacher);
       if (a && a.active === true && a.source === 'class') return btn(SAY.byClass);
@@ -126,6 +131,11 @@
     }
     if (group === 'credits' || group === 'test') return btn();
     return null;
+  }
+
+  /* 這種方案(student / teacher)目前有自動續訂中的委託(my_access.auto) */
+  function autoActive(a, kind) {
+    return isObj(a) && isObj(a.auto) && isObj(a.auto[kind]);
   }
 
   /* 價格頁要放哪幾組購買區。o = { paidUi, signedIn, access, owner, paytest } */
@@ -190,12 +200,20 @@
   /* 訂單編號:S(正式)/ T(測試)+ 台灣時間 12 碼 + 7 碼大寫英數(newebpay-checkout 的 makeOrderNo) */
   function orderNoOk(s) { return typeof s === 'string' && /^[ST]\d{12}[A-Z0-9]{7}$/.test(s); }
 
-  /* 伺服器回來的付款表單:付款網址只能是藍新那兩個,而且要跟訂單編號的環境一致;欄位剛好四個、都是字串 */
+  /* 伺服器回來的付款表單:付款網址只能是藍新的一次付清或定期定額那幾個,而且要跟訂單編號的環境一致。
+     一次付清:欄位剛好四個(MerchantID、TradeInfo、TradeSha、Version);定期定額:剛好兩個(MerchantID_、PostData_)。
+     網址與欄位組要對得上,混在一起一律不收 */
   function validResponse(r) {
     if (!isObj(r) || !orderNoOk(r.order_no) || !isObj(r.fields)) return null;
-    if (r.action !== GATEWAYS[r.order_no.charAt(0)]) return null;
+    const env = r.order_no.charAt(0);
     const f = r.fields;
     const keys = Object.keys(f);
+    if (r.action === PERIOD_GATEWAYS[env]) {
+      if (keys.length !== PERIOD_KEYS.length || !PERIOD_KEYS.every(k => typeof f[k] === 'string')) return null;
+      if (!/^[A-Za-z0-9]{1,15}$/.test(f.MerchantID_) || !/^[0-9a-f]+$/i.test(f.PostData_) || f.PostData_.length % 2 !== 0) return null;
+      return { action: r.action, order_no: r.order_no, fields: { MerchantID_: f.MerchantID_, PostData_: f.PostData_ } };
+    }
+    if (r.action !== GATEWAYS[env]) return null;
     if (keys.length !== FIELD_KEYS.length || !FIELD_KEYS.every(k => typeof f[k] === 'string')) return null;
     if (!/^[A-Za-z0-9]{1,15}$/.test(f.MerchantID) || !/^[0-9a-f]+$/i.test(f.TradeInfo) || f.TradeInfo.length % 2 !== 0
       || !/^[0-9A-F]{64}$/.test(f.TradeSha) || !/^\d+(\.\d+)?$/.test(f.Version)) return null;
@@ -292,7 +310,13 @@
       B.done.span(start, end), B.done.order(row.merchant_trade_no || '')]
       .concat(L.withdraw.map(law), auto ? [law(L.withdrawAuto)] : [],
         [queued ? B.done.withdrawQueued(until, start, end) : B.done.withdraw(until, end), law(L.startUse[row.item])],
-        auto ? [B.done.auto(end, row.amount), law(L.cancelEffect)] : [], [L.contact]);
+        auto ? [B.done.auto(nextChargeText(row) || end, row.amount), law(L.cancelEffect)] : [], [L.contact]);
+  }
+  /* 次期扣款日:資料庫 my_checkout.auto.next_charge_on('2027-01-31')寫成「2027年1月31日」;沒有(舊資料庫)回空字串 */
+  function nextChargeText(row) {
+    const v = isObj(row) && isObj(row.auto) ? row.auto.next_charge_on : null;
+    const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) : null;
+    return m ? Number(m[1]) + '年' + Number(m[2]) + '月' + Number(m[3]) + '日' : '';
   }
   function doneLinks(row) {
     const L = window.LEGAL, v = row.consent_version;
@@ -414,7 +438,8 @@
     form.setAttribute('method', 'post');
     form.setAttribute('action', action);
     form.setAttribute('accept-charset', 'UTF-8');
-    FIELD_KEYS.forEach(k => {
+    /* 欄位照 validResponse 驗過的那一組放 */
+    Object.keys(fields).forEach(k => {
       const input = document.createElement('input');
       input.setAttribute('type', 'hidden');
       input.setAttribute('name', k);
@@ -432,6 +457,7 @@
     const modes = window.PAID_AUTO_UI === true ? ['single', 'auto'] : ['single'];
     if (modes.indexOf(ag.mode) < 0) return false;
     const want = B.items[ag.mode].slice().sort(), got = ag.consents.slice().sort();
+    if (ag.mode === 'auto' && !(Number.isInteger(ag.charge_day) && ag.charge_day >= 1 && ag.charge_day <= 31)) return false;
     return want.length === got.length && want.every((x, i) => x === got[i]);
   }
 
@@ -448,6 +474,7 @@
     paying = true;
     try {
       const ag = { mode: agreement.mode, consents: agreement.consents.slice(), version: agreement.version };
+      if (agreement.mode === 'auto') ag.charge_day = agreement.charge_day;
       const r = validResponse(await C.startCheckout(sku, ag));
       if (!r) throw new Error('付款資料不完整\n請稍後再試');
       rememberOrder(r.order_no);
@@ -529,6 +556,26 @@
     groups.forEach(g => { slots[g] = slotFor(g, o); });
     const solid = solidGroup(groups, slots, C.access);
     groups.forEach(g => place(main, g, signedIn, slots[g], g === solid));
+    if (window.PAID_AUTO_UI === true) placeAutoText(main);
+  }
+
+  /* 價格頁的自動續訂文字(只在 PAID_AUTO_UI 打開時):接在各點單次購買的那一句之後。
+     字在 js/legal-text.js 的 pricingAuto;頁面沒有載入它(舊的價格頁)或找不到那一句就不放,不中斷價格頁 */
+  function placeAutoText(main) {
+    const L = window.LEGAL;
+    const A = L && isObj(L.pricingAuto) ? L.pricingAuto : null;
+    if (!A || typeof L.cancelEffect !== 'string' || typeof L.withdrawAuto !== 'string') return;
+    const after = (el, tag, text) => { if (el) el.after(el.className ? h(tag, { class: el.className }, text) : h(tag, null, text)); };
+    const find = (sel, text) => Array.from(main.querySelectorAll(sel)).find(x => (x.textContent || '').indexOf(text) > -1) || null;
+    Array.from(main.querySelectorAll('p.pricing-mode')).forEach(p => {
+      const box = h('p', { class: 'pricing-mode' }, A.mode);
+      p.after(box);
+      box.after(h('p', { class: 'pricing-mode' }, L.cancelEffect));
+    });
+    after(find('#pricing-rules ~ ul li, li', '每次購買之使用期間'), 'li', A.period);
+    after(find('li', '原方案同時終止'), 'li', A.upgrade);
+    after(find('p', '單次購買者，一次付清。'), 'p', A.pay);
+    after(find('p', '該期開始使用後終止者'), 'p', L.withdrawAuto);
   }
 
   /* 一頁只有一顆實色按鈕:老師帳號而老師方案有按鈕時給老師方案;其他照順序給第一個有按鈕的組(學生方案是主打)。
@@ -541,7 +588,7 @@
   }
 
   window.CHECKOUT = { catalog, slotFor, groupsFor, teacherSkus, startNote, paytestFlag, backFlag, orderNoOk, validResponse, rememberOrder, lastOrder, orderFromPage,
-    resultOf, itemText, stateView, isFinal, lookup, poll, checkOnce, pay, busy, reset, buySlot, buyDialog, solidGroup };
+    resultOf, itemText, stateView, isFinal, lookup, poll, checkOnce, pay, busy, reset, buySlot, buyDialog, solidGroup, placeAutoText };
 
   /* 從藍新的付款頁按上一頁回來,頁面可能從瀏覽器快取還原:按鈕要能再按 */
   window.addEventListener('pageshow', e => { if (e && e.persisted) reset(); });

@@ -190,6 +190,13 @@
       h('div', { class: 'buy-opt-list' }, radios.map(r => h('label', { class: 'buy-opt' }, r, h('span', { class: 'buy-opt-name' }, T().modes[r.getAttribute('value')])))));
     return { el, radios };
   }
+  /* 這個項目能不能選自動續訂:伺服器 my_access.auto_allowed 的那一級是 true 才可以;是理由代碼就不行(回代碼)。
+     舊資料庫沒有 auto_allowed 時不擋(伺服器建單時會再檢查) */
+  function autoReason(it, a) {
+    if (!isObj(a) || !isObj(a.auto_allowed) || !(keyOf(it) in a.auto_allowed)) return null;
+    const v = a.auto_allowed[keyOf(it)];
+    return v === true ? null : typeof v === 'string' && v ? v : 'not_allowed';
+  }
 
   function trapTab(box, e) {
     if (e.key !== 'Tab') return;
@@ -227,18 +234,32 @@
     const ready = () => !!st.mode && T().items[st.mode].every(c => st.ticked.has(c));
     const sync = () => { next.disabled = !ready(); hint.hidden = ready(); };
     const onTick = (code, on) => { if (on) st.ticked.add(code); else st.ticked.delete(code); sync(); };
+    let modes = null;
+    /* 自動續訂不能選時:選項停用(理由代碼記在選項上),已選的取消;單次購買仍要使用者自己選 */
+    const gate = () => {
+      if (!modes) return;
+      const why = autoReason(st.item, o.access);
+      modes.radios[0].disabled = !!why;
+      if (why) modes.radios[0].setAttribute('data-reason', why); else modes.radios[0].removeAttribute('data-reason');
+      if (why && st.mode === 'auto') { st.mode = null; st.ticked.clear(); modes.radios[0].checked = false; }
+    };
     const draw = () => {
-      holder.replaceChildren(st.mode ? firstBody(model(st.item, o.access, st.mode), st.ticked, onTick) : h('div', { class: 'buy-body' }));
+      gate();
+      const m = st.mode ? model(st.item, o.access, st.mode) : null;
+      st.day = m ? m.day : null;   // 同意框寫的「每月幾日」:送出時帶這一天
+      holder.replaceChildren(m ? firstBody(m, st.ticked, onTick) : h('div', { class: 'buy-body' }));
       sync();
     };
     const picker = itemPicker(o.items, it => { st.item = it; draw(); });
-    const modes = autoUi() ? modePicker(v => { st.mode = v; st.ticked.clear(); draw(); }) : null;
+    modes = autoUi() ? modePicker(v => { st.mode = v; st.ticked.clear(); draw(); }) : null;
     next.addEventListener('click', () => { if (ready()) onNext(); });
     const form = h('form', { class: 'auth-form buy-form', novalidate: 'novalidate' }, modes ? modes.el : null, picker.el, holder, msg, hint, next, cancel);
     form.addEventListener('submit', e => { e.preventDefault(); if (ready()) onNext(); });
     draw();
-    const focusFirst = () => ((modes && modes.radios[0]) || picker.radios.find(r => !r.hidden) || next).focus();
-    return { form, next, focusFirst, controls: () => [next, cancel].concat(picker.radios, modes ? modes.radios : []) };
+    const focusFirst = () => ((modes && modes.radios.find(r => !r.disabled)) || picker.radios.find(r => !r.hidden) || next).focus();
+    /* 伺服器說扣款日已經不是畫面上那一天(視窗開著跨日):清掉勾選、照現在的日期重畫,要使用者重看重勾 */
+    const redo = () => { st.ticked.clear(); draw(); };
+    return { form, next, focusFirst, redo, gate, controls: () => [next, cancel].concat(picker.radios, modes ? modes.radios : []) };
   }
 
   /* 第二畫面。回 { form, ok, back, msg, more }(more 是收合區的 details) */
@@ -286,6 +307,13 @@
       [s2.ok, s2.back, F.closeBtn].concat(s1.controls()).forEach(x => { x.disabled = on; });
       s2.ok.textContent = on ? SENDING : T().confirm.ok;
       if (on) F.box.setAttribute('aria-busy', 'true'); else F.box.removeAttribute('aria-busy');
+      if (!on) s1.gate();
+    }
+    /* 送出的同意;自動續訂另帶同意框寫的扣款日(伺服器比對現在的臺北日期) */
+    function agreement() {
+      const ag = { mode: st.mode, consents: T().items[st.mode].slice(), version: G().version };
+      if (st.mode === 'auto') ag.charge_day = st.day;
+      return ag;
     }
     async function submit() {
       if (st.sending) return;
@@ -293,10 +321,11 @@
       s2.msg.textContent = SENDING; s2.msg.className = 'auth-msg buy-sending';
       lock(true);
       try {
-        const r = await o.pay(st.item.sku, { mode: st.mode, consents: T().items[st.mode].slice(), version: G().version });
+        const r = await o.pay(st.item.sku, agreement());
         if (r === null) { lock(false); s2.msg.textContent = ''; s2.msg.className = 'auth-msg'; s2.ok.focus(); }
       } catch (err) {
         lock(false);
+        if (err && err.code === 'charge_day_changed') { s1.redo(); toFirst(); return; }
         s2.msg.textContent = (err && err.message) || '暫時無法建立付款\n請稍後再試';
         s2.msg.className = 'auth-msg bad';
         s2.ok.focus();
@@ -329,5 +358,5 @@
     return close;
   }
 
-  window.BUY_DIALOG = Object.freeze({ open, seen, startCase, model, periodLine, confirmLines });
+  window.BUY_DIALOG = Object.freeze({ open, seen, startCase, model, periodLine, confirmLines, autoReason });
 })();

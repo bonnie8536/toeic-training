@@ -376,6 +376,119 @@ const cases = {
     return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ on, off, offPlain }) };
   },
 
+  '價格頁的自動續訂文字:PAID_AUTO_UI 關著一個節點都不加;打開時接在各點單次購買那一句之後,字跟條文常數相同;沒有條文常數的舊價格頁整段略過': async () => {
+    const build = (D) => {
+      const N = D.dom.Node;
+      const main = new N('main'); main.className = 'pricing';
+      const mk = (tag, cls, text) => { const n = new N(tag); if (cls) n.className = cls; n.textContent = text; return n; };
+      const sec = new N('section'); const h2 = new N('h2'); h2.attrs.id = 'pricing-student'; h2.closest = () => sec; sec.append(h2);
+      sec.append(mk('p', 'pricing-mode', '單次購買：每次購買1個月，到期即終止，本站不再扣款。'));
+      const tsec = new N('section'); const th = new N('h2'); th.attrs.id = 'pricing-teacher'; th.closest = () => tsec; tsec.append(th);
+      tsec.append(mk('p', 'pricing-mode', '單次購買：每次購買1個月，到期即終止，本站不再扣款。'));
+      const ul = new N('ul');
+      ul.append(mk('li', null, '每次購買之使用期間為1個月。'), mk('li', null, '新方案自開通時起算，原方案同時終止，其餘。'));
+      const pay = new N('section');
+      pay.append(mk('p', null, '本站以信用卡付款。單次購買者，一次付清。'), mk('p', null, '該期開始使用後終止者，不予退還。'));
+      main.append(sec, tsec, ul, pay);
+      main.querySelectorAll = sel => main.find(n => n.nodeType === 1 && (sel === 'p.pricing-mode' ? n.tagName === 'P' && /pricing-mode/.test(n.className)
+        : sel.split(',').map(x => x.trim().split(' ').pop()).some(t => n.tagName === t.toUpperCase())));
+      D.dom.body.append(main);
+      const q = D.dom.document.querySelector;
+      D.dom.document.querySelector = s => (s === 'main.pricing' ? main : q(s));
+      return main;
+    };
+    const run = async (auto, noLegal) => {
+      const access = { active: true, source: 'trial', until: '2026-11-08T01:00:00Z', trial_until: '2026-11-08T01:00:00Z', server_now: '2026-11-05T00:00:00Z',
+        teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null };
+      const D = domLoad({ access });
+      D.ctx.PAID_AUTO_UI = auto;
+      if (noLegal) D.ctx.LEGAL = undefined;
+      const main = build(D);
+      const before = main.textContent;
+      let err = null;
+      try { for (const l of D.dom.document.listeners.filter(l => l.t === 'DOMContentLoaded')) await l.fn({}); } catch (e) { err = e; }
+      await settle(); await settle();
+      const texts = main.find(n => n.nodeType === 1 && (n.tagName === 'P' || n.tagName === 'LI')).map(n => n.textContent);
+      return { before, texts, err, btns: main.byClass('pricing-buy-btn').length, L: D.ctx.LEGAL };
+    };
+    const off = await run(false);
+    const on = await run(true);
+    const old = await run(true, true);
+    const A = on.L.pricingAuto;
+    const want = ['單次購買：每次購買1個月，到期即終止，本站不再扣款。', A.mode, on.L.cancelEffect,
+      '單次購買：每次購買1個月，到期即終止，本站不再扣款。', A.mode, on.L.cancelEffect,
+      '每次購買之使用期間為1個月。', A.period, '新方案自開通時起算，原方案同時終止，其餘。', A.upgrade,
+      '本站以信用卡付款。單次購買者，一次付清。', A.pay, '該期開始使用後終止者，不予退還。', on.L.withdrawAuto];
+    const checks = [
+      !off.texts.some(t => t === A.mode || t === A.period || t === A.pay),
+      off.texts.length === 6,
+      JSON.stringify(on.texts.filter(t => t !== '')) === JSON.stringify(want),
+      old.err === null && old.btns === 2 && old.texts.length === 6,
+    ];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify(on.texts).slice(0, 300) };
+  },
+  '學生方案自動續訂中:學生組不放按鈕(也不放字);老師方案自動續訂中,老師組照樣放名額較多的按鈕': async () => {
+    const base = { active: true, source: 'paid', until: '2026-12-08T01:00:00Z', paid_through: '2026-12-08T01:00:00Z', trial_until: null, server_now: '2026-11-05T00:00:00Z',
+      teacher_purchase_allowed: true, teacher_source: null, teacher_active: false, teacher_until: null };
+    const { K } = load(makeWorld({ allOnSale: true }));
+    const stu = Object.assign({}, base, { auto: { student: { next_charge_on: '2026-12-07', amount: 199 } } });
+    const tea = Object.assign({}, base, { teacher_source: 'paid', teacher_active: true, seats: 10, teacher_until: '2026-12-08T01:00:00Z',
+      plan_starts: { student: '2026-12-08T01:00:00Z', teacher10: null, teacher30: '2026-11-05T00:00:00Z', teacher60: '2026-11-05T00:00:00Z' },
+      auto: { teacher: { next_charge_on: '2026-12-07', amount: 390 } } });
+    const s1 = K.slotFor('student', { signedIn: true, access: stu });
+    const t1 = K.slotFor('teacher', { signedIn: true, access: tea });
+    const s0 = K.slotFor('student', { signedIn: true, access: base });
+    const checks = [s1 === null, !!t1 && t1.button === true, K.teacherSkus(tea).join() === 'teacher30_month,teacher30_year,teacher60_month,teacher60_year',
+      !!s0 && s0.button === true, K.slotFor('student', { signedIn: true, access: Object.assign({}, base, { auto: null }) }).button === true];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ s1, t1 }) };
+  },
+  '藍新表單(自動續訂):定期定額網址收 MerchantID_ 與 PostData_ 兩欄;混合欄位、網址與環境不符都不收;pay 依欄位組放隱藏欄位並帶扣款日': async () => {
+    const PP = 'https://core.newebpay.com/MPG/period', PT = 'https://ccore.newebpay.com/MPG/period';
+    const PF = { MerchantID_: 'MS0000000001', PostData_: 'ab'.repeat(40) };
+    const { K } = load(makeWorld());
+    const v = r => !!K.validResponse(r);
+    const checks = [
+      v({ action: PP, fields: PF, order_no: ORDER }) === true,
+      v({ action: PT, fields: PF, order_no: 'T261101093000AB12C3D' }) === true,
+      v({ action: PT, fields: PF, order_no: ORDER }) === false,
+      v({ action: PP, fields: FIELDS, order_no: ORDER }) === false,           // 定期定額網址配一次付清欄位
+      v({ action: PROD, fields: PF, order_no: ORDER }) === false,             // 一次付清網址配定期定額欄位
+      v({ action: PP, fields: Object.assign({}, PF, { TradeSha: 'C'.repeat(64) }), order_no: ORDER }) === false,
+      v({ action: PP, fields: { MerchantID_: 'MS1', PostData_: 'abc' }, order_no: ORDER }) === false,
+      v({ action: PP, fields: { MerchantID_: 'MS-1', PostData_: 'ab' }, order_no: ORDER }) === false,
+      v({ action: 'https://core.newebpay.com/MPG/period/AlterStatus', fields: PF, order_no: ORDER }) === false,
+    ];
+    const w = makeWorld({ paid: true, allOnSale: true, fetch: () => okJson(200, { action: PP, fields: PF, order_no: ORDER }) });
+    const p = load(w); await p.ready;
+    p.ctx.PAID_AUTO_UI = true;
+    const ag = { mode: 'auto', consents: ['exclusion_auto', 'terms', 'auto_renew', 'age_auto'], version: VERSION, charge_day: 7 };
+    const o = await p.K.pay('student_month', ag);
+    const f = w.doc.made.filter(n => n.tag === 'form')[0] || { children: [] };
+    const vals = {}; f.children.filter(n => n.tag === 'input').forEach(i => { vals[i.name] = i.value; });
+    const sent = w.fetchCalls[0] ? JSON.parse(w.fetchCalls[0][1].body) : {};
+    let noDay = null;
+    try { p.K.reset(); await p.K.pay('student_month', Object.assign({}, ag, { charge_day: undefined })); } catch (e) { noDay = e; }
+    checks.push(o === ORDER, f.action === PP, JSON.stringify(vals) === JSON.stringify(PF), sent.charge_day === 7 && sent.mode === 'auto', !!noDay,
+      w.fetchCalls.length === 1);
+    const w2 = makeWorld({ paid: true, allOnSale: true, fetch: () => okJson(200, GOOD) });
+    const p2 = load(w2); await p2.ready;
+    await p2.K.pay('student_month', AGREE);
+    checks.push(!('charge_day' in JSON.parse(w2.fetchCalls[0][1].body)));
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') + ' ' + JSON.stringify({ vals, sent }) };
+  },
+  '付款完成畫面(自動續訂):次期扣款日照 my_checkout.auto.next_charge_on,不用屆滿日推': async () => {
+    const D = domLoad({});
+    const row = { status: 'paid', item: 'student', sku: 'student_month', months: 1, amount: 199, purchase_mode: 'auto', applied: true,
+      merchant_trade_no: ORDER, paid_at: '2027-02-28T16:00:00Z', server_now: '2027-02-28T16:01:00Z', withdraw_until: '2027-03-08T16:00:00Z',
+      plan: { starts_at: '2027-02-28T16:00:00Z', ends_at: '2027-03-31T16:00:00Z' }, auto: { next_charge_on: '2027-03-30', amount: 199, status: 'active' } };
+    const v = D.K.stateView({ state: 'paid', row });
+    const t = v.lines.map(x => (typeof x === 'string' ? x : x.text)).join('\n');
+    const want = D.ctx.LEGAL.autoNext('2027年3月30日', 199);
+    const v2 = D.K.stateView({ state: 'paid', row: Object.assign({}, row, { auto: undefined }) });
+    const t2 = v2.lines.map(x => (typeof x === 'string' ? x : x.text)).join('\n');
+    const checks = [t.indexOf(want) > -1, t2.indexOf(D.ctx.LEGAL.autoNext('2027年3月31日', 199)) > -1];
+    return { ok: checks.every(Boolean), detail: checks.map(c => (c ? 'o' : 'x')).join('') };
+  },
   '價格頁的實色按鈕:老師帳號給老師方案那一顆;學生、老師組沒有按鈕、沒登入照舊給第一組': async () => {
     const { K } = load(makeWorld({ allOnSale: true }));
     if (typeof K.solidGroup !== 'function') return { ok: false, detail: '沒有 solidGroup' };

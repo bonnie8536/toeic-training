@@ -486,6 +486,45 @@ const cases = {
     const ok = cmp(r.listen, [1, 1]) && r.during && r.after && r.mine && cmp(r.backListen, [0, 0]) && r.backUntouched && cmp(r.again, [1, 1]) && r.again2 && r.closed;
     return { ok, detail: JSON.stringify(r) };
   },
+  '自動續訂不能選(伺服器 auto_allowed 是理由代碼):選項停用並記代碼、不放字;兩個選項都不預選;換到可以的項目恢復;送出時帶同意框的扣款日': async () => {
+    const t = acc({ auto_allowed: { student: 'plan_active', teacher10: true, teacher30: true, teacher60: true } });
+    const L = open({ auto: true, access: t });
+    const a = modeRadio(L.box, 'auto'), s = modeRadio(L.box, 'single');
+    const before = L.box.textContent;
+    const r0 = { dis: a.disabled, why: a.getAttribute('data-reason'), ac: a.checked, sc: s.checked };
+    const LT = open({ auto: true, access: t }, 'teacher');
+    const at = modeRadio(LT.box, 'auto');
+    const r1 = { dis: at.disabled, why: at.getAttribute('data-reason') };
+    /* 可以選的時候:送出 { mode: auto, ..., charge_day: 臺北 26 日 } */
+    const L2 = open({ auto: true, access: acc({ auto_allowed: { student: true } }) });
+    await tick(modeRadio(L2.box, 'auto'));
+    await toConfirm(L2);
+    await btnOf(L2.box, '確認並前往付款').fire('click'); await settle();
+    const sent = L2.calls[0] && L2.calls[0][1];
+    const L3 = open({ auto: true, access: acc({ auto_allowed: { student: true } }) });
+    const old = open({ auto: true, access: acc({}) });
+    const checks = [
+      r0.dis === true && r0.why === 'plan_active' && r0.ac === false && r0.sc === false,
+      L.box.textContent === before && !/plan_active/.test(L.box.textContent),
+      r1.dis === false && r1.why === null,
+      !!sent && sent.mode === 'auto' && sent.charge_day === 26 && cmp(sent.consents, ['exclusion_auto', 'terms', 'auto_renew', 'age_auto']),
+      modeRadio(L3.box, 'auto').disabled === false,
+      modeRadio(old.box, 'auto').disabled === false,
+    ];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ r0, r1, sent }) };
+  },
+  '自動續訂送出後伺服器回扣款日已變(charge_day_changed):回第一畫面、勾選清空;其他錯誤照舊留在確認畫面': async () => {
+    const err = Object.assign(new Error('暫時無法建立付款'), { code: 'charge_day_changed' });
+    const L = open({ auto: true, access: acc({ auto_allowed: { student: true } }), cloud: { startCheckout: () => Promise.reject(err) } });
+    await tick(modeRadio(L.box, 'auto'));
+    await toConfirm(L);
+    await btnOf(L.box, '確認並前往付款').fire('click'); await settle();
+    const title = L.box.byClass('auth-h')[0].textContent;
+    const ticked = boxes(L.box).filter(c => c.checked).length;
+    const next = btnOf(L.box, '下一步');
+    const checks = [title === '購買學生方案' || title !== '訂購內容確認', ticked === 0, !!next && next.disabled === true, boxes(L.box).length === 4];
+    return { ok: checks.every(Boolean), detail: marks(checks) + ' ' + JSON.stringify({ title, ticked }) };
+  },
   '伺服器錯誤顯示在第二畫面、按鈕恢復;送出中按 Esc 或點遮罩不關、寫正在前往付款頁': async () => {
     let reject;
     const L = open({ cloud: { startCheckout: () => new Promise((res, rej) => { reject = rej; }) } });

@@ -101,6 +101,17 @@ run({
     const okk = p.length === 1 && p[0][1].p_paused === true && r.length === 1 && r[0][1].p_id === 'm1' && /扣款前通知/.test(L.el.textContent);
     return { ok: okk, detail: JSON.stringify({ p, r }) };
   },
+  '自動續訂區頂列:開放狀態用一般文字(不套膠囊、只寫是或否);暫停新訂閱的按鈕字不換行': async () => {
+    const w = setup({ auto: { mail_failed: 1, renew_open: true }, mails: [{ id: 'm1', kind: 'pre_charge', status: 'failed', created_at: NOW, last_error: 'x' }] });
+    const L = await overview(w, false);
+    const top = L.el.byClass('ow-auto-top')[0];
+    const st = top ? top.find(n => /ow-auto-open/.test(n.className || ''))[0] : null;
+    const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'css', 'admin-owner.css'), 'utf8');
+    const rule = (/\.ow-auto-pause \{([^}]*)\}/.exec(css) || [])[1] || '';
+    const okk = !!st && st.textContent === '自動續訂開放：是' && !/ow-state/.test(st.className) && top.textContent === '自動續訂開放：是暫停新訂閱'
+      && /white-space:\s*nowrap/.test(rule);
+    return { ok: okk, detail: JSON.stringify({ st: st && [st.className, st.textContent], rule }) };
+  },
   '待退款的新理由有中文:終止後仍扣款、未依約通知即扣款、重複成立': async () => {
     const w = setup();
     const L = await overview(w, false);

@@ -180,6 +180,10 @@ button.ow-name:focus-visible { outline: 2px solid var(--primary); outline-offset
 
 /* 總覽 */
 .ow-ov-top { display: flex; justify-content: flex-end; }
+/* 自動續訂區的頂列:開放狀態(一般文字)在左、暫停新訂閱在右,按鈕字不換行 */
+.ow-ov-top.ow-auto-top { align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.ow-auto-open { font-size: 14px; color: var(--ink); }
+.ow-auto-pause { white-space: nowrap; }
 .ow-ov-refresh { min-height: 38px; }
 .ow-overview .ow-sec:first-child { margin-top: 4px; }
 .ow-ov-body[aria-busy="true"] { opacity: .55; }

@@ -107,7 +107,7 @@
       tog.addEventListener('click', () => { O.dialog({ title: paused ? '恢復受理新訂閱' : '暫停新訂閱', from: tog,
         lines: [paused ? '恢復後，可以再建立新的自動續訂。' : '暫停後，不受理新的自動續訂；已成立的照常扣款與入帳。'],
         ok: paused ? '恢復' : '暫停', confirmTwice: () => '確定', submit: () => act('owner_set_auto_new_paused', { p_paused: !paused }) }); });
-      const head = h('div', { class: 'ow-ov-top' }, text('span', 'ow-state', '自動續訂開放：' + (a.renew_open === true ? '是' : '否') + '（要改請照上線步驟）'), tog);
+      const head = h('div', { class: 'ow-ov-top ow-auto-top' }, text('span', 'ow-auto-open', '自動續訂開放：' + (a.renew_open === true ? '是' : '否')), tog);
       const list = subs.ok ? items(arr(isObj(subs.data) ? subs.data.rows : null), x => {
         const li = h('li', { class: 'ow-item' + (x.status === 'active' ? '' : ' is-off') },
           h('div', { class: 'ow-item-top' }, mail(x.email), text('span', 'ow-item-text', plan(x)), text('span', 'ow-amount', '新臺幣' + str(x.amount) + '元'),

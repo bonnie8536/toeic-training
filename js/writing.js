@@ -251,11 +251,13 @@
               if (picked.map(t => t.w).join(' ') === s.answer) {
                 st[s.id] = { ok: true };
                 store.set(KEY, st);
+                if (window.UI && UI.sfx) UI.sfx('ok');
                 draw();
                 if (window.PET_HOOK && unitDone({ t: 's', ref: s })) PET_HOOK.done('wr:' + s.id, { into: snackRow(block, false, 'wr:' + s.id).reward });
               } else {
                 attempts++;
                 msg.textContent = '順序不對';
+                if (window.UI && UI.sfx) UI.sfx('no');
                 msg.style.color = 'var(--bad)';
                 if (attempts >= 2) ansBtn.style.display = '';
               }

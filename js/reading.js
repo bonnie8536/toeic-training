@@ -19,10 +19,12 @@
   /* 結算小卡(結算卡的內嵌版),放進文章頁;拿到點心時食物圖出現在卡裡的點心列。
      共用元件沒載到時回傳只有點心列的替身,掛勾照樣有地方寫 */
   function miniCard(opt) {
-    if (window.UI && typeof UI.result === 'function') return UI.result(Object.assign({ inline: true }, opt));
+    if (window.UI && typeof UI.result === 'function') return UI.result(Object.assign({ inline: true, sfx: false }, opt));   // 卡每次重畫都重建:音效在作答、交卷那一下自己播(sfx)
     const reward = h('div', { class: 'result-reward' });
     return { el: reward, reward, destroy() {} };
   }
+  /* 作答音效(js/ui.js UI.sfx → js/sfx.js);沒載到就沒有聲音 */
+  function sfx(name) { if (window.UI && typeof UI.sfx === 'function') UI.sfx(name); }
 
   const LEVEL_ORDER = ['初級', '中級', '中高級', '高級'];
   function levelName(a) {
@@ -414,7 +416,9 @@
             answers[qi] = oi;
             store.set(key, answers);
             logAttempt('r', a.id + ':' + qi, oi, oi === q.answer);
+            sfx(oi === q.answer ? 'ok' : 'no');
             drawAll();
+            if (Object.keys(answers).length === a.questions.length) sfx('done');
             if (window.PET_HOOK && Object.keys(answers).length === a.questions.length) PET_HOOK.done('r:' + a.id, { into: card.reward });
           },
         }, h('span', { class: 'letter' }, LETTERS[oi]), h('span', null, opt)));
@@ -564,6 +568,7 @@
       store.set(storeKey, { score, total: answers.length, t: Date.now() });
       logAttempt('tq', a.id, score, score === answers.length, { n: answers.length });
       draw();
+      sfx('done');
       if (window.PET_HOOK) PET_HOOK.done('tq:' + a.id, { into: card.reward });
     }
 

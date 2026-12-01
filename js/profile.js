@@ -441,6 +441,20 @@
       try { const t = window.LEGAL.deleteNote(await CLOUD.deletePreview()); return typeof t === 'string' ? t : null; } catch (err) { return null; }
     }
 
+    /* 「音效」開關(js/sfx.js,me.html 載入;沒載到不出這一列):只存這台裝置,打開時播一次答對的聲音當預覽。
+       長相跟寵物面板「在頁面上走動」一樣(.pet-switch,role=switch) */
+    function sfxRow() {
+      const S = window.SFX;
+      if (!S || typeof S.enabled !== 'function') return null;
+      const btn = h('button', { class: 'pet-switch', type: 'button', role: 'switch', 'aria-checked': String(S.enabled()), 'aria-labelledby': 'me-sfx-l',
+        onclick: () => {
+          const on = S.setEnabled(!S.enabled());
+          btn.setAttribute('aria-checked', String(on));
+          if (on) S.play('ok');
+        } });
+      return h('li', null, h('div', { class: 'me-row is-switch' }, h('span', { id: 'me-sfx-l' }, '音效'), btn));
+    }
+
     /* 「我的」頁(me.html)的帳號區:由 js/me.js 在 CLOUD.ready 之後呼叫 */
     function renderAccount(root) {
       root.innerHTML = '';
@@ -477,7 +491,7 @@
         links,
         window.ONBOARD_UI ? ONBOARD_UI.settingsSection() : null,   // 學習設定(js/onboard-ui.js,只有 me.html 載入;老師、本機學生檔案不顯示)
         window.CLASSES ? CLASSES.section(classOpts) : null,   // 班級(js/classes.js,只有 me.html 載入)
-        list(row('匯出進度備份', { run: () => exportData(cur.id, cur.name) }), row('改暱稱', { run: renameUser })),
+        list(row('匯出進度備份', { run: () => exportData(cur.id, cur.name) }), row('改暱稱', { run: renameUser }), sfxRow()),
         list(row('登出', { run: logoutHere, danger: true }), row('登出所有裝置', { run: logoutEverywhere, danger: true })),
         h('p', { class: 'me-msg', role: 'status' }),
         h('p', { class: 'me-delete' }, h('button', { type: 'button', onclick: deleteUser }, '刪除帳號'))].filter(Boolean));

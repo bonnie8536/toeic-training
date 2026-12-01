@@ -136,6 +136,8 @@
   const artEl = (id, size, cls) => h('canvas', { class: cls, 'data-doodle': id, 'data-size': String(size), 'aria-hidden': 'true' });
   const paintArt = scope => { UI.doodle(scope || root); };
   const emptyBox = (text, action) => UI.empty({ pose: 'sleep', text, action });
+  /* 作答音效(UI.sfx → js/sfx.js):遊戲每次判定對錯都叫一次,太密的由 sfx.js 擋掉 */
+  const sfx = name => { if (typeof UI.sfx === 'function') UI.sfx(name); };
   /* 遊戲進行中:藏導覽、頂端換成關閉鈕與進度;底部列留空(遊戲自己有操作區)或放回饋條。離開(關閉鈕確認後)先停掉遊戲 */
   function focusOn(total, onExit, dirty) {
     return UI.focus.enter({ total, onExit, confirmExit: true, dirty: dirty !== false });
@@ -814,6 +816,7 @@
       if (over) return;
       b.el.classList.add('missed');
       setTimeout(() => b.el.remove(), 400);
+      sfx('no');
       lives--;
       drawLives();
       combo = 0;
@@ -844,6 +847,7 @@
         blocks = blocks.filter(x => x !== b);
         b.el.classList.add('boom');
         setTimeout(() => b.el.remove(), 260);
+        sfx('ok');
         combo++;
         score += (dir === 'e2z' ? raw.length * 2 : b.answer.replace(/\s/g, '').length) + (combo >= 5 ? 2 : 0);
         scoreEl.textContent = String(score);
@@ -859,6 +863,7 @@
         if (cleared.size === total) setTimeout(roundClear, 300);
       } else {
         combo = 0;
+        sfx('no');
         input.classList.remove('wrong');
         void input.offsetWidth;
         input.classList.add('wrong');
@@ -1165,12 +1170,14 @@
         first.el.classList.add('matched');
         c.el.classList.add('matched');
         first = null;
+        sfx('ok');
         matched++;
         f.progress(matched);
         if (matched === items.length) finish();
         return;
       }
       lock = true;
+      sfx('no');
       const a = first;
       first = null;
       setTimeout(() => {
@@ -1258,6 +1265,7 @@
               results.push({ it, ok });
               markMiss(it, ok);
               logAttempt('vq', it.answer, oi, ok, { q: it.answer, o: opts.map(x => x.zh), a: ai, g: 'toast' });
+              sfx(ok ? 'ok' : 'no');
               [...optsEl.children].forEach((b, bi) => {
                 b.disabled = true;
                 b.classList.add(bi === ai ? 'correct' : bi === oi ? 'wrong' : 'plain');

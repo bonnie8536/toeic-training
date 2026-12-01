@@ -52,10 +52,11 @@
   const GLOBAL = Object.freeze({ tr_profiles: 'profiles', tr_current_profile: 'currentProfile', tr_pet_hint: 'fillMissing' });
   /* 不搬的 tr_ 鍵:暫時的、各網域自己的、跟登入有關的。tr_cloud_unhydrated_:js/cloud.js 的「這台帳號資料夾還沒灌過」標記;
      tr_cloud_seen_:「這台灌過這個帳號」記號(都是各網域自己的);
-     tr_onboard_guest:start.html 沒登入時暫存的回答(js/onboard-data.js,7 天),只在這台、登入後搬進帳號 */
+     tr_onboard_guest:start.html 沒登入時暫存的回答(js/onboard-data.js,7 天),只在這台、登入後搬進帳號;
+     tr_sfx_off:作答音效關掉了(js/sfx.js),只是這台裝置的偏好,不是學生資料 */
   const EXCLUDE = [/^tr_access_/, /^tr_trial_note_closed$/, /^tr_signup_intent(_used)?$/, /^tr_pending_join$/, /^tr_move_/,
     /^tr_unsynced_/, /^tr_localonly_/, /^tr_cloud_hydrated_/, /^tr_cloud_unhydrated_/, /^tr_cloud_seen_/, /^tr_auth_expired$/, /^tr_pw_recovery$/, /^tr_pay_last$/,
-    /^tr_onboard_guest$/];
+    /^tr_onboard_guest$/, /^tr_sfx_off$/];
   const FOLDER = /^tr_u(p[0-9a-z]{4,20}|c[0-9a-f]{32})_([A-Za-z0-9_.-]{1,100})$/;
   const GUEST = /^tr_([A-Za-z0-9_.-]{1,100})$/;
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

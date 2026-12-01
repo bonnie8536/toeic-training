@@ -6,6 +6,7 @@
    - UI.focus.enter(opt)  專心模式;UI.sheet(opt) 從作答列點開的面板(題號面板)
    - UI.result(opt) 結算卡、UI.rewardRow(opt) 只有點心列、UI.detail(title, nodes, opt) 逐題收合、UI.empty(opt) 空狀態
    - UI.confirm(opt)、UI.prompt(opt)、UI.alert(opt)  確認、輸入、通知視窗(Promise);opt.body 是字串或節點(要分行時給節點)
+   - UI.sfx(name)  作答音效(js/sfx.js):即時回饋 feedback() 自動播 ok、no,結算卡 result() 自動播 done(opt.sfx false 不播)
    - UI.mount(root)  root 底下的 canvas[data-doodle]、[data-mascot]、[data-chick] 都掛上(掛過的不重掛),頁面載入時對整頁做一次;UI.doodle(root) 只畫圖示
    不依賴小雞存檔與登入,不讀寫任何瀏覽器端儲存,不用 innerHTML(文字一律 textContent)。圖沒載到時元件照常顯示,只是少了圖。 */
 (function () {
@@ -25,6 +26,7 @@
   const KB_PX = 120;                           // 可視高度比視窗少這麼多:當作鍵盤彈出來了
   const DLG_ARM_MS = 400;                      // 視窗打開後這段時間內,滑鼠或手指點到確定不算(連點兩下的第二下)
   const ART_FILES = { PelicanArt: 'pelican-art.js', ChickArt: 'chick-art.js', FoodArt: 'food-art.js', DoodleArt: 'doodle-art.js' };
+  const SFX_FILE = 'sfx.js';                   // 作答音效(js/sfx.js):專心模式建立時先載,UI.sfx(name) 沒載到時載完再播(見 sfx())
   const ART_ALIAS = { pelican: 'PelicanArt', chick: 'ChickArt', food: 'FoodArt', doodle: 'DoodleArt' };
   const ICON = { close: ['M6 6l12 12', 'M18 6 6 18'], ok: ['m5 12.5 4.5 4.5L19 7.5'], bad: ['M7 7l10 10', 'M17 7 7 17'] };
   let seq = 0;
@@ -151,6 +153,25 @@
     const list = [].concat(names || []).map(function (n) { return ART_ALIAS[n] || n; });
     return Promise.all(list.map(function (n) { return loadOne(n).catch(function () { return false; }); }))
       .then(function (r) { const out = {}; list.forEach(function (n, i) { out[n] = r[i]; }); return out; });
+  }
+  /* 作答音效:'ok' 答對、'no' 答錯、'done' 做完一回合。js/sfx.js 沒載到就安靜地沒有聲音,不影響作答。
+     載入不排逾時計時器(沒載到就是沒聲音,不必等);載入失敗下次要出聲時再試。載入中又要出聲時只留最後一個 */
+  let sfxLoad = null, sfxWant = null;
+  function sfxPlay(name) { if (window.SFX && typeof window.SFX.play === 'function') safe(function () { window.SFX.play(name); }); }
+  function sfxEnsure() {
+    if (window.SFX || sfxLoad) return;
+    safe(function () {
+      let s = findScript(SFX_FILE);
+      if (!s) { s = el('script'); s.src = UI.art.base + SFX_FILE; s.async = false; (doc.head || doc.body).append(s); }
+      sfxLoad = s;
+      s.addEventListener('load', function () { const n = sfxWant; sfxWant = null; if (n) sfxPlay(n); });
+      s.addEventListener('error', function () { sfxWant = null; if (sfxLoad === s) { sfxLoad = null; s.remove(); } });
+    });
+  }
+  function sfx(name) {
+    if (window.SFX) { sfxPlay(name); return; }
+    sfxWant = name;
+    sfxEnsure();
   }
 
   /* ---------- 主角鵜鶘與配角小雞 ----------
@@ -492,6 +513,7 @@
     const o = Object.assign({ total: 0, confirmExit: true, dirty: false }, opt || {});
     let total = Math.max(0, o.total | 0), cur = 0, isDirty = !!o.dirty, gone = false, ro = null, myConfirm = null;
     html.classList.add('is-quiz');
+    sfxEnsure();   // 第一題作答時就能出聲
 
     const close = el('button', { class: 'quiz-close', type: 'button', 'aria-label': o.closeLabel || '離開' }, [icon('close')]);
     const fill = el('i', { class: 'quiz-fill' });
@@ -638,6 +660,7 @@
         shown.textContent = text;
         note.textContent = sub;
         live.textContent = sub ? text + ' · ' + sub : text;
+        sfx(f.ok ? 'ok' : 'no');
         safe(function () { btn.focus({ preventScroll: true }); });
         return btn;
       },
@@ -769,6 +792,7 @@
     /* happy:鵜鶘循環播 10 格(loopHappy),不疊 CSS 跳;退回小雞時進場整張跳一次(只畫正常比例的靜止格) */
     const c = mascot(cv, { size: small ? 120 : wide ? 200 : 180, chickSize: small ? 96 : wide ? 160 : 140, pose: pose, hop: true, loopHappy: true });
     const s = snackSlot(card, reward, o.earnId, c);
+    if (o.sfx !== false) sfx('done');   // opt.sfx false:重畫舊成績的卡(呼叫端自己決定什麼時候播)
     return {
       el: card,
       reward: reward,
@@ -820,7 +844,13 @@
     return box;
   }
 
-  function boot() { mount(doc); }
+  /* 不走專心模式、自己判定對錯的頁(文法、自然發音、閱讀、寫作、單字遊戲):開頁就先載音效,第一題答完當下就響
+     (iPhone 要在點擊的那一下建 AudioContext,載完才播會錯過那一下) */
+  const SFX_PAGES = /(^|\/)(grammar|phonics|reading|writing|vocab)(\.html)?$/;
+  function boot() {
+    mount(doc);
+    if (SFX_PAGES.test((window.location && window.location.pathname) || '')) sfxEnsure();
+  }
 
   const UI = window.UI = {
     art: { ensure: ensure, base: BASE },
@@ -837,6 +867,7 @@
     alert: alertBox,
     doodle: doodle,
     mount: mount,
+    sfx: sfx,
   };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', boot);
   else boot();

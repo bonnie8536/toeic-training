@@ -1875,6 +1875,9 @@ h1, h2, h3, .brand { font-weight: 700; }
 .me-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 a.me-row::after { content: '›'; margin-left: 12px; font-size: 20px; line-height: 1; color: #b4bcc4; }
 .me-row.danger { color: var(--bad); }
+/* 有開關的一列(「音效」,js/profile.js):整列不是按鈕,按的是右邊的開關 */
+.me-row.is-switch { cursor: default; }
+.me-row.is-switch:hover, .me-row.is-switch:active { background: none; }
 .me-delete { margin: 22px 0 0; }
 .me-delete button { border: 0; background: none; min-height: 44px; padding: 0 4px; margin-left: -4px; font: inherit; font-size: 13.5px; color: var(--bad); cursor: pointer; }
 .me-delete button:hover { text-decoration: underline; }

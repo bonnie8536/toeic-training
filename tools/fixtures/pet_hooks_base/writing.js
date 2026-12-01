@@ -250,10 +250,12 @@
               if (picked.map(t => t.w).join(' ') === s.answer) {
                 st[s.id] = { ok: true };
                 store.set(KEY, st);
+                if (window.UI && UI.sfx) UI.sfx('ok');
                 draw();
               } else {
                 attempts++;
                 msg.textContent = '順序不對';
+                if (window.UI && UI.sfx) UI.sfx('no');
                 msg.style.color = 'var(--bad)';
                 if (attempts >= 2) ansBtn.style.display = '';
               }

@@ -2638,6 +2638,11 @@ html.is-app .auth-expired { padding-left: max(20px, env(safe-area-inset-left)); 
 .pet-pic:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .pet-cv, .pet-big { display: block; }
 .pet-cv { margin: -18px 0 -2px; }   /* 畫布上方留給跳起來的空間,平常是空的:往上疊進卡片的留白 */
+/* 寵物換鵜鶘(PET_PELICAN,js/pet-mascot.js):兩隻一樣高,鵜鶘寬 1.25 倍(畫布大小由 pet-ui.js 設)。
+   「我的」換吉祥物時卡片的畫布 150 ms 淡出(.is-swap)、換一隻、淡入(.is-in),只動 opacity;減少動態時 pet-ui.js 直接換 */
+.pet-cv.is-swap { opacity: 0; transition: opacity .15s; }
+.pet-cv.is-in { transition: opacity .15s; }
+.pet-cv.is-wait { visibility: hidden; opacity: 0; }   /* 選鵜鶘、圖還在載:先留鵜鶘大小的空位,不先畫小雞(載到了 .is-in 淡入,載不到才畫小雞) */
 .pet-main { min-width: 0; }
 .pet-main h2 { font-size: 19px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pet-today { margin-top: 2px; font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -2674,6 +2679,12 @@ html.is-app .auth-expired { padding-left: max(20px, env(safe-area-inset-left)); 
   .pet-card .pet-act .btn { width: 100%; margin-top: 6px; }
   .pet-pic { grid-row: auto; }
   .pet-more { padding-left: 8px; }
+}
+/* 340 寬以下鵜鶘比小雞寬 20～24 px,「連續 N 天 · 保護卡 1 張」擠成兩行、「張」一個字掉到第二行(審查 11/24):
+   鵜鶘畫布縮到 0.88 倍(首頁大圖 340 以下也縮),一位數天數放得下一行;還是放不下時只在空格斷、兩行一樣長(斷在「·」後面)。小雞不變 */
+@media (max-width: 340px) {
+  .pet-me .pet-cv.pet-pelican { width: 106px !important; height: 99px !important; }
+  .pet-card:has(.pet-cv.pet-pelican) .pet-streak { word-break: keep-all; text-wrap: balance; }
 }
 
 /* 餵食面板 */
@@ -2791,7 +2802,8 @@ html.is-app .auth-expired { padding-left: max(20px, env(safe-area-inset-left)); 
    外層不接受點擊,只有小雞按鈕能點;地面層 z-index 91(App 模式要在分頁列 90 上面),站點層 49(頂欄 50 下面)。
    網站模式的地面層也是 49:頂端導覽列的下拉選單、個人選單在頂欄 50 裡面,矮視窗時會長到視窗下緣,小雞不能蓋住它們。 */
 /* 小雞的寬和框高:js/pet-roam2.js 照模式寫在 <html> 上(CFG.sizes:App、1023 以下 96×102,App 手機橫放 64×68,電腦版到處走照視窗寬:1440 以上 110×116、1344 以上 94×99、1328 以上 86×91、1312 以上 78×83、1296 以上 70×74、其他 62×66),這裡是 js 寫之前的預設。
-   --pet2-tw、--pet2-th 是可以點的範圍(CFG.tap):只有畫出來的小雞那麼大,框上面留給跳起來的那一條透明的地方點得到底下的卡片 */
+   --pet2-tw、--pet2-th 是可以點的範圍(CFG.tap):只有畫出來的小雞那麼大,框上面留給跳起來的那一條透明的地方點得到底下的卡片。
+   寵物是鵜鶘時(PET_PELICAN,畫布多一個 pet-pelican):寬 1.25 倍、一樣高,App 與網站 1023 以下 120×103、App 手機橫放 80×69,電腦版到處走照 CFG.pelWide(js/pet-roam2-util.js);變數一樣由 js 寫 */
 html.pet-roam2 { --pet2-w: 96px; --pet2-h: 102px; --pet2-tw: 69px; --pet2-th: 71px; }
 div.pet-roam2 { display: block; left: 0; right: 0; pointer-events: none; }
 div.pet-roam2[hidden], div.pet-roam2.is-off { display: none !important; }
@@ -2860,6 +2872,7 @@ html.pet-roam2.pet-roam2-wide .pet-card .pet-pic {
    舞台上的位置跟 pet-ui.js 的 STAGE 對齊:小雞 160 px 往左讓出嘴前的位置,食物腳底跟小雞腳底同高,上面多留 32 px 給跳起來和愛心 */
 .pet-stage { position: relative; z-index: 0; height: 191px; }
 .pet-stage .pet-big { position: absolute; z-index: 1; top: 4px; left: calc(50% - 92px); margin: 0; transform-origin: 50% 90%; }
+.pet-stage .pet-big.pet-pelican { left: calc(50% - 72px); }   /* 鵜鶘 200 px、嘴朝左:畫布在中線右邊,食物在嘴尖前面(位置由 pet-ui.js 照 PET_MASCOT.stage 設) */
 .pet-stage-food { position: absolute; z-index: 2; top: 126px; left: calc(50% + 36px); display: block; pointer-events: none; }
 .pet-stage-food[hidden] { display: none; }
 /* 最愛第一次吃到時的塗鴉愛心:一張畫布,位置和大小由 pet-ui.js 的 hearts() 設定 */
@@ -2925,6 +2938,7 @@ html.pet-roam2.pet-roam2-wide .pet-card .pet-pic {
   .pet-sheet > .pet-hint { grid-column: 2; grid-row: 4; }
   .pet-sheet > .pet-empty { grid-column: 2; grid-row: 5; }
   .pet-stage .pet-big { top: -17px; left: calc(50% - 55px); }
+  .pet-stage .pet-big.pet-pelican { left: calc(50% - 45px); }
   .pet-stage-food { top: 51px; left: calc(50% + 22px); }
   .pet-tile { min-height: 82px; padding-top: 6px; }
 }
@@ -3277,6 +3291,8 @@ html:not(.authed) .home .daily-card { padding-bottom: 8px; }
 }
 .home .pet-home .pet-pic { grid-row: auto; align-self: center; }
 .home .pet-home .pet-cv { width: 80px !important; height: 93px !important; margin: -12px 0 -4px; }
+.home .pet-home .pet-cv.pet-pelican { width: 100px !important; }   /* 鵜鶘一樣高、寬 1.25 倍 */
+@media (max-width: 340px) { .home .pet-home .pet-cv.pet-pelican { width: 88px !important; height: 82px !important; } }   /* 跟「我的」一樣縮到 0.88 倍(上面 .pet-me 那一段) */
 .home .pet-home .pet-act { grid-row: auto; grid-column: 1 / -1; margin-top: 16px; }
 .home .pet-home .pet-act .btn { width: 100%; min-height: 44px; margin: 0; border-radius: var(--r-md); }
 .home .pet-home .pet-more, .home .pet-home .pet-msg { padding-left: 0; }

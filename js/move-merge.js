@@ -24,6 +24,7 @@
      「上次搬家寫的、新網址之後沒動過就直接換新」只對同一台裝置再搬有效,別台搬來的不同值列為衝突。沒有裝置編號的包不走這條捷徑。
    - 新網址算不算已經有資料(要不要問「切換到舊網址的學生檔案」):用 MOVE_RULES.meaningful,頁面自己建的空小雞不算。
    - 小雞用 PET.cloudMerge,每日練習用 DAILY.merge;呼叫的人沒給(或小雞的時鐘對不上)就列為衝突、留新網址的。
+   - 提示次數(tr_pet_hint)與吉祥物(mascot)是 fillMissing:新網址沒有才放進去,有就留新網址的,不列成要選的、不擋自動搬家。
    依賴 js/move-rules.js(MOVE_RULES);題庫的戳記、刪除標記、暫存區的合併用 js/sync-merge.js、js/sync-merge-lesson.js(SYNC_MERGE,頁面要在這個檔之前載入;
    沒載到時題庫照舊另存「（舊網址）」、刪除標記列為衝突留新網址的、暫存區留時間晚的、另一包進備份,只會多,不會少)。 */
 (function (root) {
@@ -40,7 +41,7 @@
     grammar_done: '文法完成紀錄', phonics_done: '自然發音完成紀錄', dlg_heard: '對話聽過的句子',
     writing_read: '寫作讀過的課', writing_s: '寫作句型', writing_b: '寫作造句', writing_e: '寫作回信', writing_y: '寫作論述',
     ear_s: '句子跟讀', ear_d: '句子聽寫', ear_mp: '相似音辨析', ear_n: '數字與價格', diag: '程度檢測', ph_slow: '自然發音慢速',
-    vgame_src: '單字遊戲上次的題目來源', profiles: '學生名單', current_profile: '目前的學生檔案', pet_hint: '寵物提示次數',
+    vgame_src: '單字遊戲上次的題目來源', profiles: '學生名單', current_profile: '目前的學生檔案', pet_hint: '寵物提示次數', mascot: '吉祥物',
     plan: '課表設定', pts: '考點狀態', rvq: '回顧佇列', tests_v1: '測驗結果',
     onboard: '起始程度設定', self_score: '自填成績', levels: '起始程度', q_reports: '回報過的題目',
     fa_v1: '預估分數用作答', placement_v1: '程度檢測紀錄', est_v1: '預估分數',

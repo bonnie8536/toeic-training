@@ -7,7 +7,8 @@
      不瞬間移動、移動中點擊穿過、餓和睡在地面、減少動態和關掉走動不動、滑鼠移上去停下、忙的時候不起飛、只在該量的時候量、
      寬度跨過 1024 回地面。
    - App 模式、860 以下和 861 到 1023 的網站模式:跟 f94cec7 那一版的 js/pet-roam2.js 用同一個種子跑,每 100 毫秒的位置、
-     姿勢、class 完全一樣。 */
+     姿勢、class 完全一樣。
+   - 鵜鶘(寵物換鵜鶘第 4 步):五個主分頁一樣照 10/20 的要求(60 px,對照 48 px 的小雞),寵物卡在畫面上照樣不淡出。 */
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
@@ -15,7 +16,7 @@ const { execFileSync } = require('child_process');
 
 const REPO = path.join(__dirname, '..');
 const read = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch (e) { return ''; } };
-const ROAM = read('js/pet-roam2.js'), ZONES = read('js/pet-roam-zones.js');
+const ROAM = read('js/pet-roam2-util.js') + '\n' + read('js/pet-roam2.js'), ZONES = read('js/pet-roam-zones.js');   // 數字和純計算在 pet-roam2-util.js(要先載),接成一份
 let OLD = '';
 try { OLD = execFileSync('git', ['-C', REPO, 'show', 'f94cec7:js/pet-roam2.js'], { encoding: 'utf8' }); } catch (e) { OLD = ''; }
 let pass = 0, fail = 0;
@@ -665,6 +666,31 @@ run('電腦版:卡片裡的小雞在畫面上時,走動那隻不淡出,改藏卡
   ok(/html\.pet-roam2\.pet-roam2-wide \.pet-card \.pet-cv \{ visibility: hidden; \}/.test(blk) && /html\.pet-roam2\.pet-roam2-wide \.pet-card \.pet-pic \{[^}]*background-image: url\("data:image\/svg\+xml/.test(blk),
     'css:電腦版到處走時卡片裡的小雞藏起來(位置留著),按鈕上畫空的窩');
 });
+/* 鵜鶘(寵物換鵜鶘第 4 步):寬 1.25 倍、一樣高。這裡的模擬照 48 px 的小雞調,鵜鶘用 60 px;真的大小在 tools/test_pet_roam_size.js,其他在 tools/test_pet_roam_pelican.js */
+run('鵜鶘:電腦版五個主分頁(1280、1440、1920,60 px)一樣照 10/20 的要求;寵物卡在畫面上照樣不淡出(只有品牌鵜鶘會讓牠淡出)', () => {
+  const PEL = { mascot: { flag: true, kind: 'pelican' }, pelSize: 60 };
+  for (const [W, H] of [[1280, 800], [1440, 900], [1920, 1080]]) for (const name of ['learn', 'drill', 'review', 'index', 'me']) {
+    const a = { minZones: Infinity, maxGround: 0, first: 0, stays: [], badRest: [], art: new Set() };
+    for (let seed = 1; seed <= 3; seed++) {
+      const r = wanderRun(Object.assign({ name, W, H, seed, ms: 4 * 60 * 1000 }, PEL));
+      a.art.add(r.P.anim.art + ' ' + r.P.R().size);
+      a.minZones = Math.min(a.minZones, r.minZones); a.maxGround = Math.max(a.maxGround, r.maxGround);
+      a.first = Math.max(a.first, r.first < 0 ? Infinity : r.first); a.stays.push(...r.stays);
+      r.rests.forEach((q, i) => { if (q.at === 'ground' || q.s > 31 || (i && q.t - r.rests[i - 1].t < 180)) a.badRest.push(Object.assign({ seed }, q)); });
+    }
+    const tag = '鵜鶘 ' + name + ' ' + W + ':';
+    ok(a.art.size === 1 && a.art.has('PelicanArt 60'), tag + '跑的是鵜鶘 60 px', Array.from(a.art));
+    ok(a.minZones >= 3 && a.maxGround <= 0.3 && a.first >= 0 && a.first <= 5000, tag + '任一段 60 秒去 3 個地方以上、在地面不到 3 成、5 秒內離開地面', a);
+    ok(median(a.stays) >= 5 && median(a.stays) <= 15 && Math.max(...a.stays) <= 16, tag + '每塊空地停 6 到 15 秒', { median: median(a.stays), max: Math.max(...a.stays) });
+    eq0(a.badRest, tag + '長休息 20 到 30 秒、最多每 3 分鐘一次、不在地面');
+  }
+  for (const [name, W, H] of [['index', 1280, 800], ['me', 1440, 900]]) {
+    let faded = 0;
+    const P = sim(Object.assign({ src: ROAM, zones: ZONES, W, H, page: name + '.html', build: site(name, W, H), seed: 3, each: (Q) => { const s = Q.R(); if (s && s.faded) faded++; } }, PEL));
+    P.step(60000);
+    ok(faded === 0 && P.html.classList.contains('pet-roam2-wide') && P.anim.art === 'PelicanArt', '鵜鶘 ' + name + ' ' + W + ':寵物卡在畫面上,走動的鵜鶘一直在', { faded, cls: P.html.className });
+  }
+});
 run('標題的螢光筆(::before)也是障礙:標題右邊的空地從螢光筆右端 4 px 外開始', () => {
   const h1 = { tagName: 'H1', getBoundingClientRect: () => RECT(120, 80, 184, 124) };
   const gcs = (st) => (e, p) => (p === '::before' ? Object.assign({ content: '""', display: 'block', position: 'absolute', transform: 'none' }, st) : p ? { content: 'none' } : CS0);
@@ -745,9 +771,9 @@ run('原始碼', () => {
   const code = ZONES.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
   ok(code.length > 0 && !/localStorage|sessionStorage|indexedDB|PET_STORE|CLOUD|fetch\(/.test(code), 'zones 模組不讀寫任何儲存、不碰學生資料');
   ok(!/location\.(search|hash|href)|URLSearchParams/.test(code), 'zones 模組不讀網址參數');
-  for (const [f, src] of [['js/pet-roam-zones.js', ZONES], ['js/pet-roam2.js', ROAM]]) {
+  for (const [f, src, max] of [['js/pet-roam-zones.js', ZONES, 800], ['js/pet-roam2.js', read('js/pet-roam2.js'), 800]]) {   // pet-roam2.js 單獨算(數字拆在 pet-roam2-util.js);步驟 4 接鵜鶘以後照設計放回 800
     const n = src.split('\n').length;
-    ok(n <= 800, f + ' 800 行以內', n);
+    ok(n <= max, f + ' ' + max + ' 行以內', n);
     console.log('  ' + f + ':' + n + ' 行,' + Buffer.byteLength(src, 'utf8') + ' bytes');
   }
   const shell = read('js/app-shell.js');

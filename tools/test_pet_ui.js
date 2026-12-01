@@ -126,6 +126,7 @@ function loadPage(state) {
   vm.runInContext(H_SRC + '\nthis.h = h;', ctx);
   if (state.me) { doc.ids['me-root'] = doc.createElement('div'); doc.body.append(doc.ids['me-root']); }
   if (state.setup) state.setup(ctx, doc);   // 測試自己再加的(假的 html、MutationObserver、animate)
+  vm.runInContext(read('js/pet-ui-set.js'), ctx);   // 設定列(每日目標、走動開關)在 pet-ui-set.js,要先載
   vm.runInContext(UI_SRC, ctx);
   if (state.me) return { doc, ctx, card: doc.ids['me-root'].querySelector('.pet-card'), live: () => doc.ids['me-root'].querySelector('.pet-msg').textContent };
   const opener = doc.createElement('button');
@@ -318,6 +319,34 @@ T['列印:電腦版到處走時卡片的小雞照常印出來(css 列印時放�
   const c = Object.assign({}, log);
   const jsOk = !!pg.card && b.start > a.start && c.stop > b.stop;
   return { ok: cssOk && jsOk, detail: JSON.stringify({ cssOk, a, b, c, printBlocks: pm.length }) };
+};
+
+/* 吉祥物(PET_PELICAN):開著而且鵜鶘齊全時說明裡的稱呼跟著換成「鵜鶘」;關著(載了 pet-mascot.js)照舊「小雞」 */
+/* oldStore:舊的 pet-store.js(view 沒有 mascot 這一欄,快取混版);不然開關開時 view 跟 js/pet-store.js 一樣多 mascot(沒選過是 pelican) */
+function pelicanSetup(flag, oldStore) {
+  return (ctx) => {
+    const n = { idle: 8, happy: 14, sleep: 7, hungry: 8, eat: 8, nope: 6, walk: 8, run: 6 };
+    if (flag === true && !oldStore) { const v0 = ctx.PET_STORE.view; ctx.PET_STORE.view = () => Object.assign({}, v0(), { mascot: 'pelican' }); }
+    ctx.PET_PELICAN = flag;
+    ctx.PelicanArt = { poses: Object.keys(n), metrics: { width: 300, height: 280, ground: 258 }, frameCount: p => n[p] || 0, holds: p => Array(n[p] || 0).fill(1),
+      calm: Object.fromEntries(Object.keys(n).map(p => [p, 0])), fps: Object.fromEntries(Object.keys(n).map(p => [p, 8])), facing: 'left', travel: { walk: 10, run: 20 },
+      cues: { eat: { ready: 0, bite: [3, 5], tip: [42, 250] }, happy: { spin: 4 } }, drawFrame() {}, animate: (c, o) => ({ pose: o.pose, setPose(p) { this.pose = p; }, stop() {}, setFps() {} }) };
+    vm.runInContext(read('js/pet-mascot.js'), ctx);
+  };
+}
+/* 2026-11-26 起指資料項目一律寫「寵物」(不寫哪一隻),吉祥物開關、選哪一隻、舊的 pet-store.js 都一樣 */
+T['吉祥物開(鵜鶘齊全)、開關關、舊的 pet-store.js(view 沒有 mascot):改目標才發現唯讀,狀態列都說「這台先不能改寵物的資料」、說明都說「寵物的資料讀不到」'] = async () => {
+  const out = [];
+  for (const [flag, oldStore] of [[true, false], [false, false], [true, true]]) {
+    const state = actor({ ok: false, reason: 'readOnly', readOnly: true }, 'bad', true);
+    state.setup = pelicanSetup(flag, oldStore);
+    const pg = loadPage(state);
+    const b = pg.sheet.querySelector('[data-focus="goal40"]');
+    b.focus(); b.fire('click'); await flush(); await flush();
+    const w = '寵物';
+    out.push({ ok: pg.live() === '目標沒有改\n這台先不能改' + w + '的資料' && pg.act() === '這台先不能餵\n' + w + '的資料讀不到', d: JSON.stringify([pg.live(), pg.act()]) });
+  }
+  return { ok: out.every(x => x.ok), detail: out.map(x => x.d).join(' / ') };
 };
 
 (async () => {

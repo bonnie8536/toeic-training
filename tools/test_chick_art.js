@@ -429,6 +429,7 @@ T['開關關著時看不到 eat 靜止格的改變:減少動態時 pet-ui 的 pl
   const poses = [];
   const real = g.ChickArt.animate;
   g.ChickArt = Object.assign({}, g.ChickArt, { animate: (c, o) => { poses.push(o.pose); const a = real(c, o); const sp = a.setPose; a.setPose = (p) => { poses.push(p); sp(p); }; return a; } });
+  env.load(read('js/pet-ui-set.js'), 'pet-ui-set.js');
   env.load(read('js/pet-ui.js'), 'pet-ui.js');
   if (!g.PET_UI || typeof g.PET_UI.chick !== 'function') return { ok: false, detail: 'PET_UI.chick 不在' };
   const canvas = makeCanvas();

@@ -177,7 +177,7 @@ function loadPage(w, opt) {
     if (!stack.store) throw new Error('js/pet-store.js 還不存在');
     vm.runInContext(COMMON + '\n;globalThis.__api = { store, logAttempt };', ctx);
     if (stack.config) vm.runInContext(stack.config, ctx);
-    Object.assign(ctx, { PET_ON: true, PET_FOOD: !!opt.food, PET_ROAM_V2: false, PET_FOOD_FROM: opt.food ? FOOD_FROM : '' });
+    Object.assign(ctx, { PET_ON: true, PET_FOOD: !!opt.food, PET_ROAM_V2: false, PET_FOOD_FROM: opt.food ? FOOD_FROM : '', PET_PELICAN: opt.pelican === true });
     vm.runInContext(stack.pet, ctx);
     if (stack.food) vm.runInContext(stack.food, ctx);
     vm.runInContext(stack.cloud, ctx);
@@ -624,6 +624,43 @@ const ticket = (p, id, d) => !!(p && p.got && p.got[d || TODAY] && p.got[d || TO
 const ateCount = (p, d) => (p && p.ate && p.ate[d || TODAY] ? Object.keys(p.ate[d || TODAY]).length : 0);
 const FOODON = { stack: NEW, food: true };
 const B = {
+  /* 寵物換鵜鶘:學生的選擇存在 mascot(js/pet-store.js setMascot),不在 cloud.js 的合併表,是一般鍵 */
+  'B13. 吉祥物 mascot 是一般鍵:setMascot 寫本機、記帳、整份上傳(不先讀雲端);灌資料時帳本較新留本機並補傳,雲端較新用雲端、帳本劃掉;pet 一個位元組都不動;舊版頁面不認得它,灌資料照抄、寫 pet 碰不到它': async () => {
+    const PEL = { stack: NEW, pelican: true }, out = [];
+    { const w = makeWorld(); cloudRow(w, 'pet', v1());
+      const pg = await openLoggedIn(w, PEL);
+      const pet0 = w.local.getItem(PREFIX + 'pet'), cpet0 = J(cp(w)), n0 = w.ops.length;
+      w.clock.t += 1000;
+      const t1 = w.clock.t, r = pg.S.setMascot('chick');
+      const led = ledger(w).mascot;
+      await pg.runAll(); await pg.S.idle();
+      const ops = w.ops.slice(n0).filter(o => o.k === 'mascot').map(o => o.op);
+      out.push({ ok: r.ok === true && led === t1 && J(cp(w, 'mascot')) === J({ k: 'chick', at: t1 }) && J(ops) === J(['upsert']) && !('mascot' in ledger(w)) &&
+        w.local.getItem(PREFIX + 'pet') === pet0 && J(cp(w)) === cpet0 && !w.ops.slice(n0).some(o => o.k === 'pet'),
+        d: '上傳 ' + J({ r, ops, cloud: cp(w, 'mascot') }) }); }
+    { const w = makeWorld(); signedIn(w);
+      cloudRow(w, 'pet', v1()); cloudRow(w, 'mascot', { k: 'pelican', at: 1 }, w.clock.t - 2 * HOUR);
+      w.local.setItem(PREFIX + 'pet', J(v1())); w.local.setItem(PREFIX + 'mascot', J({ k: 'chick', at: w.clock.t - HOUR }));
+      w.local.setItem(LEDGER, J({ mascot: w.clock.t - HOUR }));
+      const pg = loadPage(w, PEL); await pg.ready;
+      out.push({ ok: lp(w, 'mascot').k === 'chick' && cp(w, 'mascot').k === 'chick' && !('mascot' in ledger(w)) && J(cp(w)) === J(v1()),
+        d: '帳本較新 本機 ' + J(lp(w, 'mascot')) + ' 雲端 ' + J(cp(w, 'mascot')) }); }
+    { const w = makeWorld(); signedIn(w);
+      cloudRow(w, 'pet', v1()); cloudRow(w, 'mascot', { k: 'chick', at: 2 }, w.clock.t - HOUR);
+      w.local.setItem(PREFIX + 'pet', J(v1())); w.local.setItem(PREFIX + 'mascot', J({ k: 'pelican', at: w.clock.t - 2 * HOUR }));
+      w.local.setItem(LEDGER, J({ mascot: w.clock.t - 2 * HOUR }));
+      const pg = loadPage(w, PEL); await pg.ready;
+      const ups = w.ops.filter(o => o.k === 'mascot' && o.op === 'upsert').length;
+      out.push({ ok: lp(w, 'mascot').k === 'chick' && cp(w, 'mascot').k === 'chick' && !('mascot' in ledger(w)) && ups === 0,
+        d: '雲端較新 本機 ' + J(lp(w, 'mascot')) + ' 上傳 ' + ups }); }
+    /* 舊版頁面(第 1 步的 cloud.js、pet.js、pet-store.js):不認得 mascot,灌資料照抄雲端那一列,餵食、改名寫 pet 也碰不到它 */
+    { const w = makeWorld(); cloudRow(w, 'pet', v1()); cloudRow(w, 'mascot', { k: 'chick', at: 3 });
+      const pg = await openLoggedIn(w, { stack: OLD });
+      await pg.S.feed(); await pg.S.rename('阿啾'); await pg.runAll(); await pg.S.idle();
+      out.push({ ok: J(lp(w, 'mascot')) === J({ k: 'chick', at: 3 }) && J(cp(w, 'mascot')) === J({ k: 'chick', at: 3 }) && !w.ops.some(o => o.k === 'mascot' && o.op === 'upsert') && cp(w).name === '阿啾',
+        d: '舊版頁面 本機 ' + J(lp(w, 'mascot')) + ' 雲端 ' + J(cp(w, 'mascot')) + ' 名字 ' + (cp(w) && cp(w).name) }); }
+    return { ok: out.every(x => x.ok), detail: out.map(x => x.d).join(' / ') };
+  },
   'B1. 讀不到雲端時 earn 寫在本機並記帳,之後開新的工作階段灌資料,那張券還在(本機和雲端)': async () => {
     const w = makeWorld();
     cloudRow(w, 'pet', v1());

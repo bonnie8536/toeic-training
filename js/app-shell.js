@@ -279,7 +279,8 @@
      只在有分頁列、而且載入了 common.js 與 cloud.js 的頁面(條款、價格頁沒有)。先載開關 pet-config.js,開著才載其他的;
      頁面上已經有的(首頁與「我的」頁網站模式就有的那幾個、每個載入 cloud.js 的頁面都有的 pet.js)不重載。照順序執行(async = false)。
      第二階段:PET_FOOD 開著時多載 pet-food.js(pet.js 後)、pet-hook.js(pet-store.js 後)、
-     food-art.js(pet-ui.js 前)。網站模式只在開關打開時才動作(loadWebPet),兩個都關著時一個檔都不多載。 */
+     food-art.js(pet-ui.js 前)。網站模式只在開關打開時才動作(loadWebPet),兩個都關著時一個檔都不多載。
+     吉祥物:pet-ui.js 前面一律多載 pet-mascot.js(開關關著時只回小雞);PET_PELICAN 開時再多載 pelican-art.js(chick-art.js 照載,選小雞或鵜鶘缺姿勢時要用)。 */
   function on(name) { return window[name] === true; }
   function hasGlobal(name) {
     if (name === 'PET.earn') return !!window.PET && typeof window.PET.earn === 'function';
@@ -297,8 +298,10 @@
     if (food) list.push(['PET_HOOK', 'js/pet-hook.js']);
     list.push(['ChickArt', 'js/chick-art.js']);
     if (food) list.push(['FoodArt', 'js/food-art.js']);
+    if (!window.PET_UI) list.push.apply(list, mascotList().concat([['PET_UI_SET', 'js/pet-ui-set.js']]));   // pet-ui.js 已經在頁面上(舊 html)就不載,載了也來不及
     list.push(['PET_UI', 'js/pet-ui.js']);
-    list.push(['PET_ROAM', on('PET_ROAM_V2') ? 'js/pet-roam2.js' : 'js/pet-roam.js']);
+    if (on('PET_ROAM_V2')) list.push(['PET_ROAM2_UTIL', 'js/pet-roam2-util.js'], ['PET_ROAM', 'js/pet-roam2.js']);
+    else list.push(['PET_ROAM', 'js/pet-roam.js']);
     return list;
   }
   /* 網站模式:練習頁在 PET_FOOD 時載入補券和結束畫面那一行要的檔;
@@ -308,13 +311,17 @@
     'review.html', 'dialogue.html', 'mock.html', 'diagnostic.html', 'writing.html', 'lesson.html', 'placement.html'];
   const WEB_ROAM_FULL = ['learn.html', 'warmup.html', 'drill.html', 'review.html'];
   const WEB_ROAM_ONLY = ['index.html', 'me.html'];
+  /* pet-ui.js 前面的吉祥物檔:pelican-art.js(PET_PELICAN 開時)、pet-mascot.js */
+  function mascotList() {
+    return (on('PET_PELICAN') ? [['PelicanArt', 'js/pelican-art.js']] : []).concat([['PET_MASCOT', 'js/pet-mascot.js']]);
+  }
   function webPetList(page) {
     const food = on('PET_FOOD'), roam2 = on('PET_ROAM_V2');
     const hook = food && WEB_FOOD_PAGES.indexOf(page) > -1;
     const full = roam2 && WEB_ROAM_FULL.indexOf(page) > -1;
     const list = [];
     if (!hook && !full) {
-      if (roam2 && WEB_ROAM_ONLY.indexOf(page) > -1) list.push(['PET_ROAM_ZONES', 'js/pet-roam-zones.js'], ['PET_ROAM', 'js/pet-roam2.js']);
+      if (roam2 && WEB_ROAM_ONLY.indexOf(page) > -1) list.push(['PET_ROAM_ZONES', 'js/pet-roam-zones.js'], ['PET_ROAM2_UTIL', 'js/pet-roam2-util.js'], ['PET_ROAM', 'js/pet-roam2.js']);
       return list;
     }
     list.push(['PET', 'js/pet.js']);
@@ -324,7 +331,8 @@
     if (full) {
       list.push(['ChickArt', 'js/chick-art.js']);
       if (food) list.push(['FoodArt', 'js/food-art.js']);
-      list.push(['PET_UI', 'js/pet-ui.js'], ['PET_ROAM_ZONES', 'js/pet-roam-zones.js'], ['PET_ROAM', 'js/pet-roam2.js']);
+      list.push.apply(list, mascotList());
+      list.push(['PET_UI_SET', 'js/pet-ui-set.js'], ['PET_UI', 'js/pet-ui.js'], ['PET_ROAM_ZONES', 'js/pet-roam-zones.js'], ['PET_ROAM2_UTIL', 'js/pet-roam2-util.js'], ['PET_ROAM', 'js/pet-roam2.js']);
     }
     return list;
   }

@@ -81,9 +81,10 @@
       const s = students[r.user_id] = students[r.user_id] || { keys: {}, kt: {}, last: '' };
       if (r.v !== null) s.keys[r.k] = r.v;
       s.kt[r.k] = r.updated_at;
-      /* 學生回報題目(q_reports)不算「最近活動」:只回報、沒練習的學生不會被當成今天有練 */
+      /* 學生回報題目(q_reports)、換寵物的吉祥物(mascot,js/pet-store.js setMascot)不算「最近活動」:
+         只回報、只換鵜鶘或小雞、沒練習的學生不會被當成今天有練(本週動態用 AREA 認鍵,這兩個本來就不在裡面) */
       /* 預估分數快照(est_v1)是開頁時重算寫的,也不算 */
-      if (r.k !== 'q_reports' && r.k !== 'est_v1' && r.updated_at > s.last) s.last = r.updated_at;
+      if (r.k !== 'q_reports' && r.k !== 'mascot' && r.k !== 'est_v1' && r.updated_at > s.last) s.last = r.updated_at;
     });
 
     render(students);

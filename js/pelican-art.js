@@ -86,8 +86,56 @@
    - 動態:書小幅上下飄、翻一頁,身體很小的呼吸,翅尖點兩下,第 9 格眨眼(只留那條線)。12 格,每秒 4 張。靜止格第 0 格。
    - 種子改用固定編號(SEED_NO),不靠姿勢在清單裡的位置;舊姿勢的編號跟以前一樣。
    - 網站上不再用看書(read)與白日夢(daydream)兩個姿勢(首頁改用 gaze),程式留著。
+   第九版(寵物;寵物分支上也叫 version 5,前面六個姿勢每一格、每組抖動一筆沒改,種子也不變):寵物用的 9 個姿勢接在最後,名字、格數、格號約定照小雞
+     (js/pet-ui.js、js/pet-roam2.js 共用)。順序固定 hungry、eat、nope、walk、run、takeoff、fly、land、flop(當時種子照姿勢順序算,第十版改成 SEED_NO、數字不變)。
+     一律側面、嘴朝左,不設 front、lie(換姿勢不淡出淡入);長相、三色、塗白照待機;新姿勢都由 drawPet 畫,舊姿勢照舊走 draw。
+   - hungry 肚子餓(8 格、每秒 4 張、靜止格 0;第 6 格停 2 拍):坐扁在地上只露腳趾,頭垂下來、嘴尖碰地;嘴袋是空的
+     (黃色只剩邊緣一圈、中間塗白、幾條往下垂的皺褶),掛在嘴下貼地攤開;八字眉、眼皮半垂。
+     吸氣抬頭、嘴微開 → 嘆氣攤回去、嘴放回地上、嘴邊一團氣、呆毛塌 → 呆毛回彈 → 斜眼瞄你(「還不餵」)→ 眨眼。
+   - eat 吃東西(8 格、每秒 8 張、靜止格 3;第 0、7 格停 2 拍):站著看食物、嘴微張 → 前傾對準 → 張嘴戳下去 →
+     嘴尖碰地兜起來(咬一口、後腳跟抬、撞擊短線)→ 頭抬一半、嘴袋鼓一團往下墜 → 再兜一口(嘴尖同一點)→
+     仰頭吞(嘴袋右緣往胸口鼓一個包)→ 站好、抬下巴瞇眼。第 4、5 格可以接著重複。不畫食物、不畫碎屑(都是 FoodArt 的)。
+   - nope 吃飽搖頭(6 格、每秒 8 張、靜止格 5;第 5 格停 2 拍):皺眉瞪 → 抬嘴轉開、閉眼、嘴袋甩到另一邊(嘴尖後面兩條弧線)→
+     甩回來、嘴袋甩過頭 → 再轉開一次(小一點)→ 回正 → 抬下巴閉眼「哼」(鼻孔噴兩小段氣)。
+   - walk 走路(8 格、每秒 8 張、靜止格 0、travel 10):往左走,0 前腳接觸、1 下壓、2 經過、3 抬高、4~7 換腳;
+     身體一步上下一次、前後搖約 ±4°,嘴袋慢半拍、呆毛再慢一拍,翅膀貼身輕晃,臉照待機。
+   - run 跑步(6 格、每秒 12 張、靜止格 1、travel 20):前傾約 15°、翅膀半張、嘴袋往後甩、呆毛往後倒、眉頭再壓;
+     0 接觸、1 蹬地(後腳邊一小團煙)、2 騰空(兩腳離地、影子線)、3~5 換腳;身後速度線。整隻往右挪 28,嘴尖才不出畫布。
+   - takeoff 起飛(3 格、每秒 8 張、靜止格 0;第 0 格停 2 拍):蹲低、長翅膀往上舉 → 腳尖蹬地、身體拉長、翅膀往下拍 →
+     離地收腳、翅膀往上。電腦版 hop 用第 1、2 格。
+   - fly 飛(8 格,照 flyPlan 每秒 12 拍,靜止格 0):身體壓扁成橫的(縮脖子、頭靠在背上)、長嘴平放在嘴袋上、腳往後收、眼睛半瞇;
+     小翅膀換成飛的長翅膀(白色、尾端三片圓頭羽毛往後扇開),只畫近的那隻。0 翅膀最高、1 下拍中、2 下拍到底(身體抬)、
+     3 上拍中(也當滑翔)、4 翅膀最高、5 下拍到底、6 收翅往下沉、7 大力拍救回(> <)。往下飛用第 0、1 格;
+     試飛失敗用第 0~3 格往上、第 6 格往下掉。
+   - land 落地(4 格、每秒 8 張、靜止格 3;第 3 格停 2 拍):腳往前伸著地、翅膀往上張開煞車、嘴袋往前甩 → 壓扁冒煙 →
+     回彈、嘴袋往後甩 → 站好(接 idle)。電腦版 hop 落地用第 0、1 格。
+   - flop 試飛失敗(4 格、每秒 8 張、靜止格 3;第 1、3 格停 2 拍):頭朝下摔、翅膀亂張、嘴袋往上飛 →
+     肚子貼地壓扁、嘴袋啪地攤在地上、前後各一團煙、> < → 嘴袋彈一下 → 坐起來斜眼瞄你。
+   - 腳不滑:吃、搖頭、餓、起飛第 0 格、落地四格的腳掌都踩在待機的位置;走跑著地那隻腳每拍往後移 travel,
+     網站每拍把畫布往前搬同樣多,腳就踩在地上不動。
+   - 線條:跑步、飛的相鄰兩格共用一組抖動(seedIndex,線條每秒只換 6 次);新姿勢的外框、嘴袋、翅膀、腳、特效各用一串亂數,
+     兩格共用抖動時外框真的一樣。
+   - 新欄位:facing = 'left'(原圖面向左,往右走時網站把畫布左右翻過來;小雞沒有這欄,當作 'right');
+     travel = { walk: 10, run: 20, fly: 0 }(每拍前進的邏輯像素),animate 的 onTick 多回 travel(= travel[pose] × size / 300,螢幕 px);
+     fps、calm、holds 含 9 個新姿勢;cues = { eat: { ready: 0, bite: [3, 5], tip: [x, y] }, happy: { spin: 3 } }
+     (tip 是 eat 第 3、5 格嘴尖的邏輯座標;spin 是舊開心剛離地的那格);flyPlan(每拍 [格, 抖動組, 位移],15 拍:
+     拍兩下、滑一段、再拍一下、收翅往下沉、大力拍救回,一圈淨升 88)、flyRise(fly 每格建議的位移,8 個)、seedIndex(pose, k)。
+   第十版(version 6,2026-12-01;各姿勢每一格、每組抖動一筆沒改):把兩條線上都叫「第九版」的改動併在一起。
+     - 首頁的 gaze(上面第九版那段,main 上已經在用)和寵物用的 9 個姿勢(下面「第九版(寵物)」那段,站長看過)都在。
+     - 姿勢清單:idle、happy、oops、read、sleep、daydream、gaze,接著 hungry、eat、nope、walk、run、takeoff、fly、land、flop。
+     - 種子用固定編號 SEED_NO。舊的七個照 main(idle 0 … daydream 5、gaze 6);寵物的九個保留寵物分支上照位置算出來的數字
+       (hungry 6、eat 7、nope 8、walk 9、run 10、takeoff 11、fly 12、land 13、flop 14),畫出來才跟站長看過的逐像素相同。
+       hungry 跟 gaze 都是 6:兩個姿勢的畫法不同,編號一樣不會畫成同一張。
+     - 同一天:肚子餓(hungry)換成照站長草圖的正面版(攤在地上、嘴袋寬;drawSketchHungry,每格 front:true,跟側面姿勢互換時淡入淡出)。
+       格數、速度、靜止格、停拍都跟原本一樣;原本的側面版留在 hungrySide(沒放進 POSES)。96 px 以上跟站長看過的草稿逐像素相同,
+       更小時嘴袋的碗底往上收一點(skPouchLow),不碰畫布最下面一排。
+     - 網站不再看 version 判斷能不能走或飛(js/pet-mascot.js 看姿勢和欄位在不在)。
    用法:const a = PelicanArt.animate(canvas, { size: 180, fps: 8, pose: 'idle', onTick }); a.setPose('happy'); a.setFps(6); a.stop();
-   fps 是「基準速度」:各動作會按 PelicanArt.fps 的比例換算(fps 8 時待機每秒 5 張、開心 8 張、尷尬、看書和白日夢 4 張、睡覺 3 張)。 */
+   onTick 收到 { pose, frame, tick, travel }(travel 是這一拍該往前搬幾個螢幕 px,走跑以外是 0)。
+   pad(CSS px,選用,最多 8):畫布上、左、右多留一圈空白(走動的鵜鶘 75~98 px 時用 3:舊 happy 的呆毛、run 的尾巴、小尺寸的左緣筆畫會碰到最外一排像素,姿勢有指紋鎖不能改圖)。
+   畫布變大、style 寬高跟著加、用負邊距(marginLeft、marginTop)抵掉,圖在版面上的位置與大小不變;沒給 pad 時 style 與像素跟以前逐字相同。
+   fps 是「基準速度」:各動作會按 PelicanArt.fps 的比例換算(fps 8 時待機每秒 5 張、開心 8 張、尷尬、看書和白日夢 4 張、睡覺 3 張;
+   第九版:肚子餓 4 張,吃、搖頭、走路、起飛、落地、試飛失敗 8 張,跑步 12 張,飛照 flyPlan 每秒 12 拍)。 */
 (function () {
   const W = 300, H = 280, GROUND = 258;    // 邏輯尺寸;GROUND = 腳底(地面線)的高度
   const CX = 150, BOT = 242;               // 呼吸時身體以肚子底部為支點上下伸縮
@@ -230,7 +278,8 @@
   const OUTLINE = BEAK_TOP.concat(OUT_HEAD.slice(1));
   /* 嘴的下緣:一條直線,從嘴尖(多畫出去一點,跟上緣交叉成尖尖的嘴)到嘴袋右上角,右端直接收掉 */
   /* 第六版:越往右越往下(右端低約 4.4,約身高的 2.5%),右端停在右眼正下方 */
-  const BEAK_LOW = spline([[10.5, 112.6], [60, 113.6], [110, 114.2], [168.5, 114.6]], 10);
+  const BEAK_LOW_PTS = [[10.5, 112.6], [60, 113.6], [110, 114.2], [168.5, 114.6]];   // 第九版抽出來:上嘴張開(openJaw)也照它
+  const BEAK_LOW = spline(BEAK_LOW_PTS, 10);
   /* 嘴袋的碗:一筆 U 形,從左上往下繞過圓圓的碗底(最低點在嘴袋寬一半多一點的地方),再往右上鼓著爬回去,
      停在嘴的下緣稍下方、稍左邊(跟嘴線末端留一點空隙) */
   const BOWL_PTS = [[34.5, 132], [33.2, 141.9], [32.8, 151.7], [33.4, 161.4], [35.8, 171.2], [39.8, 180.9], [45.6, 190.7],
@@ -1305,23 +1354,925 @@
     };
   }).map((f) => Object.assign({ lie: true, tilt: 30, tiltBody: 10, sx: 0.88, back: 0.16, dx: -18, wing: -32 }, f));
 
-  /* 第五版的姿勢接在 idle 後面(待機的種子用姿勢的順序算,不變);第八版的白日夢接在最後(前面各姿勢的種子不變) */
-  const POSES = { idle, happy, oops, read, sleep, daydream, gaze };
+  /* ---------- 第九版:寵物用的 9 個姿勢(說明見開頭第九版那段) ----------
+     新姿勢每一格都帶 pet: true,由 drawPet 畫;舊姿勢沒有這個欄位,照舊走 draw(畫法、亂數用量一筆沒變)。
+     共用的欄位照舊(sq、sx、tilt、dx、dy、pouch、tuft、wing、wingAt、fan、eyes、fx、hold),另外:
+     - soft(餓、吃、搖頭):身體軟變形,見 softXF;腳用 plantLegs。
+     - feetAt(走、跑):兩隻腳掌在畫布上的位置,見 strideLegs。
+     - fw、fw2(起飛、飛、落地、摔):飛的長翅膀,見 flyWing;feet、tuck、legA、legL、toes:腳,見 airLegs;
+       splat、splatOut:嘴袋攤在地上,見 splat。
+     - frown:眉頭往下壓多少(eyes 是 open 或 squint 時)。
+     - eyes 多了 droop、droopblink、smug、hmph、glare、squint、shock(見 petFace);
+       fx 多了 impact、arc:±1、huff、speed:n、kick、fall、puff、dustRear(見 PET_FX)。 */
+
+  /* 走路、跑步每拍前進幾個邏輯像素(300 寬;乘上 size / 300 就是螢幕 px);fly 的位移交給 flyPlan */
+  const TRAVEL = { walk: 10, run: 20, fly: 0 };
+  /* 線條種子用第幾格:跑步、飛的相鄰兩格共用一組抖動(線條每秒只換 6 次,不跟著動作狂抖);其他姿勢每格不同(舊姿勢不變) */
+  const seedIndex = (pose, k) => (pose === 'run' || pose === 'fly' ? Math.floor(k / 2) : k);
+
+  /* ---------- 身體軟變形(hungry、eat、nope) ----------
+     每格的 soft 欄位:
+     - tiltBody:肚子轉幾度。頭(嘴線以上)轉 tilt、肚子底轉 tiltBody,中間慢慢過去,脖子才會彎(軸 pivot,預設 NECK_PIVOT)。
+     - jaw:上嘴張開幾度(嘴角為軸;嘴的下緣、嘴袋不動)。puff:[左右, 上下] 嘴袋鼓(>1)或癟(<1)。
+       lump:[x, y, 多大] 嘴袋裡的一團往脖子滑(吞下去)。crumple:嘴袋下緣皺幾下(癟的時候)。
+     - slump:下半身攤平多少(越下面壓越扁,頭跟著往下;slumpL 是從肚子底往上多高以內壓得多,預設 SLUMP_L);
+       spread:肚子往兩邊攤多少。攤平時嘴袋不跟著壓扁,是掛在嘴下面跟著嘴一起往下掉,垂到地上再貼地攤開。
+     - sit:整隻往下放到肚子(不含嘴袋)貼地;floor:碰到地面的點貼著地攤開、往兩邊擠出去一點,不會穿過地面線。
+     - flat:嘴袋是空的(黃色只剩邊緣一圈、中間塗白、幾條皺紋)。
+     - legs:'sit' 坐著只露腳趾;heel:[左腳, 右腳] 腳跟抬多高;feetDx:腳掌整個姿勢一起挪多少。腳掌和腳趾尖固定在待機的位置,不會滑。 */
+  const BEAK_TIP = [12, 112.2];                      // 嘴尖(上嘴尖和嘴的下緣尖中間)
+  const JAW = { c: [118, 113.8], x0: 96, x1: 124 }; // 上嘴張開的軸;x0 以左整段跟著轉,x1 以右不轉
+  const PUFF_AT = [124, 114];                        // 嘴袋鼓、癟的基準點(嘴線右段,靠胸口)
+  const NECK = { y0: 105, y1: 215 };                 // y0 以上轉 tilt、y1 以下轉 tiltBody
+  const NECK_PIVOT = [150, 150];
+  const SLUMP_L = 55;                                // 下半身攤平:離肚子底多高以內壓得最多
+  const beakLowY = (x) => {                          // 嘴的下緣在 x 這一點的高度(折線內插)
+    for (let i = 1; i < BEAK_LOW_PTS.length; i++) {
+      const [x0, y0] = BEAK_LOW_PTS[i - 1], [x1, y1] = BEAK_LOW_PTS[i];
+      if (x <= x1 || i === BEAK_LOW_PTS.length - 1) return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+    }
+    return 114;
+  };
+  /* 身體座標裡的局部變形(先做):上嘴張開 → 嘴袋鼓或癟、皺 → 一團往脖子滑 → 嘴袋晃(原本的 pouchWarp) */
+  function softLocal(f) {
+    const g = f.soft, jaw = (g.jaw || 0) * RAD, [kx, ky] = g.puff || [1, 1], lump = g.lump, cr = g.crumple || 0;
+    const pw = pouchWarp((f.pouch || [0, 0])[0], (f.pouch || [0, 0])[1]);
+    return ([x0, y0]) => {
+      let x = x0, y = y0;
+      if (jaw && y < beakLowY(x) - 0.3) {
+        const w = smooth((JAW.x1 - x) / (JAW.x1 - JAW.x0));
+        if (w > 0) { const v = rot([x - JAW.c[0], y - JAW.c[1]], jaw * w); x = JAW.c[0] + v[0]; y = JAW.c[1] + v[1]; }
+      }
+      const w = smooth((y0 - 113) / 22) * smooth((160 - x0) / 46);   // 嘴袋那一塊:嘴線、胸口不動
+      if (w > 0) {
+        x += w * (x0 - PUFF_AT[0]) * (kx - 1);
+        y += w * (y0 - PUFF_AT[1]) * (ky - 1) + w * cr * Math.sin(x0 * 0.21) * smooth((y0 - 150) / 40);
+      }
+      if (lump) { const e = Math.exp(-((x0 - lump[0]) * (x0 - lump[0]) + (y0 - lump[1]) * (y0 - lump[1])) / 260) * lump[2]; x += e * 0.9; y += e * 0.3; }
+      return pw([x, y]);
+    };
+  }
+  /* 碰到地面的點貼著地攤開:離地面線 FLOOR_M 以內開始慢慢壓,永遠不會超過地面線;壓進去越多的點往兩邊(離 x = 150 越遠)攤出去越多 */
+  const FLOOR_M = 11;
+  function floorPress([x, y]) {
+    const m = FLOOR_M, t = GROUND - 0.5 - m;
+    if (y <= t) return [x, y];
+    const press = y - t, y2 = t + m * (1 - Math.exp(-press / m)), out = Math.min(18, (press - (y2 - t)) * 0.3);
+    return [x + (x < 150 ? -out : out) * smooth(Math.abs(x - 150) / 40), y2];
+  }
+  /* 身體變形:下半身攤平(slump、spread)→ 伸縮(sq、sx,以肚子底為支點)→ 轉(頭轉 tilt、肚子轉 tiltBody)→ 搬 dx、dy →
+     sit 時整隻往下放到肚子貼地 → floor 時貼地攤開。回傳的 th 是頭轉的角度(呆毛跟著頭轉) */
+  function softXF(f) {
+    const g = f.soft, loc = softLocal(f);
+    const sq = f.sq || 1, sx = f.sx || 1 + (sq - 1) * 0.7, sl = g.slump || 0, sp = g.spread || 0, L = g.slumpL || SLUMP_L;
+    const th = (f.tilt || 0) * RAD, thB = (g.tiltBody || 0) * RAD;
+    // 肚子以肚子底為軸轉 thB;頭再以脖子(pivot,跟著肚子轉過)為軸多轉 th - thB,越上面轉越多
+    const PH = (() => { const P = g.pivot || NECK_PIVOT, v = rot([P[0] - CX, P[1] - BOT], thB); return [CX + v[0], BOT + v[1]]; })();
+    const drop = (h) => (h >= 0 ? sl * L * (1 - Math.exp(-h / L)) : sl * h);   // 下半身攤平:離肚子底 h 的點往下掉多少
+    const HB = BOT - 114;                                                       // 嘴線離肚子底多高
+    const base = ([x, y]) => {
+      const h = BOT - y;
+      // 嘴袋掛在嘴下面,跟著嘴線一起往下掉(不跟肚子一起壓扁),垂到地上再由 floor 攤開
+      const wp = sl ? smooth((y - 113) / 22) * smooth((150 - x) / 40) : 0;
+      const hh = h - (drop(h) * (1 - wp) + drop(HB) * wp), hx = h * (1 - wp) + HB * wp;
+      const xx = CX + (x - CX) * (sx + sp * Math.exp(-Math.max(0, hx) / L)), yy = BOT - hh * sq;
+      const vb = rot([xx - CX, yy - BOT], thB), qb = [CX + vb[0], BOT + vb[1]];
+      const a = (th - thB) * smooth((NECK.y1 - y) / (NECK.y1 - NECK.y0));
+      const v = rot([qb[0] - PH[0], qb[1] - PH[1]], a);
+      return [PH[0] + v[0] + (f.dx || 0), PH[1] + v[1] + (f.dy || 0) + DROP];
+    };
+    let lift = 0;
+    if (g.sit) { let low = -Infinity; OUTLINE.forEach((p) => { if (p[0] > 150) low = Math.max(low, base(loc(p))[1]); }); lift = GROUND - 1 - low; }   // 用肚子(不含嘴袋)貼地
+    const affine = (p) => { const q = base(p), q2 = [q[0], q[1] + lift]; return g.floor ? floorPress(q2) : q2; };
+    return { body: (p) => affine(loc(p)), affine, th };
+  }
+  /* 腳(soft):腳掌和腳趾尖固定在待機的位置(加整個姿勢共用的 feetDx),髖跟著身體,整個姿勢腳都不滑。
+     legs 'sit':坐著,腿藏在肚子後面只露腳趾;heel:腳跟抬起來(往前的兩根腳趾尖還踩著地,往後那根跟著腳跟抬) */
+  function plantLegs(ctx, r, affine, f) {
+    const g = f.soft, heel = g.heel || [0, 0], fdx = g.feetDx || 0;
+    LEGS.forEach(([hip, foot, out, inn, down], i) => {
+      const T = (p) => [p[0] + fdx, p[1]], F = T(foot);
+      if (g.legs === 'sit') {
+        if (!SMALL) line(ctx, [[F[0] + 1, F[1] - 12], F], r, LEG_W, 0.6);   // 上端藏在肚子後面(身體塗白時蓋掉)
+        if (SMALL) { line(ctx, [T(out), F, T(inn)], r, TOE_W, 0.5); return; }
+        line(ctx, [T(out), F, T(inn)], r, TOE_W, 0.8);
+        line(ctx, [F, T(down)], r, TOE2_W, 0.6);
+        return;
+      }
+      const hg = heel[i] || 0, A = [F[0] - hg * 0.3, F[1] - hg], back = [T(inn)[0] - hg * 0.25, T(inn)[1] - hg * 0.85];
+      line(ctx, extend([affine(hip), A], 0, SMALL ? 0 : 2 + r() * 2), r, LEG_W, 0.8);
+      if (SMALL) { line(ctx, [T(out), A, back], r, TOE_W, 0.5); return; }
+      line(ctx, [T(out), A, back], r, TOE_W, 0.8);
+      line(ctx, [A, T(down)], r, TOE2_W, 0.6);
+    });
+  }
+  /* 上嘴張開時,上嘴的下緣另外畫一筆(嘴的下緣 BEAK_LOW 留在原地當下巴;中間那一縫是白的,身體塗白時就蓋好了) */
+  const JAW_UNDER = spline(BEAK_LOW_PTS.slice(0, 3).concat([[126, 114.3]]).map(([x, y]) => [x, y - 1.2]), 10);
+  function openJaw(ctx, r, f) {
+    if ((f.soft.jaw || 0) < 1.5) return;
+    ctx.strokeStyle = INK;
+    line(ctx, extend(JAW_UNDER, 1.5, 0), r, 3.8, 0.6, true);
+  }
+  /* 嘴袋是空的:黃色只留邊緣一圈,中間蓋白;幾條往下垂的皺紋(墨線) */
+  const FLAT_C = [94, 160], FLAT_K = 0.6;
+  const WRINKLES = [                                 // 從嘴線往下垂的皺褶(短短斜斜的,不是彎成笑臉的弧)
+    [[104, 134], [98, 148], [97, 163]],
+    [[124, 136], [119, 150], [118, 160]],
+    [[80, 140], [72, 152], [70, 160]],
+    [[90, 172], [99, 182]],
+  ];
+  function flatPouch(ctx, r) {
+    const inner = POUCH.filter((p, i) => i % 2 === 0).map(([x, y]) => [FLAT_C[0] + (x - FLAT_C[0]) * FLAT_K + (r() - 0.5) * 3,
+      FLAT_C[1] + (y - FLAT_C[1]) * FLAT_K + (r() - 0.5) * 3]);
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, spline(inner.concat([inner[0]]), 6));
+    ctx.strokeStyle = INK;
+    (SMALL ? WRINKLES.slice(0, 1) : WRINKLES).forEach((w) => line(ctx, spline(w, 6), r, SMALL ? 3 : 2.4, 0.6));
+  }
+
+  /* hungry 肚子餓(8 格,每秒 4 張,靜止格 0):坐扁在地上(下半身攤平、只露腳趾),頭垂下來、嘴尖碰地;
+     嘴袋是空的(黃色只剩邊緣、中間留白、有皺紋),掛在嘴下貼地攤開;八字眉、眼皮半垂。
+     0 攤著 → 1、2 吸氣(身體鼓一點、頭抬起來、嘴微開,空嘴袋晃一下)→ 3、4 嘆氣(攤回去、嘴「啪」放回地上、嘴邊一團氣,
+     呆毛塌下去甩過頭)→ 5 回一點(呆毛回彈)→ 6 斜眼瞄你、一邊眉挑高(「還不餵」,停 2 拍)→ 7 眨一下接回 0 */
+  const HUNGRY_SOFT = { sit: true, floor: true, flat: true, legs: 'sit', slump: 0.8, slumpL: 75, spread: 0.14, tiltBody: -2, puff: [1.06, 0.85], crumple: 1.5 };
+  const hungrySide = [   // 側面版留著對照(沒放進 POSES);POSES 裡的 hungry 是後面「照站長草圖」的正面版
+    { sq: 0.96, tilt: -29, tuft: 34, wing: 14, pouch: [0, 0], eyes: 'droop' },
+    { sq: 1.0, tilt: -21, tuft: 28, wing: 9, pouch: [1.5, 2], eyes: 'droop', soft: { jaw: 3, slump: 0.75 } },
+    { sq: 1.03, sx: 1.0, dx: 1, tilt: -15, tuft: 22, wing: 5, pouch: [-1.5, 3], eyes: 'droop', soft: { jaw: 6, slump: 0.7 } },
+    { sq: 0.97, tilt: -25, tuft: 42, wing: 15, pouch: [2, 1], eyes: 'meh', fx: ['sigh:1'], soft: { jaw: 2, slump: 0.82 } },
+    { sq: 0.93, tilt: -32, tuft: 50, wing: 18, pouch: [-1.5, 2], eyes: 'meh', fx: ['sigh:2'], soft: { slump: 0.86 } },
+    { sq: 0.96, tilt: -29, tuft: 26, wing: 13, pouch: [0.5, 1], eyes: 'droop' },
+    { sq: 0.96, tilt: -28, tuft: 31, wing: 14, pouch: [0, 0.5], eyes: 'sideeye', hold: 2 },
+    { sq: 0.96, tilt: -29, tuft: 35, wing: 14, pouch: [0, 0], eyes: 'droopblink' },
+  ].map((f) => Object.assign({ pet: true }, f, { soft: Object.assign({}, HUNGRY_SOFT, f.soft) }));
+
+  /* eat 吃東西(8 格;面板裡由 pet-ui.js 每格 125 ms 推,自己播每秒 8 張;靜止格 3)。腳一直踩在待機的位置。
+     0 站著看食物、嘴微張(食物飛過來時停在這格,cues.eat.ready)→ 1 身體前傾、嘴尖往下對準(嘴袋、呆毛慢半拍)→
+     2 嘴往下戳、上嘴張開、嘴袋撐開 → 3 嘴尖碰地兜起來(咬一口)、身體壓低、後腳跟抬、嘴尖旁兩條撞擊短線 →
+     4 頭抬起一半、嘴袋鼓一團、比頭慢一拍往下墜 → 5 再兜一口(嘴尖跟第 3 格同一點)、嘴袋更鼓 →
+     6 仰頭吞、嘴袋那一團往脖子滑(嘴袋右緣往胸口鼓一個包)→ 7 收回站好、嘴袋扁回來、抬下巴瞇眼(滿意但臭臉)。
+     第 4、5 格可以一直接著重複(口數多的食物):5 接 4 的位置、嘴袋都接得上。第 1、2、4 格整隻往右挪,嘴尖才不出畫布 */
+  const EAT_SOFT = { tiltBody: 0, floor: true };
+  const EAT_STAB = { sq: 0.9, sx: 1.03, tilt: -56, eyes: 'squeeze', tuft: -12, wing: 4 };
+  const eat = [
+    { tilt: -4, dx: 1.5, tuft: -2, wing: -2, pouch: [0, 0.5], eyes: 'open', soft: { jaw: 3 }, hold: 2 },
+    { sq: 1.04, sx: 0.97, tilt: -24, dx: 8, tuft: 14, wing: -10, pouch: [3, -3], eyes: 'open', soft: { tiltBody: -4, jaw: 2 } },
+    { sq: 1.06, sx: 0.95, tilt: -47, dx: 11, tuft: 22, wing: -16, pouch: [4, -5], eyes: 'open', soft: { tiltBody: -7, jaw: 13, puff: [1.08, 0.9] } },
+    Object.assign({ pouch: [-2, 3], fx: ['impact'], soft: { tiltBody: -9, jaw: 2, heel: [0, 8], puff: [1.04, 1.02] } }, EAT_STAB),
+    { sq: 1.01, sx: 0.99, tilt: -28, dx: 5.5, tuft: 12, wing: -6, pouch: [-3, 9], eyes: 'open', soft: { tiltBody: -4, puff: [1.1, 1.2] } },
+    Object.assign({ pouch: [-1, 6], fx: ['impact'], soft: { tiltBody: -9, jaw: 2, heel: [0, 8], puff: [1.13, 1.27] } }, EAT_STAB),
+    { sq: 1.07, sx: 0.98, tilt: 16, tuft: -14, wing: -8, pouch: [2, -3], eyes: 'hmph', soft: { tiltBody: 2, puff: [0.96, 0.93], lump: [155, 148, 13] } },
+    { sq: 0.99, tilt: 6, tuft: 6, wing: 2, pouch: [0, 1.5], eyes: 'smug', soft: { puff: [0.97, 0.96] }, hold: 2 },
+  ].map((f) => Object.assign({ pet: true }, f, { soft: Object.assign({}, EAT_SOFT, f.soft) }));
+
+  /* nope 吃飽搖頭(6 格,每秒 8 張,靜止格 5):0 看到食物眉頭一皺(瞪)→ 1 頭轉開(嘴尖往上抬、閉眼),嘴袋往另一邊甩、嘴尖後面兩條弧線 →
+     2 頭甩回來,嘴袋甩過頭 → 3 再轉開一次(小一點)→ 4 回正、嘴閉緊,嘴袋還在晃 → 5 抬下巴閉眼「哼」、鼻孔噴兩小段氣(停 2 拍) */
+  const nope = [
+    { tilt: -3, tuft: 2, wing: 0, pouch: [0, 0], eyes: 'glare' },
+    { sq: 1.02, tilt: 17, dx: 4, tuft: -16, wing: -8, pouch: [-12, 9], eyes: 'hmph', fx: ['arc:1'], soft: { tiltBody: 4 } },
+    { sq: 0.98, tilt: -7, dx: 2, tuft: 14, wing: 6, pouch: [11, -7], eyes: 'hmph', fx: ['arc:-1'], soft: { tiltBody: -2 } },
+    { sq: 1.01, tilt: 10, dx: 2, tuft: -9, wing: -4, pouch: [-7, 6], eyes: 'hmph', soft: { tiltBody: 2 } },
+    { tilt: 0, tuft: 5, wing: 2, pouch: [4, -3], eyes: 'hmph' },
+    { tilt: 7, tuft: -3, wing: -2, pouch: [-1, 1], eyes: 'hmph', fx: ['huff'], hold: 2 },
+  ].map((f) => Object.assign({ pet: true }, f, { soft: Object.assign({}, f.soft) }));
+
+  /* cues:pet-ui.js 照這裡對格號和位置。eat.ready 食物飛過來時停的格;eat.bite 嘴尖碰到食物的格(各咬一口);
+     eat.tip 第 3、5 格嘴尖的邏輯座標(兩格同一點,舞台上的食物照它擺);happy.spin 第一次吃到最愛時整張轉一圈的格
+     (第 3 格:剛離地,跟小雞 happy 第 3 格同一個時機) */
+  const CUES = (() => {
+    const tip = (k) => softXF(eat[k]).body(BEAK_TIP).map((v) => Math.round(v * 10) / 10);
+    const a = tip(3), b = tip(5);
+    return Object.freeze({
+      eat: Object.freeze({ ready: 0, bite: Object.freeze([3, 5]), tip: Object.freeze([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) }),
+      happy: Object.freeze({ spin: 3 }),
+    });
+  })();
+
+  /* ---------- 走路、跑步(walk、run) ----------
+     面向左邊(嘴的方向),往左走;往右走時網站把畫布左右翻過來(PelicanArt.facing = 'left')。
+     腳不滑:每格的 feetAt 是兩隻腳的腳掌在畫布上的位置 [[近的 x, 離地], [遠的 x, 離地]](邏輯座標,不跟著身體搬)。
+     著地那隻腳每拍往右(往後)移 travel(走 10、跑 20),網站每拍把畫布往左搬同樣多(onTick 的 travel),腳就踩在地上不動。
+     腿還是短火柴腿、三根腳趾:髖藏在肚子裡,兩隻髖前後只差 10(側面),遠的那隻細一點點;
+     抬起來的腳腳趾往下垂、縮一點,最低的腳趾離地至少 2,不會看起來像在地上拖 */
+  const STRIDE_HIPS = [[150, 226], [160, 226]];      // 髖(身體座標):[近的那隻, 遠的那隻];都在肚子裡面,上半段被身體的白蓋掉
+  const STRIDE_MID = 155;                            // 兩隻髖中間;腳掌的位置以它(加上整隻挪的 dx)為中心
+  const walkRock = (k) => 4 * Math.sin(Math.PI * 2 * (k + 0.5) / 8);   // 走路的前後搖擺:一步往後仰、一步往前傾(±4°)
+  /* 走路(8 格、每秒 8 張,靜止格 0):0 前腳接觸、1 下壓(最低)、2 經過、3 抬高(最高)、4~7 換腳。
+     一隻腳一圈 8 拍 [離中心多遠(往右為正), 離地多高]:0~3 格踩著,每拍往右 10(= travel);4 格腳跟抬起 3、腳趾還貼地
+     (照樣往右 10,接觸那格前腳踩下、後腳腳尖還在地上);5~7 格抬起來往前擺回去。另一隻腳差 4 格。
+     身體一步上下一次、前後搖約 ±4°,嘴袋慢半拍、呆毛再慢一拍,翅膀貼著身體輕晃;臉照待機 */
+  const WALK_DX = 12.5;                              // 往前傾的那幾格嘴尖不出畫布(62 寬線最粗時也留 1 以上)
+  const WALK_FOOT = [[-20, 0], [-10, 0], [0, 0], [10, 0], [20, 3], [8, 12], [-6, 14], [-16, 11]];
+  const WALK_Y = [-3, 0, -5, -8];                    // 一步裡身體的高低:接觸、下壓(最低)、經過、抬高(最高)
+  const WALK_SQ = [[0.985, 1.01], [0.95, 1.03], [1.01, 0.995], [1.035, 0.985]];   // [sq, sx]
+  const walkY = (k) => WALK_Y[((k % 4) + 4) % 4];
+  const walk = WALK_FOOT.map((footA, k) => {
+    const footB = WALK_FOOT[(k + 4) % 8], N = STRIDE_MID + WALK_DX, [sq, sx] = WALK_SQ[k % 4];
+    const d1 = walkY(k) - walkY(k - 1), d2 = walkY(k) - walkY(k - 2);
+    return {
+      pet: true, dx: WALK_DX, dy: walkY(k), sq, sx, tilt: -1.5 + walkRock(k),
+      pouch: [-0.8 * walkRock(k - 1), -0.8 * d1],    // 嘴袋慢半拍:身體往下時嘴袋還在上面,往上時還在下面
+      tuft: 3 - 1.4 * d2,                            // 呆毛再慢一拍
+      wing: 1.5 * walkRock(k - 1),                   // 翅膀貼著身體輕晃
+      eyes: 'open',
+      feetAt: [[N + footA[0], footA[1]], [N + footB[0], footB[1]]],
+    };
+  });
+  /* 跑步(6 格、每秒 12 張,靜止格 1):0 接觸(壓扁)、1 蹬地(拉長,後腳邊冒一小團煙)、2 騰空(兩腳都離地、地上留影子線)、3~5 換腳。
+     整隻前傾約 15°(整隻往右挪 28,嘴尖才不出畫布);翅膀半張;嘴袋一直往後甩、呆毛往後倒;眉頭壓得更低。身後有速度線。
+     一隻腳一圈 6 拍:0 接觸、1 蹬地(踩著,往右 20 = travel)、2 往後踢起來(離地)、3 收在肚子下、4 往前伸、5 準備落地;另一隻腳差 3 格 */
+  const RUN_DX = 28;                                 // 前傾 15° 嘴尖會往左伸出去,整隻往右挪
+  const RUN_N = 178;                                 // 前傾後兩隻髖在畫布上的中間
+  const RUN_FOOT = [[-14, 0], [6, 0], [26, 21], [14, 18], [-6, 12], [-18, 12]];
+  const RUN_BODY = [
+    { dy: -2, sq: 0.93, sx: 1.035, tilt: -13, pouch: [16, -5], tuft: 26, wing: -26, fx: ['speed:1'] },
+    { dy: -7, sq: 1.05, sx: 0.975, tilt: -16, pouch: [22, 4], tuft: 36, wing: -36, fx: ['speed:2', 'kick'] },
+    { dy: -14, sq: 1.02, sx: 0.99, tilt: -15, pouch: [19, -1], tuft: 44, wing: -44, fx: ['speed:3', 'shadow'] },
+  ];
+  const run = RUN_FOOT.map((footA, k) => {
+    const footB = RUN_FOOT[(k + 3) % 6], N = RUN_N;
+    return Object.assign({
+      pet: true, dx: RUN_DX, eyes: 'open', frown: 3, fan: 8, wingAt: [3, -4],
+      feetAt: [[N + footA[0], footA[1]], [N + footB[0], footB[1]]],
+    }, RUN_BODY[k % 3]);
+  });
+  /* 腳(走跑):腳掌在畫布上固定的位置(f.feetAt),髖跟著身體。遠的那隻先畫、細一點;
+     抬起來的腳腳趾往下垂、縮一點(離地越高垂越多),最低的腳趾還在地面上方。
+     離地 HEEL 以內是「腳跟抬起」:腳踝往上抬 lift、往後那根腳趾跟著腳跟抬,往前的兩根腳趾尖還貼在地上(整個腳掌只平移,不轉不縮)。
+     踩著(含腳跟抬起)的腳線條抖動收小(PLANT_JIT 倍),腳掌每拍的位移跟 travel 差在 ±1 以內,看起來不滑 */
+  const HEEL = 4, PLANT_JIT = 0.5;
+  function strideLegs(ctx, r, f, affine) {
+    [1, 0].forEach((i) => {
+      const [x, lift] = f.feetAt[i], H = affine(STRIDE_HIPS[i]), w = i ? 0.88 : 1;
+      const heel = lift > 0 && lift <= HEEL, j = lift <= HEEL ? PLANT_JIT : 1;
+      const F = heel ? [x, GROUND] : [x, GROUND - lift], A = [x, GROUND - lift];   // F 腳趾的基準點、A 腳踝
+      const up = heel ? 0 : Math.min(1, lift / 10), a = -30 * up * RAD, s = 1 - 0.4 * up;
+      const T = (p) => { const q = rot([p[0] * s, p[1] * s], a); return [F[0] + q[0], F[1] + q[1]]; };
+      const back = heel ? [F[0] + TOES[1][0], F[1] + TOES[1][1] - lift * 0.85] : T(TOES[1]);
+      line(ctx, extend([H, A], 0, SMALL ? 0 : 2), r, LEG_W * w, 0.8 * j);
+      if (SMALL) { line(ctx, [T(TOES[0]), A, back], r, TOE_W * w, 0.5 * j); return; }
+      line(ctx, [T(TOES[0]), A, back], r, TOE_W * w, 0.8 * j);
+      line(ctx, [A, T(TOES[2])], r, TOE2_W * w, 0.6 * j);
+    });
+  }
+  /* 速度線:翅膀(半張時往右上翹)下面、屁股後面三條,[身體上的點(身體座標), 最長多長];右邊離畫布邊留 5 */
+  const SPEED_LINES = [[[253, 176], 30], [[243, 207], 36], [[222, 231], 24]];
+
+  /* ---------- 起飛、飛、落地、試飛失敗(takeoff、fly、land、flop) ----------
+     長相照待機(外框、嘴袋、臉、呆毛、腳的畫法都是同一套),只多一樣新東西:飛的翅膀(長的、白色、尾端三片圓頭羽毛)。
+     起飛三格、落地第 0 格、摔的第 0 格才畫遠的那隻翅膀(在身體後面,只露出一點);飛的時候只畫近的那隻(小尺寸才不亂)。
+     每格多的欄位:fw 飛的翅膀 { a 往哪指(度,0 = 往後、負 = 往上、正 = 往下),len 長度倍數, bend 尾端多彎幾度(正 = 順時針),
+     far 要不要畫遠的那隻 };fw2 遠的那隻另外給;feet 'stand' | 'tip' | 'reach' | 'tuck' | 'splay' | 'sit';
+     tuck 腳收多少(0 往下垂、1 往後收平);legA、legL、toes 攤開的腳;splat、splatOut 嘴袋攤在地上多少、往前攤多遠 */
+
+  /* 飛的翅膀,翼根在 (0, 0)、往 +x 伸(長 100 時):前緣(y 負的那邊)微微拱起,尾端三片圓頭羽毛往後扇開
+     (最前面那片最長、順著翅膀伸出去,後面兩片一片比一片短、越來越往後緣斜,看起來是一把羽毛,不像手指),
+     後緣幾個小波浪回到翼根。翼根兩端都藏在身體裡 */
+  const FLY_WING = (() => {
+    const lead = [[-8, -20], [8, -24.5], [28, -25.5], [48, -22.5], [62, -17.5], [70, -12.5]];
+    const N1 = [76, -2.5], N2 = [71.5, 8], E = [62.5, 16.5];
+    const tips = lobe(lead[lead.length - 1], N1, 27, -4)          // 最前面那片最長,順著翅膀
+      .concat(lobe(N1, N2, 19, 22).slice(1))                        // 中間那片往後斜
+      .concat(lobe(N2, E, 13, 46).slice(1));                        // 最後那片最短、最斜
+    // 後緣:幾個小波浪(一根一根的羽毛),越靠翼根越淺
+    const trail = [[55, 21], [49, 19], [42, 23], [35, 20.5], [27, 23.5], [19, 21], [10, 22.5], [-8, 20]];
+    return lead.concat(tips.slice(1), trail);
+  })();
+  /* 翅膀中間那一道(覆羽的線):比 96 大時才畫 */
+  const FLY_WING_MID = [[8, -4], [26, -7], [46, -6], [60, -2]];
+  /* 肩膀(翼根)在身體上的位置:背的上半、右眼的右下方(翅膀才伸得出身體外面很多) */
+  const SHOULDER = [206, 112];
+  /* 把翅膀的點搬到畫面:span 往 a 度、前緣永遠朝頭(左)那邊;尾端照 bend 再彎(越靠尖端彎越多)。
+     翅膀越長越寬一點(鵜鶘的翅膀又長又寬) */
+  function flyWingMap(S, aDeg, L, bend) {
+    const a = aDeg * RAD, d = [Math.cos(a), Math.sin(a)];
+    const lead = aDeg <= 0 ? [Math.sin(a), -Math.cos(a)] : [-Math.sin(a), Math.cos(a)];
+    const sx = L / 100, sy = 0.82 + 0.18 * Math.min(1.2, sx);
+    return ([x, y]) => {
+      const X = x * sx, Y = y * sy;
+      const v = rot([d[0] * X - lead[0] * Y, d[1] * X - lead[1] * Y], (bend || 0) * RAD * Math.pow(Math.max(0, x) / 100, 2));
+      return [S[0] + v[0], S[1] + v[1]];
+    };
+  }
+  /* 畫一隻飛的翅膀(先塗白再描線)。far:遠的那隻(畫在身體後面,肩膀往右上挪、短一點;舉起來時再往後斜 10 度,從近的那隻後面露出來) */
+  function flyWing(ctx, r, f, affine, th, far) {
+    if (far && f.fw.far === false) return;
+    const w = far ? (f.fw2 || f.fw) : f.fw;
+    const k = far ? 0.9 : 1, L = 100 * (w.len || 1) * k;
+    const aDeg = (far && !f.fw2 ? w.a + (w.a < 0 ? 10 : 6) : w.a) + th / RAD;   // 往下拍時遠的那隻再往下一點,藏在身體後面
+    const S0 = affine(SHOULDER), S = far ? [S0[0] + 10, S0[1] - 6] : S0;
+    const to = flyWingMap(S, aDeg, L, w.bend);
+    const pts = FLY_WING.map(to);
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, pts);
+    ctx.strokeStyle = INK;
+    line(ctx, spline(pts, 6), r, 3.5, 0.8, true);
+    if (!SMALL && !far) line(ctx, spline(FLY_WING_MID.map(to), 7), r, 2.2, 0.5);
+  }
+  /* 腳(起飛、飛、落地、摔)。feet:'stand' 站著(腳掌固定在待機的位置,身體怎麼挪都不滑)、'tip' 腳尖蹬地、
+     'reach' 往前伸著地(腳掌也在待機的位置)、'tuck' 往後收(飛)、'splay' 摔的時候攤開、'sit' 坐著(照睡覺的畫法)。腳趾 96 以下只剩一筆 */
+  const TUCK_HIPS = [[178, 233], [199, 229]];        // 收腳時的髖(肚子右下,腳才伸得出屁股)
+  function toeFan(ctx, r, A, base, fan) {
+    const T = ([deg, L]) => [A[0] + Math.cos((base + deg) * RAD) * L, A[1] + Math.sin((base + deg) * RAD) * L];
+    if (SMALL) { line(ctx, [T(fan[0]), A, T(fan[2])], r, TOE_W, 0.5); return; }
+    line(ctx, [T(fan[0]), A, T(fan[2])], r, TOE_W, 0.7);
+    line(ctx, [A, T(fan[1])], r, TOE2_W, 0.5);
+  }
+  function airLegs(ctx, r, f, affine, th) {
+    const mode = f.feet || 'stand';
+    if (mode === 'sit') { legs(ctx, r, affine, 'sit', f.dx); return; }
+    if (mode === 'tuck' || mode === 'splay') {
+      const t = f.tuck === undefined ? 1 : f.tuck, thD = th / RAD;
+      TUCK_HIPS.forEach((hp, i) => {
+        const h = affine(hp);
+        const ang = mode === 'splay' ? f.legA + i * 6 : thD + 84 - 66 * t + i * 4;
+        const len = mode === 'splay' ? f.legL : 24 + 6 * t;
+        const A = [h[0] + Math.cos(ang * RAD) * len, h[1] + Math.sin(ang * RAD) * len];
+        line(ctx, extend([h, A], 0, 1), r, LEG_W, 0.7);
+        toeFan(ctx, r, A, ang, f.toes || [[-30, 12], [-4, 13.5], [22, 10.5]]);
+      });
+      return;
+    }
+    LEGS.forEach(([hip, F]) => {
+      const h = affine(hip);
+      const T = (p) => [F[0] + p[0], GROUND + p[1]];
+      if (mode === 'tip') {                                          // 腳跟抬起來,腳趾尖點地
+        const A = [F[0] + 3, GROUND - 10];
+        line(ctx, extend([h, A], 0, 1), r, LEG_W, 0.8);
+        if (SMALL) { line(ctx, [T([-14, 0]), A, T([9, -6])], r, TOE_W, 0.5); return; }
+        line(ctx, [T([-15, -0.4]), A, T([9, -6])], r, TOE_W, 0.7);
+        line(ctx, [A, T([-6, 0.8])], r, TOE2_W, 0.5);
+        return;
+      }
+      line(ctx, extend([h, F], 0, SMALL ? 0 : 2 + r() * 2), r, LEG_W, 0.8);
+      const toes = mode === 'reach' ? [[-17, -5.5], [12.5, 0.6], [-10, 6]] : TOES;   // 往前伸:前面的腳趾翹起來,先用腳跟著地
+      if (SMALL) { line(ctx, [T(toes[0]), F, T(toes[1])], r, TOE_W, 0.5); return; }
+      line(ctx, [T(toes[0]), F, T(toes[1])], r, TOE_W, 0.8);
+      line(ctx, [F, T(toes[2])], r, TOE2_W, 0.6);
+    });
+  }
+  /* 嘴袋攤在地上(試飛失敗):嘴袋那一塊(嘴線下面、胸口左邊)越下面越往地面壓平,再往前(左)攤出去;嘴、臉、背不動 */
+  function splat(body, s, out) {
+    if (!s) return body;
+    return (p) => {
+      const q = body(p), w = smooth((p[1] - 116) / 84) * smooth((182 - p[0]) / 64) * s;
+      return [q[0] - (out || 0) * Math.pow(w, 0.6), q[1] + Math.max(0, GROUND - 1.5 - q[1]) * w];   // 往前攤:中段就開始往外鼓,像攤開的一團
+    };
+  }
+
+  /* 起飛(3 格、每秒 8 張,靜止格 0):蹲低、長翅膀往上舉(預備,停 2 拍)→ 腳尖蹬地、身體拉長、翅膀往下拍 → 離地、腳往後收、翅膀往上(接 fly 第 0 格)。
+     電腦版 hop 只用第 1、2 格 */
+  const takeoff = [
+    { sq: 0.8, sx: 1.02, tilt: -2, dx: 5, eyes: 'squint', frown: 2, fw: { a: -58, len: 1.16, bend: 6 }, tuft: -8, pouch: [0, -4], hold: 2 },
+    { sq: 1.12, sx: 0.95, dy: -6, tilt: 5, eyes: 'squeeze', feet: 'tip', fw: { a: 62, len: 1.2, bend: -14 }, tuft: 20, pouch: [0, 8] },
+    { sq: 0.97, dy: -22, tilt: 2, dx: 4, eyes: 'squint', feet: 'tuck', tuck: 0.35, fw: { a: -56, len: 0.96, bend: 8 }, tuft: 10, pouch: [1, -3] },
+  ].map((f) => Object.assign({ pet: true }, f));
+  /* 飛(8 格,照 flyPlan 每秒 12 拍,第 k 格用 floor(k/2) 的線條,靜止格 0):身體壓扁成橫的(脖子縮起來、頭靠在背上)、往右挪(嘴尖不出畫布)、
+     在畫布裡抬高(收起來的腳離地約 20)、長嘴平放在嘴袋上、腳往後收、眼睛半瞇的臭臉;
+     下拍身體被推上去、壓扁,上拍往下沉;嘴袋和呆毛慢半拍(身體往上時往下墜、往下時往上甩)。
+     0 翅膀最高、1 下拍中、2 下拍到底(身體抬)、3 上拍中(也當滑翔)、4 翅膀最高、5 下拍到底、6 收翅往下沉、7 大力拍救回(> <)。
+     往下飛用第 0、1 格循環;試飛失敗用第 0~3 格往上、第 6 格往下掉 */
+  const FLY_BASE = { pet: true, eyes: 'squint', feet: 'tuck', tuck: 1, sq: 0.9, sx: 1.05, tilt: -2, dx: 10, dy: -20 };
+  const fly = [
+    { fw: { a: -50, len: 1.12, bend: 4 }, sq: 0.93, dy: -18, tuft: 6, pouch: [1, -4] },                                      // 0 翅膀最高
+    { fw: { a: 18, len: 0.76, bend: -14 }, sq: 0.9, dy: -22, tuft: 16, pouch: [0, 2] },                                       // 1 下拍中
+    { fw: { a: 70, len: 1.2, bend: -12 }, sq: 0.86, sx: 1.06, dy: -28, tuft: 24, pouch: [0, 6] },                            // 2 下拍到底(身體抬)
+    { fw: { a: -14, len: 0.8, bend: 8 }, sq: 0.93, dy: -22, tuft: 14, pouch: [1, 1] },                                       // 3 上拍中(滑翔也用這格)
+    { fw: { a: -54, len: 1.18, bend: 6 }, sq: 0.94, dy: -18, tuft: 4, pouch: [1, -5] },                                      // 4 翅膀最高
+    { fw: { a: 72, len: 1.22, bend: -14 }, sq: 0.84, sx: 1.06, dy: -30, tuft: 28, pouch: [0, 7] },                           // 5 下拍到底
+    { fw: { a: 34, len: 0.62, bend: 8 }, sq: 1.03, sx: 0.99, tilt: -6, dy: -2, tuck: 0.6, tuft: -8, pouch: [1, -9], fx: ['fall'] },   // 6 收翅往下沉
+    { fw: { a: 76, len: 1.2, bend: -12 }, sq: 0.82, sx: 1.07, dx: 12, dy: -26, eyes: 'squeeze', tuft: 30, pouch: [0, 8] },            // 7 大力拍救回
+  ].map((f) => Object.assign({}, FLY_BASE, f, { fw: Object.assign({ far: false }, f.fw) }));   // 飛的時候不畫遠的那隻(小尺寸才不亂)
+  /* 播放順序 [格, 抖動組, 這一拍的上下位移(螢幕 px;負 = 往上)]:拍兩下(0 1 2 3、4 5)、滑一段(3 停 2 拍);
+     再拍一下、收翅往下沉(6 停 2 拍)、大力拍救回(7)。一圈 15 拍(1.25 秒),淨升 88(頭 12 拍淨升 83,小雞 80);
+     pet-roam2 的 flyFrames 會等比放大 */
+  const FLY_PLAN = [
+    [0, 0, 3], [1, 0, -16], [2, 0, -20], [3, 0, 3], [4, 0, 3], [5, 0, -20], [3, 1, -6], [3, 1, -2],
+    [0, 1, 3], [1, 1, -16], [2, 1, -18], [3, 1, 3], [6, 0, 6], [6, 0, 5], [7, 0, -16],
+  ];
+  /* 每一格建議的上下位移(螢幕 px,負 = 往上):下拍抬升、上拍和翅膀最高時下沉一點、第 6 格往下掉、第 7 格救回 */
+  const FLY_RISE = [3, -16, -20, 3, 3, -20, 6, -16];
+  /* 落地(4 格、每秒 8 張,靜止格 3):腳往前伸著地、翅膀往上張開煞車、嘴袋往前甩(身體還在後面)→ 壓扁冒煙 → 回彈、嘴袋往後甩 →
+     收翅站好(停 2 拍,接 idle)。腳掌四格都在待機的位置;電腦版 hop 落地用第 0、1 格 */
+  const land = [
+    { sq: 1.04, sx: 0.98, tilt: 9, dx: 16, dy: -6, eyes: 'open', feet: 'reach', fw: { a: -86, len: 1.02, bend: -10 }, tuft: -22, pouch: [-9, -2] },
+    { sq: 0.78, sx: 1.06, tilt: -2, dx: 10, eyes: 'squeeze', fw: { a: 40, len: 0.9, bend: 10, far: false }, tuft: 22, pouch: [-3, 10], fx: ['dust'] },
+    { sq: 1.06, sx: 0.97, tilt: 3, eyes: 'open', wing: -18, wingAt: [4, -4], fan: 8, tuft: -14, pouch: [5, -6] },
+    { eyes: 'open', tuft: 3, pouch: [0, 1], hold: 2 },
+  ].map((f) => Object.assign({ pet: true }, f));
+  /* 試飛失敗(4 格、每秒 8 張,靜止格 3):肚子朝下摔(頭朝下、翅膀一上一下亂張、嘴袋往上飛、腳往後翹、頭上往下掉的短線)→
+     肚子著地壓扁、嘴袋啪地攤在地上、嘴袋前面和屁股後面各冒一團煙(停 2 拍)→ 嘴袋彈一下、眼睛擠成 > < → 坐起來斜眼瞄你(停 2 拍) */
+  const flop = [
+    { sq: 0.96, sx: 1.02, tilt: -14, dx: 30, dy: -12, eyes: 'shock', feet: 'splay', legA: -34, legL: 24,
+      fw: { a: -84, len: 0.79, bend: 22 }, fw2: { a: -12, len: 0.86, bend: 18 }, tuft: -30, pouch: [6, -16], fx: ['fall'] },
+    { sq: 0.6, sx: 1.06, tilt: -5, dx: 26, splat: 1, splatOut: 22, eyes: 'squeeze', feet: 'splay', legA: -6, legL: 26, toes: [[-84, 11], [-52, 12.5], [-20, 10]],
+      fw: { a: -26, len: 0.72, bend: 10, far: false }, tuft: 30, fx: ['dustRear', 'puff'], hold: 2 },
+    { sq: 0.68, sx: 1.05, tilt: -4, dx: 20, splat: 0.7, splatOut: 15, eyes: 'squeeze', feet: 'splay', legA: -14, legL: 24, toes: [[-80, 11], [-48, 12.5], [-16, 10]],
+      fw: { a: -36, len: 0.74, bend: -10, far: false }, tuft: 10, pouch: [0, -5] },
+    { sq: 0.92, tilt: 2, dx: 2, dy: 8, splat: 0.12, eyes: 'sideeye', feet: 'sit', wing: 12, tuft: -8, pouch: [0, 3], hold: 2 },
+  ].map((f) => Object.assign({ pet: true }, f));
+
+  /* ---------- 寵物姿勢的臉 ----------
+     soft 的表情(96 以上)。眉毛跟 MOODS 一樣用待機的眉毛當底:[左眉 [內, 外], 右眉 [內, 外]] 各抬多少 */
+  const PET_MOODS = {
+    droop: [[9, -1], [9, -1]],        // 肚子餓:八字眉(內側抬高),還是那張臭臉
+    droopblink: [[9, -1], [9, -1]],
+    smug: [[-1, 1.5], [-1, 1.5]],     // 滿意但臭臉:V 字眉
+    hmph: [[-2.5, 2], [-2.5, 2]],     // 哼:眉頭再壓一點
+  };
+  /* droop 眼皮半垂(上面一條往外側垂的眼皮,下面掛半個眼珠)、droopblink 閉眼(往下彎)、
+     smug 瞇眼(平平的眼皮、下面半個眼珠)、hmph 閉眼哼(順著眉毛斜的一條線) */
+  function softFace(ctx, r, kind) {
+    const k = 1 + (INKW - 1) * 0.5, bw = 6 * PEN_W * (1 + (INKW - 1) * 0.6);
+    ctx.fillStyle = INK; ctx.strokeStyle = INK;
+    EYES.forEach((ex, i) => {
+      const s = i ? -1 : 1;                                   // 往臉中間的方向
+      const c = [ex, browUnder(i, ex, bw) + EYE_GAP + PUPIL[1] * k];   // 待機眼珠的中心
+      const P = (pts) => pts.map(([u, v]) => [c[0] + u * k, c[1] + v * k]);
+      /* 半垂的眼皮:先畫待機大小的眼珠,再用白色把上面那一截蓋掉,沿著蓋掉的邊畫一條眼皮線。lid:[外側, 中間, 內側] 的高度 */
+      const lidded = (lid) => {
+        pupil(ctx, r, [c[0] + s * 0.6, c[1] + 0.8], k);
+        ctx.fillStyle = WHITE;
+        fillPoly(ctx, P([[-s * 9, lid[0]], [0, lid[1]], [s * 9, lid[2]], [s * 9, -12], [-s * 9, -12]]));
+        ctx.fillStyle = INK;
+        line(ctx, P([[-s * 8.5, lid[0]], [0, lid[1]], [s * 8.5, lid[2]]]), r, 3.9, 0.4);
+      };
+      if (kind === 'droop') lidded([0.6, -1.6, -2.6]);              // 眼皮往外側垂(沒力氣)
+      else if (kind === 'smug') lidded([-2.4, -0.4, 1.4]);          // 眼皮順著 V 字眉(瞇眼,滿意但臭臉)
+      else if (kind === 'droopblink') line(ctx, P([[-s * 7.5, 1.5], [0, 3.6], [s * 7.5, 2.2]]), r, 3.6, 0.4);
+      else if (kind === 'hmph') line(ctx, P([[-s * 7.5, -1.6], [0, 1.2], [s * 7.5, 2]]), r, 3.8, 0.4);
+    });
+    (PET_MOODS[kind] || PET_MOODS.smug).forEach(([dIn, dOut], i) => {
+      const [a, b] = BROWS[i], inner0 = i ? a : b, outer0 = i ? b : a;
+      taper(ctx, r, [inner0[0], inner0[1] - dIn], [outer0[0], outer0[1] - dOut], bw, bw * 0.72);
+    });
+  }
+  /* soft 的表情(96 以下):跟 smallFace 一樣每隻眼睛一筆粗斜線(外側高、往臉中間壓低),表情只改這一筆和下面掛不掛半個眼珠 */
+  function softSmallFace(ctx, r, kind) {
+    const lw = Math.max(2.8 * 300 / SIZE, 6 * PEN_W * INKW * 0.6);
+    const fat = (pts, w) => { const p = pts.map(([x, y]) => XF([x + (r() - 0.5) * 0.6, y + (r() - 0.5) * 0.6])); ctx.lineWidth = w; curve(ctx, p); ctx.stroke(); };
+    const half = (m, rx, dy) => {
+      const c = XF(m), h = [];
+      for (let t = 0; t <= 180; t += 30) h.push([c[0] + Math.cos(t * RAD) * rx, c[1] + Math.sin(t * RAD) * dy]);
+      ctx.beginPath(); h.forEach(([x, y], q) => (q ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill();
+    };
+    ctx.strokeStyle = INK; ctx.fillStyle = INK;
+    SMALL_EYES.forEach(([o, n], i) => {
+      const s = i ? -1 : 1, m = [(o[0] + n[0]) / 2, (o[1] + n[1]) / 2];
+      if (kind === 'glare') fat([[o[0], o[1] - 3], [n[0], n[1] + 3]], lw);
+      else if (kind === 'hmph') fat([[o[0], o[1] + 2], [n[0], n[1] + 3]], lw);
+      else if (kind === 'droopblink') fat([[o[0], o[1] + 8], [m[0], m[1] + 5], [n[0], n[1] + 1]], lw * 0.9);
+      else if (kind === 'droop' || kind === 'smug') {
+        const a = kind === 'droop' ? [o[0], o[1] + 9] : [o[0], o[1] + 2], b = kind === 'droop' ? [n[0], n[1] - 2] : [n[0], n[1] + 1];
+        fat([a, b], lw);
+        half([(a[0] + b[0]) / 2 + s * 2, (a[1] + b[1]) / 2 + lw * 0.3], Math.max(TINY ? 6.5 : 6, lw * 0.55), TINY ? lw * 0.5 + 6 : Math.max(7, lw * 0.65));
+      } else fat([o, n], lw);
+    });
+  }
+  /* 半瞇、嚇一下(96 以上):squint 眼皮壓在眉毛下面、只露出下半個眼珠(臭臉;frown 時眉頭再壓、眼睛跟著往下讓);
+     shock 嚇一下(眼珠縮小、眉頭抬高,還是臭臉) */
+  function lidFace(ctx, r, kind, frown) {
+    const k = 1 + (INKW - 1) * 0.5, bw = 6 * PEN_W * (1 + (INKW - 1) * 0.6), fr = frown || 0;
+    ctx.fillStyle = INK;
+    EYES.forEach((ex, i) => {
+      const lid = browUnder(i, ex, bw);
+      const [[x0, y0], [x1, y1]] = BROWS[i], slope = (y1 - y0) / (x1 - x0), sa = Math.atan(slope);
+      if (kind === 'shock') { pupil(ctx, r, [ex + (r() - 0.5) * 0.4, lid + EYE_GAP + 3 + PUPIL[1] * k * 0.7], k * 0.66); return; }
+      const y = lid + EYE_GAP + 2.2 + fr * 0.5, half = [];
+      for (let a = 0; a <= 180; a += 20) {
+        const v = rot([Math.cos(a * RAD) * PUPIL[0] * k * 1.05, Math.sin(a * RAD) * PUPIL[1] * k * 0.78], sa);
+        half.push([ex + v[0], y + v[1]]);
+      }
+      fillPoly(ctx, half);
+      const c = Math.cos(sa) * 8 * k, s = Math.sin(sa) * 8 * k;
+      line(ctx, [[ex - c, y - s + 0.4], [ex, y + 0.6], [ex + c, y + s + 0.4]], r, 3.6, 0.4);   // 眼皮:順著眉毛的斜度
+    });
+    const lift = kind === 'shock' ? [5, 2] : [-fr, fr * 0.5];   // [眉頭, 眉尾] 往上抬多少
+    BROWS.forEach(([a, b], i) => {
+      const outer = i ? b : a, inner = i ? a : b;
+      taper(ctx, r, [inner[0], inner[1] - lift[0]], [outer[0], outer[1] - lift[1]], bw, bw * 0.72);
+    });
+  }
+  /* 皺眉(96 以下,跑步):每隻眼睛一筆斜線,內側壓得更低;外側那端往臉中間收 4
+     (前傾 15° 時左眼那筆會轉成跟上嘴的上緣接成一條線,收短才分得開) */
+  function frownSmallFace(ctx, r, fr) {
+    const lw = Math.max(2.8 * 300 / SIZE, 6 * PEN_W * INKW * 0.6);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = lw;
+    SMALL_EYES.forEach(([o, n], i) => {
+      const s = i ? -1 : 1;
+      curve(ctx, [[o[0] + s * 4, o[1] + 1], [n[0], n[1] + fr * 0.7]].map(([x, y]) => XF([x + (r() - 0.5) * 0.6, y + (r() - 0.5) * 0.6])));
+      ctx.stroke();
+    });
+  }
+  /* 寵物姿勢的臉:新表情交給上面幾支;舊表情照舊交給 face。
+     glare 皺眉瞪(待機的眼珠,眉頭壓低);eyes 是 open 又給了 frown 時眉頭往下壓(跑步) */
+  const SOFT_EYES = ['droop', 'droopblink', 'smug', 'hmph', 'glare'];
+  function petFace(ctx, r, f) {
+    const kind = f.eyes || 'open', fr = f.frown || 0;
+    if (kind === 'glare' && !SMALL) face(ctx, r, 'open', undefined, 3.5);
+    else if (SOFT_EYES.indexOf(kind) >= 0) { if (SMALL) softSmallFace(ctx, r, kind); else softFace(ctx, r, kind); }
+    else if (kind === 'squint' || kind === 'shock') { if (SMALL) smallFace(ctx, r, kind); else lidFace(ctx, r, kind, fr); }
+    else if (fr && kind === 'open') { if (SMALL) frownSmallFace(ctx, r, fr); else face(ctx, r, 'open', undefined, fr); }
+    else face(ctx, r, kind);
+  }
+
+  /* ---------- 寵物姿勢的特效 ----------
+     都用同一支墨線、每格重抖,位置跟著身體(畫面座標)。舊的特效(sigh、dust、shadow…)照舊由 fx 畫;
+     這裡的每一種收 (ctx, r, o),o = { k: { body, size }, f: 這一格, n: 冒號後面的數字, small: 96 以下 } */
+  const PET_FX = {
+    impact(ctx, r, o) {                // 嘴尖碰到地:兩邊各一條往外上方斜的短線
+      const t = o.k.body(BEAK_TIP);
+      line(ctx, [[t[0] - 5, t[1] - 5], [t[0] - 11, t[1] - 15]], r, 2.8, 0.5);
+      line(ctx, [[t[0] + 8, t[1] - 1], [t[0] + 18, t[1] - 6]], r, 2.8, 0.5);
+    },
+    arc(ctx, r, o) {                   // 頭甩過去:嘴尖剛剛經過的地方留兩條弧線(以脖子為圓心;n = 1 頭剛往上甩、弧線在嘴尖下面,-1 往下甩、弧線在上面)
+      const t = o.k.body(BEAK_TIP), c = o.k.body(NECK_PIVOT), a0 = Math.atan2(t[1] - c[1], t[0] - c[0]), R = Math.hypot(t[0] - c[0], t[1] - c[1]);
+      [[14, 0.1, 0.42], [26, 0.14, 0.34]].forEach(([dr, s0, s1], j) => {
+        if (o.small && j) return;
+        const pts = [];
+        for (let u = 0; u <= 4; u++) { const a = a0 - o.n * (s0 + (s1 - s0) * u / 4); pts.push([c[0] + Math.cos(a) * (R - dr), c[1] + Math.sin(a) * (R - dr)]); }
+        line(ctx, pts, r, 2.4, 0.4);
+      });
+    },
+    huff(ctx, r, o) {                  // 哼:上嘴靠嘴根那一段(鼻孔)往前上方噴出兩小段氣
+      const b = o.k.body([78, 92]);
+      line(ctx, [[b[0] - 5, b[1] - 5], [b[0] - 13, b[1] - 9], [b[0] - 20, b[1] - 9]], r, 2.6, 0.4);
+      if (!o.small) line(ctx, [[b[0] - 1, b[1] - 11], [b[0] - 7, b[1] - 18], [b[0] - 13, b[1] - 20]], r, 2.4, 0.4);
+    },
+    speed(ctx, r, o) {                 // 跑步的速度線(身後,n 越大越長)
+      SPEED_LINES.forEach(([p, len], i) => {
+        if (o.small && i === 1) return;
+        const q = o.k.body(p), x = q[0] + 7, L = Math.min(len * (0.55 + 0.15 * o.n), W - 5 - x);
+        line(ctx, [[x, q[1]], [x + L * 0.5, q[1] + 0.6], [x + L, q[1] + 0.3]], r, 2.4, 0.5);
+      });
+    },
+    kick(ctx, r, o) {                  // 蹬地那隻腳(這格離地 0)後面冒一小團煙:一個圓圓的小團,大的那邊在後面
+      const foot = o.f.feetAt.filter(([, lift]) => !lift)[0];
+      if (!foot) return;
+      const x = foot[0] + 15, G = GROUND;
+      line(ctx, [[x, G - 1], [x + 1.5, G - 7], [x + 6, G - 10.5], [x + 11, G - 9], [x + 13, G - 5.5], [x + 17.5, G - 8], [x + 21, G - 4.5], [x + 21.5, G - 0.5]], r, 2.4, 0.6);
+      if (!o.small) line(ctx, [[x + 25, G - 12], [x + 30, G - 15]], r, 2.2, 0.5);
+    },
+    fall(ctx, r, o) {                  // 往下掉時頭頂和背上方的短直線
+      [[96, 66], [250, 84]].forEach(([x, y], i) => {
+        const p = o.k.body([x, y]);
+        line(ctx, [[p[0], p[1] - 26 + i * 6], [p[0], p[1] - 8]], r, 2.4, 0.6);
+      });
+    },
+    puff(ctx, r, o) {                  // 嘴袋攤地時前面冒的一團煙
+      const x = Math.max(27, o.k.body([36, 214])[0] - 8);   // 最左那點離畫布邊留 7(62 寬線最粗時也不被切)
+      line(ctx, [[x + 4, GROUND - 1], [x - 6, GROUND - 9], [x - 15, GROUND - 6], [x - 20, GROUND - 1]], r, 2.6, 1);
+      if (!o.small) line(ctx, [[x - 4, GROUND - 15], [x - 11, GROUND - 22]], r, 2.2, 0.6);
+    },
+    dustRear(ctx, r, o) {              // 只有屁股那邊的落地煙(前面被攤開的嘴袋蓋住)
+      const x = o.k.body([232, 230])[0] + 6;
+      line(ctx, [[x, GROUND - 2], [x + 10, GROUND - 11], [x + 19, GROUND - 6], [x + 23, GROUND - 1]], r, 2.6, 1);
+      if (!o.small) line(ctx, [[x + 4, GROUND - 16], [x + 10, GROUND - 22]], r, 2.2, 0.6);
+    },
+  };
+  function petFx(ctx, r, f, k) {
+    ctx.save();
+    ctx.strokeStyle = INK; ctx.lineCap = ctx.lineJoin = 'round';
+    const small = !!(k.size && k.size < 96);
+    f.fx.forEach((e) => {
+      const [name, arg] = e.split(':');
+      if (Object.prototype.hasOwnProperty.call(PET_FX, name)) PET_FX[name](ctx, r, { k, f, n: +arg || 0, small });
+    });
+    ctx.restore();
+  }
+
+  /* ---------- hungry 肚子餓(照站長手繪草圖重畫:正面、攤在地上) ----------
+     草圖在 寵物/參考/肚子餓_站長草圖.jpg。座標在草圖上量(線的中心),整張先擺正 4°(草圖整隻往右上歪:右眼、右翅、右邊身體底都比左邊高),
+     再換成這裡的邏輯座標。只做工整化(線條順、左右合理),姿態和比例照草圖:
+     - 身體:半圓頂,上面圓、底部平貼地(兩個下角圓圓地收進來),寬 178、高約寬的 0.69(像攤在地上的饅頭);看不到腳。
+     - 呆毛:現有那撮(畫法不變),根在頭頂中間偏左一點,整撮往右倒、躺在頭頂上,大圈和右邊的小圈合起來像「3」。
+     - 臉:八字眉(內端高、外端低,離眼睛一段);眼睛是一條粗的上眼皮(往外側斜下),下面掛實心半圓眼珠(貼著眼皮),右上一點白反光。
+       臉在身體中線偏左 6(草圖長嘴往左下彎,臉跟著偏一點);兩隻眼睛擺成一樣高。
+     - 長嘴:正面看縮成一條線,從兩眼之間偏左往下彎,經過嘴袋左上角,嘴尖點在地上。
+     - 嘴袋:寬寬的碗,寬是身體的一半(草圖量 0.45,站長說嘴巴要寬一點,左右拉到 0.5);上緣斜斜一條(左低右高),
+       下緣圓弧垂到身體底線下面(攤在身體前面的地上)。黃色蠟筆塗滿加墨線外框(同看書那隻嘴袋的畫法),中間幾條白色斜塗痕(空的)。
+     - 翅膀:現有那隻(尾端三瓣、底邊一個凹口,畫法不變)攤在地上往外伸,根藏在身體後面(先畫翅膀再畫身體);
+       左翅往左下斜、貼地,右翅從身體右側高一點的地方往右伸、比較平(照草圖,兩邊不對稱)。
+     動作只動點不動筆粗:身體以底為準上下(sy)、左右(sx)伸縮,臉和呆毛跟著身體;嘴袋 lift 往上提(嘴尖跟著);
+     翅膀 wing 尖端抬多少(底一直貼地);tuft 呆毛比平常多倒幾度;eyes:droop 半閉、meh 眼皮再垂一點、side 眼珠往右瞄+右眉挑高、blink 閉眼。 */
+  const SKB = { cx: 150, bot: 244.5, rx: 89, ry: 97.5, cw: 25.6, ch: 25.5 };   // 身體:圓頂(半寬 rx、高 ry)+ 兩個下角(寬 cw、高 ch)
+  function skBody(f) {
+    const sx = f.sx || 1, sy = f.sy || 1;
+    const B = { cx: SKB.cx, bot: SKB.bot, rx: SKB.rx * sx, ry: SKB.ry * sy, cw: SKB.cw * sx, ch: SKB.ch * sy };
+    B.yw = B.bot - B.ch; B.top = B.yw - B.ry;
+    const ky = (B.bot - B.top) / (SKB.ry + SKB.ch);
+    B.at = ([x, y]) => [B.cx + (x - SKB.cx) * sx, B.bot + (y - SKB.bot) * ky];   // 第 0 格的點 → 這一格(底不動,跟著身體伸縮)
+    B.dome = { cx: B.cx, cy: B.yw, rx: B.rx, ry: B.ry };                          // 圓頂 = ballPts 的上半圈
+    return B;
+  }
+  /* 外框一圈:從底的中間往左,經過左下角、圓頂、右下角,回到底的中間(底的中間藏在嘴袋後面) */
+  function skRing(B) {
+    const out = [], xL = B.cx - B.rx + B.cw, xR = B.cx + B.rx - B.cw;
+    for (let x = B.cx; x > xL; x -= 9) out.push([x, B.bot]);
+    for (let t = 90; t > 0; t -= 15) out.push([xL - B.cw * Math.cos(t * RAD), B.yw + B.ch * Math.sin(t * RAD)]);
+    ballPts(B.dome, 180, 360, 6).forEach((p) => out.push(p));
+    for (let t = 15; t <= 90; t += 15) out.push([xR + B.cw * Math.cos(t * RAD), B.yw + B.ch * Math.sin(t * RAD)]);
+    for (let x = xR - 9; x > B.cx; x -= 9) out.push([x, B.bot]);
+    return out;
+  }
+  function skBodyDraw(ctx, r, B) {
+    const ring = skRing(B);
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, ring);
+    ctx.strokeStyle = INK;
+    line(ctx, spline(ring.concat(ring.slice(0, 3)), 8), r, 4.4, 1.0, true);        // 一筆繞一圈,接頭多畫一點(接頭在底的中間)
+    if (!TINY) {                                                                // 頭頂多描一次(偏上一點,同看書)
+      const top = ballPts(B.dome, 222 + r() * 10, 310 - r() * 10, 6), n = top.length - 1;
+      line(ctx, top.map(([x, y], i) => { const w = 0.3 + 0.7 * Math.sin(Math.PI * i / n); return [x + 0.8 * w, y - 2.8 * w]; }), r, 2.8, 0.9, true);
+    }
+  }
+  /* 三個點對三個點的仿射(翅膀攤平用) */
+  function affine3(P, Q) {
+    const [[x0, y0], [x1, y1], [x2, y2]] = P, d = x0 * (y1 - y2) + x1 * (y2 - y0) + x2 * (y0 - y1);
+    const solve = (v0, v1, v2) => [(v0 * (y1 - y2) + v1 * (y2 - y0) + v2 * (y0 - y1)) / d, (v0 * (x2 - x1) + v1 * (x0 - x2) + v2 * (x1 - x0)) / d,
+      (v0 * (x1 * y2 - x2 * y1) + v1 * (x2 * y0 - x0 * y2) + v2 * (x0 * y1 - x1 * y0)) / d];
+    const a = solve(Q[0][0], Q[1][0], Q[2][0]), b = solve(Q[0][1], Q[1][1], Q[2][1]);
+    return ([x, y]) => [a[0] * x + a[1] * y + a[2], b[0] * x + b[1] * y + b[2]];
+  }
+  /* 翅膀:現有翅膀(wingPts)的三個點(根 = 上緣起點、中間那片羽毛尖、根那邊 U 形的底)搬到草圖量的位置,其他點跟著(仿射,只動點)。
+     根和 U 形的底都藏在身體裡面,露出來的是上緣、尾端三瓣和底邊(底邊的凹口就是草圖翅膀上那個「3」) */
+  const SK_WING_PTS = wingPts(-22);   // 三瓣羽毛收攏一點(wingPts 的 fan 負的:每瓣短一點、方向集中),尖端圓一點,像草圖攤平的鰭
+  const SK_WING_TIP = SK_WING_PTS.reduce((a, p) => (p[0] > a[0] ? p : a));
+  const SK_WING_U = SK_WING_PTS.filter((p) => p[0] < 228).reduce((a, p) => (p[1] > a[1] ? p : a));
+  const SK_WING = {
+    R: [[224, 213], [281, 235.5], [220, 243]],     // 右翅:根、尖、U 形的底(根和 U 藏在身體裡)
+    L: [[76, 214], [15, 243.7], [80, 243]],        // 左翅(左右翻過來)
+  };
+  function skWing(ctx, r, B, f, left) {
+    const flip = ([x, y]) => (left ? [2 * WING_PIVOT[0] - x, y] : [x, y]);
+    const grow = (B.rx - SKB.rx) * (left ? -1 : 1), up = f.wing || 0;
+    const T = SK_WING[left ? 'L' : 'R'].map(([x, y], i) => [x + grow, y - [0.3, 1, 0][i] * up]);
+    const m = affine3([SK_WING_PTS[0], SK_WING_TIP, SK_WING_U].map(flip), T);
+    const pts = SK_WING_PTS.map((p) => m(flip(p)));
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, pts);
+    ctx.strokeStyle = INK;
+    line(ctx, spline(pts.concat([pts[0]]), 5), r, 3.4, 0.7, true);
+  }
+  /* 呆毛:現有那撮的兩個圈(TUFT1 大圈、TUFT2 小圈,線的粗細、塗白、根部多畫進頭裡都照 tuft())攤平躺在頭頂上:
+     大圈壓扁拉長成一頂往右的帽子(M1:x' = a x + b y、y' = c x + d y,在草圖的帽子上量了 8 個點擬合),
+     小圈搬到帽子右端下面(A2:仿射),兩個圈的右端合起來就是草圖的「3」。根在頭頂、中線往左 dx。
+     在身體之前畫:伸進頭裡的那半被身體蓋住,帽子下面看得到頭頂那條線(草圖也是)。
+     f.tuft:正的塌下去(帽子壓低)、負的彈起來(帽子抬高)。96 以下整撮放大一點、線細一點(同 tuft() 的小尺寸規則) */
+  const SK_TUFT = { dx: -16, M1: [2.137, -0.099, 0.235, 0.463], A2: [[1.025, 0.146, 21.025], [0.253, 0.902, 6.631]] };
+  function skTuftBase(B) {
+    const dx = SK_TUFT.dx * B.rx / SKB.rx, c = Math.pow(Math.abs(dx) / B.rx, 1 / 0.92);
+    return [B.cx + dx, B.yw - B.ry * Math.sqrt(1 - c * c) + 0.4];
+  }
+  function skTuft(ctx, r, B, f) {
+    const base = skTuftBase(B), g = SMALL ? 1.2 : 1, fy = 1 - (f.tuft || 0) * 0.018, fx = 1 + (f.tuft || 0) * 0.004;
+    const put = (u, v) => [base[0] + u * g * fx, base[1] + (v < 0 ? v * fy : v) * g];   // 只有頭頂上面那半跟著塌、彈
+    const M = SK_TUFT.M1, A = SK_TUFT.A2;
+    const a = spline(TUFT1.map(([x0, y0]) => { const x = x0 * TUFT_K, y = y0 * TUFT_K; return put(M[0] * x + M[1] * y, M[2] * x + M[3] * y); }), 7);
+    const b = spline(TUFT2.map(([x0, y0]) => { const x = x0 * TUFT_K, y = y0 * TUFT_K; return put(A[0][0] * x + A[0][1] * y + A[0][2], A[1][0] * x + A[1][1] * y + A[1][2]); }), 6);
+    const wk = TINY ? 0.6 : SMALL ? 0.78 : 1;
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, a); fillPoly(ctx, b);
+    ctx.strokeStyle = INK;
+    line(ctx, extend(a, 3 + r() * 2, 0), r, 3.5 * wk, 0.9, true);
+    line(ctx, b, r, 3.3 * wk, 0.8, true);
+  }
+  /* 臉(第 0 格的畫面座標;左右對稱,中線 x)。brow、lid 是 [離中線多遠, 多高];pupil:[眼珠中心離中線, 半寬, 從眼皮往下多深] */
+  const SKF = {
+    x: 144,
+    brow: [[14, 158.3], [30.4, 170.4]],                // 眉毛 [內, 外]:內端高、外端低(八字)
+    lid: [[20.8, 175.7], [36.1, 181], [49.5, 184.3]],  // 上眼皮 [內, 中, 外]:往外側斜下
+    pupil: [32.3, 8.6, 17.5],
+  };
+  const SK_LID_A = Math.atan2(SKF.lid[2][1] - SKF.lid[0][1], SKF.lid[2][0] - SKF.lid[0][0]);
+  const skLidY = (d) => {                               // 眼皮在離中線 d 的地方有多高(折線內插,兩頭往外延)
+    const L = SKF.lid, i = d < L[1][0] ? 0 : 1, [a, b] = [L[i], L[i + 1]];
+    return a[1] + (b[1] - a[1]) * (d - a[0]) / (b[0] - a[0]);
+  };
+  const SK_EYES = { droop: {}, meh: { drop: 2.5 }, side: { look: 4.5, browR: [3, 9] }, blink: { shut: true } };
+  function skFace(ctx, r, B, f) {
+    const e = SK_EYES[f.eyes] || SK_EYES.droop, drop = e.drop || 0, look = e.look || 0;
+    if (SMALL) { skSmallFace(ctx, r, B, e); return; }
+    const k = 1 + (INKW - 1) * 0.5, bw = 6 * PEN_W * (1 + (INKW - 1) * 0.6);
+    ctx.fillStyle = INK; ctx.strokeStyle = INK;
+    [-1, 1].forEach((sd) => {                                    // -1 左眼、1 右眼
+      const P = ([d, y]) => B.at([SKF.x + sd * d, y]);
+      const [li, lm, lo] = SKF.lid.map(([d, y]) => P([d, y + drop]));
+      if (e.shut) {
+        line(ctx, [lo, [lm[0], lm[1] + 3.2], [li[0], li[1] + 1.5]], r, 4.4, 0.4);   // 閉眼:眼皮閉成一條往下彎的線
+      } else {
+        // 眼珠:半個橢圓,平的一邊貼著眼皮(順著眼皮斜),圓的一邊往下垂;look 往右瞄
+        const [pd, prx, pdp] = SKF.pupil, d = pd + sd * look, sa = sd * SK_LID_A;
+        const c = P([d, skLidY(d) + drop]), dp = (pdp - drop) * k, rx = prx * k, half = [];
+        for (let a = 0; a <= 180; a += 20) { const v = rot([Math.cos(a * RAD) * rx, Math.sin(a * RAD) * dp], sa); half.push([c[0] + v[0], c[1] + v[1]]); }
+        ctx.fillStyle = INK;
+        fillPoly(ctx, half);
+        const h = rot([rx * 0.42, dp * 0.4], sa), hr = 1.8 * k, dot = [];  // 右上一點白反光
+        for (let a = 0; a < 360; a += 45) dot.push([c[0] + h[0] + Math.cos(a * RAD) * hr, c[1] + h[1] + Math.sin(a * RAD) * hr]);
+        ctx.fillStyle = WHITE;
+        fillPoly(ctx, dot);
+        ctx.fillStyle = INK;
+        taper(ctx, r, li, lo, bw * 1.2, bw * 0.78);                       // 粗的上眼皮:內側粗、往外側收細
+      }
+      const lift = sd > 0 && e.browR ? e.browR : [0, 0];                    // [內, 外] 往上抬多少(挑眉)
+      const [bi, bo] = SKF.brow;
+      taper(ctx, r, P([bi[0], bi[1] - lift[0]]), P([bo[0], bo[1] - lift[1]]), bw, bw * 0.72);
+    });
+  }
+  /* 96 以下的臉(沿用現有小尺寸的規則):每隻眼睛的眉毛和眼皮合成一筆粗斜線(外側低、往臉中間抬高,八字),下面掛半個眼珠 */
+  function skSmallFace(ctx, r, B, e) {
+    const lw = Math.max(2.8 * 300 / SIZE, 6 * PEN_W * INKW * 0.6), drop = e.drop || 0, look = e.look || 0;
+    const fat = (pts, w) => { const p = pts.map(([x, y]) => [x + (r() - 0.5) * 0.6, y + (r() - 0.5) * 0.6]); ctx.lineWidth = w; curve(ctx, p); ctx.stroke(); };
+    ctx.strokeStyle = INK; ctx.fillStyle = INK;
+    [-1, 1].forEach((sd) => {
+      const P = ([d, y]) => B.at([SKF.x + sd * d, y]);
+      const lift = sd > 0 && e.browR ? e.browR[1] * 0.5 : 0;
+      const o = P([SKF.lid[2][0] - 2, SKF.lid[2][1] - 2 + drop - lift]), n = P([SKF.lid[0][0] - 3, SKF.lid[0][1] - 9 + drop * 0.5 - lift]);
+      if (e.shut) { const m = [(o[0] + n[0]) / 2, (o[1] + n[1]) / 2 + 4]; fat([[o[0], o[1] + 2], m, [n[0], n[1] + 3]], lw * 0.9); return; }
+      fat([o, n], lw);
+      const t = 0.55 + sd * look / 40, c = [o[0] + (n[0] - o[0]) * t + sd * look * 0.4, o[1] + (n[1] - o[1]) * t + lw * 0.3];
+      const rx = Math.max(7, lw * (TINY ? 0.6 : 0.75)), dy = (TINY ? lw * 0.55 + 7 : Math.max(9.5, lw * 1.05)) * (drop ? 0.8 : 1), h = [];   // 眼珠比現有的小臉大一點(草圖眼珠是重點)
+      for (let a = 0; a <= 180; a += 30) h.push([c[0] + Math.cos(a * RAD) * rx, c[1] + Math.sin(a * RAD) * dy]);
+      ctx.beginPath(); h.forEach(([x, y], q) => (q ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill();
+    });
+  }
+  /* 嘴袋外框一圈(第 0 格):左上角 → 上緣往右上 → 右邊圓頭 → 碗底 → 左下回到左上角 */
+  const SK_POUCH = [[108.3, 235.7], [119.2, 230.8], [132.7, 224.9], [146, 219.8], [159.3, 216.1], [172.4, 214.7], [180.5, 214.9], [189.3, 217.3],
+    [195.5, 222.2], [197.3, 228.4], [195.1, 236.5], [189.6, 245.2], [181.6, 254.9], [172, 263.1], [160.2, 269], [147, 271.1], [135.7, 269.6],
+    [126.4, 264.6], [119.7, 256.9], [114.7, 249.2], [111.1, 242.4]];
+  const SK_POUCH_SPILL = [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.5, 0.5, 0.5, 0.6, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 1.5, 2.5, 2.5, 2]; // 每一點那邊可以塗出去多少
+  const SK_POUCH_C = 152.8;
+  /* 碗底最低只到 low:畫得很小時(走動那隻 75~90 px)一個螢幕像素等於 3~4 個邏輯單位,碗底的墨線(含筆粗的一半、抖動)會碰到畫布最下面一排;
+     留一排半螢幕像素。96 以上 low 比碗底低,一個點都不動 */
+  const skPouchLow = (size) => (size ? H - 1.5 * W / size - 4.2 * PEN_W * INKW / 2 - 0.9 : Infinity);
+  const skPouchPts = (f, size) => { const low = skPouchLow(size); return SK_POUCH.map(([x, y]) => [SK_POUCH_C + (x - SK_POUCH_C) * (1 + (f.spread || 0)), Math.min(y - (f.lift || 0), low)]); };
+  function skPouch(ctx, r, size, f) {
+    const P = skPouchPts(f, size), n = P.length;
+    const area = P.map(([x, y], i) => [x, y, SK_POUCH_SPILL[i]]);
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, area);
+    pouchFill(ctx, r, size, area, 10.5, [P[0], P[n - 1], P[n - 2], P[n - 3], P[n - 4]]);   // 毛邊在左下那段
+    skStreaks(ctx, r, P);
+    ctx.strokeStyle = INK;
+    line(ctx, extend(spline(P.concat([P[0]]), 7), 0, 2), r, 4.2, 0.9, true);              // 一筆從左上角繞一圈,接頭多畫一點
+    return P;
+  }
+  /* 嘴袋中間幾條白色斜塗痕(草圖裡塗滿的墨中間留下的白縫):往右上斜約 60°,一條一條排開,兩頭離邊夠遠 */
+  function skStreaks(ctx, r, P) {
+    const n = TINY ? 2 : SMALL ? 3 : 5, xs = P.map((p) => p[0]), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    const poly = P.map(([x, y]) => [x, y, 0]), pad = SMALL ? 7 : 5;
+    ctx.save();
+    ctx.strokeStyle = WHITE;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.8, 2.4 * (1 + (INKW - 1) * 0.3));
+    for (let i = 0; i < n; i++) {
+      const x = x0 + (x1 - x0) * (n > 1 ? 0.34 + 0.4 * i / (n - 1) : 0.5) + (r() - 0.5) * 3;
+      const ch = chord(poly, [x, 0], [0, 1]);
+      if (!ch) continue;
+      const ang = -(56 + r() * 10) * RAD, d = [Math.cos(ang), Math.sin(ang)];
+      const c = [x, ch[0] + (ch[1] - ch[0]) * (0.55 + (r() - 0.5) * 0.12)], g = chord(poly, c, d);
+      if (!g) continue;
+      const L = Math.min(16, (g[1] - g[0]) - 2 * pad), mid = (g[0] + g[1]) / 2;
+      if (L < 4) continue;
+      const bw = (r() - 0.5) * 2.4;
+      const pts = [-1, -0.5, 0, 0.5, 1].map((u) => { const s = mid + u * L / 2; return [c[0] + d[0] * s - d[1] * bw * (1 - u * u), c[1] + d[1] * s + d[0] * bw * (1 - u * u)]; });
+      curve(ctx, pts);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  /* 長嘴(一條線):上端跟著臉,下端跟著嘴袋(提起來時嘴尖也離地) */
+  const SK_BEAK = [[130.7, 186.7], [123.2, 203], [116, 217.6], [110.6, 230.5], [107.6, 239.6], [105.2, 246.9]];
+  function skBeak(ctx, r, B, f) {
+    const n = SK_BEAK.length - 1, lift = f.lift || 0;
+    const pts = SK_BEAK.map((p, i) => {
+      const a = B.at(p), t = i / n;
+      return [a[0] * (1 - t) + p[0] * t, a[1] * (1 - t) + (p[1] - lift) * t];
+    });
+    ctx.strokeStyle = INK;
+    line(ctx, extend(spline(pts, 8), 1, 1), r, 4.4, 1.0, true);
+  }
+  /* 嘆氣(畫法同 fx 的 sigh:一圈 + 一小段線,同樣的線粗):從嘴尖(貼地那頭)往左邊冒出來,n 越大越遠、越大;
+     放在嘴袋左下、身體底線下面的地上(放在身體前面會像第三隻眼睛或單眼鏡),那段線連回嘴尖 */
+  const SK_SIGH = [104, 249];
+  function skSigh(ctx, r, n, lift) {
+    const S = [SK_SIGH[0], SK_SIGH[1] - lift], x = S[0] - 9 - 8 * n, y = S[1] + 6 + 2.5 * n, s = 5 + 3 * n, ring = [];
+    for (let i = 0; i <= 12; i++) ring.push([x + Math.cos(i / 12 * Math.PI * 2) * s, y + Math.sin(i / 12 * Math.PI * 2) * s * 0.8]);
+    ctx.strokeStyle = INK;
+    line(ctx, ring, r, 2.8, 0.5);
+    line(ctx, [[x + s + 2.5, y - 2], [S[0] - 2, S[1] + 2]], r, 2.6, 0.4);
+  }
+  function drawSketchHungry(ctx, f, seed, size) {
+    const rb = rng(seed), rp = rng(seed + 7919), rw = rng(seed + 15887), re = rng(seed + 31891);
+    const B = skBody(f);
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK; ctx.fillStyle = INK;
+    XF = ID;
+    skWing(ctx, rw, B, f, true);                                    // 翅膀先畫,根被身體蓋住
+    skWing(ctx, rw, B, f, false);
+    skTuft(ctx, rb, B, f);                                          // 呆毛也先畫:躺在頭頂上,伸進頭裡的那半被身體蓋住
+    skBodyDraw(ctx, rb, B);
+    skFace(ctx, rb, B, f);
+    skPouch(ctx, rp, size, f);
+    skBeak(ctx, rb, B, f);
+    (f.fx || []).forEach((e) => { const [name, n] = e.split(':'); if (name === 'sigh') skSigh(ctx, re, +n || 1, f.lift || 0); });
+    ctx.restore();
+  }
+  /* 8 格、基準 8 時每秒 4 張、靜止格 0、第 6 格停 2 拍(跟側面版一樣)。
+     0 草圖本身(攤著、半閉眼)→ 1、2 吸氣(身體鼓一點、頭頂抬一點、嘴袋跟著提起一點、翅膀尖抬一點)→
+     3、4 嘆氣(攤回去更扁、嘴袋落回地上、嘴邊冒一團氣、呆毛塌下去)→ 5 呆毛回彈 → 6 眼珠往右瞄、右眉挑高(停 2 拍)→ 7 眨眼 */
+  const hungry = [
+    { eyes: 'droop' },
+    { sx: 1.008, sy: 1.035, lift: 1.5, wing: 1.2, tuft: -5, eyes: 'droop' },
+    { sx: 1.015, sy: 1.07, lift: 3, wing: 2.5, tuft: -9, eyes: 'droop' },
+    { sx: 1.018, sy: 0.965, wing: -0.5, tuft: 14, eyes: 'meh', fx: ['sigh:1'] },
+    { sx: 1.03, sy: 0.935, spread: 0.02, wing: -1, tuft: 22, eyes: 'meh', fx: ['sigh:2'] },
+    { sx: 1.006, sy: 0.985, tuft: -10, eyes: 'droop' },
+    { tuft: 3, eyes: 'side', hold: 2 },
+    { eyes: 'blink' },
+  ].map((f) => Object.assign({ pet: true, front: true }, f));
+
+  /* 畫一格寵物姿勢。順序:遠的飛翅膀 → 腳 → 身體(塗白、嘴袋、外框)→ 小翅膀、呆毛、臉 → 近的飛翅膀 → 特效。
+     外框和呆毛、臉,嘴袋,翅膀,腳,特效各用一串亂數(同一個種子畫出同一張):
+     兩格共用種子時(跑步、飛)外框真的一樣,不會因為嘴袋或腳的形狀不同整串錯開 */
+  function drawPet(ctx, f, seed, size) {
+    if (f.front) { setScale(size); drawSketchHungry(ctx, f, seed, size); return; }   // 肚子餓(正面,照站長草圖):另外畫
+    const rb = rng(seed), rp = rng(seed + 7919), rw = rng(seed + 15887), rl = rng(seed + 23869), re = rng(seed + 31891);
+    setScale(size);
+    const B = f.soft ? softXF(f) : bodyXF(f), th = B.th, affine = B.affine, body = splat(B.body, f.splat, f.splatOut);
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK; ctx.fillStyle = INK;
+    XF = ID;
+    if (f.fw) flyWing(ctx, rw, f, affine, th, true);
+    if (f.soft) plantLegs(ctx, rl, affine, f);
+    else if (f.feetAt) strideLegs(ctx, rl, f, affine);
+    else airLegs(ctx, rl, f, affine, th);
+    XF = body;
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, WHITE_BODY);
+    pouchFill(ctx, rp, size);
+    if (f.soft && f.soft.flat) flatPouch(ctx, rp);
+    drawOutline(ctx, rb);
+    if (f.soft) openJaw(ctx, rb, f);
+    if (!f.fw) wing(ctx, rw, f);
+    const tip = tuft(ctx, rb, f, th);
+    petFace(ctx, rb, f);
+    XF = ID;
+    if (f.fw) flyWing(ctx, rw, f, affine, th, false);
+    if (f.fx) {
+      fx(ctx, re, f.fx, { body, tip, size, dx: f.dx });   // 舊的特效;新的名字它不認得,不畫、也不用亂數
+      petFx(ctx, re, f, { body, size });
+    }
+    ctx.restore();
+  }
+
+  /* 第五版的姿勢接在 idle 後面;第八版的白日夢、第九版的 gaze 接在後面;第九版(寵物)的 9 個姿勢再接在最後。
+     種子不看這裡的順序,看 SEED_NO(第十版) */
+  const POSES = { idle, happy, oops, read, sleep, daydream, gaze, hungry, eat, nope, walk, run, takeoff, fly, land, flop };
   /* 不想看動畫(減少動態)時每個姿勢顯示的那一格:
      happy 第 8 格(站著抬下巴、開心的眼睛、得意的短線)、oops 第 2 格(縮到最底、> <、線團和汗都在)、
-     read 第 0 格(捧著書往下看)、sleep 第 3 格(吸飽氣、兩個 z)、daydream 第 0 格(三本書都在空中、張著眼往上看) */
-  const CALM = { idle: 0, happy: 8, oops: 2, read: 0, sleep: 3, daydream: 0, gaze: 0 };
+     read 第 0 格(捧著書往下看)、sleep 第 3 格(吸飽氣、兩個 z)、daydream 第 0 格(三本書都在空中、張著眼往上看)、gaze 第 0 格。
+     第九版(寵物):hungry 第 0 格(攤著、眼皮半垂)、eat 第 3 格(嘴尖碰地)、nope 第 5 格(抬下巴哼)、walk 第 0 格(前腳接觸)、
+     run 第 1 格(蹬地,前傾、翅膀半張)、takeoff 第 0 格(蹲低舉翅)、fly 第 0 格(翅膀最高)、land 第 3 格(站好)、flop 第 3 格(坐起來斜眼) */
+  const CALM = { idle: 0, happy: 8, oops: 2, read: 0, sleep: 3, daydream: 0, gaze: 0,
+    hungry: 0, eat: 3, nope: 5, walk: 0, run: 1, takeoff: 0, fly: 0, land: 3, flop: 3 };
   /* 各動作在基準 fps = 8 時的播放速度;實際 = 呼叫者給的 fps × 這裡 / 8 */
-  const POSE_FPS = { idle: 5, happy: 8, oops: 4, read: 4, sleep: 3, daydream: 4, gaze: 4 };
+  /* 第九版(寵物):fly 的 12 是每秒幾拍(照 flyPlan 播,不看 holds);walk、run 每拍都前進 travel,不能有 hold */
+  const POSE_FPS = { idle: 5, happy: 8, oops: 4, read: 4, sleep: 3, daydream: 4, gaze: 4,
+    hungry: 4, eat: 8, nope: 8, walk: 8, run: 12, takeoff: 8, fly: 12, land: 8, flop: 8 };
   const fpsFor = (pose, base) => base * (POSE_FPS[pose] || 8) / 8;
 
-  /* 畫一格。seed 決定這一格的抖動 */
-  function draw(ctx, f, seed, size) {
-    const r = rng(seed);
+  /* 這一格畫多大:線條加粗倍數、小尺寸的畫法(第九版從 draw 抽出來,draw 和 drawPet 共用) */
+  function setScale(size) {
     INKW = inkFor(size);
     TINY = !!size && size <= 64;
     SMALL = !!size && size <= 96;
     SIZE = size || 300;
+  }
+  /* 外框:上嘴的上緣、頭頂的圓弧、頭頂多描的一筆、嘴的下緣、嘴袋的碗(第九版從 draw 抽出來,draw 和 drawPet 共用;畫法、亂數用量不變) */
+  function drawOutline(ctx, r) {
+    ctx.strokeStyle = INK;
+    // 外框兩筆:上嘴的上緣在眉毛前面停(多畫出去一點,伸進頭裡),頭頂的圓弧從接頭處另起一筆
+    line(ctx, extend(BEAK_TOP, 0, 2.5 + r() * 2), r, 4.4, 1.0, true);
+    line(ctx, OUT_HEAD, r, 4.4, 1.0, true);
+    // 頭頂到呆毛那一段多描一次(偏上一點、頭尾不一定對齊)
+    // 第二筆兩頭貼回原來的線、中段離開約 2.5~3.5(像描第二次時手偏了一下;第三版收近,不像另一條頭的輪廓)
+    const nH = HEAD_TOP.length, k0 = Math.floor(r() * nH * 0.3), k1 = nH - Math.floor(r() * nH * 0.2);
+    const dx = 0.6 + r() * 1, dy = -2.4 - r() * 1.1, run = HEAD_TOP.slice(k0, k1);
+    if (!TINY) line(ctx, run.map(([x, y], i) => { const w = 0.3 + 0.7 * Math.sin(Math.PI * i / Math.max(1, run.length - 1)); return [x + dx * w, y + dy * w]; }), r, 2.8, 0.9, true);
+    // 嘴的下緣右端只多畫出去一點點就收掉(不往上勾);嘴袋的碗一筆畫完,右上端停在嘴線下面
+    line(ctx, extend(BEAK_LOW, 0, 0.5 + r()), r, 4.6, 0.7, true);   // 第六版:加粗約 20%
+    line(ctx, BOWL, r, 4.1, 0.9, true);
+  }
+
+  /* 畫一格。seed 決定這一格的抖動。第九版的寵物姿勢(f.pet)交給 drawPet;舊姿勢照舊往下走(畫法、亂數用量一筆沒變) */
+  function draw(ctx, f, seed, size) {
+    if (f.pet) { drawPet(ctx, f, seed, size); return; }
+    const r = rng(seed);
+    setScale(size);
     const { body, affine, th } = bodyXF(f);
     ctx.save();
     ctx.lineCap = ctx.lineJoin = 'round';
@@ -1337,18 +2288,7 @@
     ctx.fillStyle = WHITE;
     fillPoly(ctx, WHITE_BODY);               // 身體、頭、上嘴、嘴袋整片先塗白
     pouchFill(ctx, r, size);
-    ctx.strokeStyle = INK;
-    // 外框兩筆:上嘴的上緣在眉毛前面停(多畫出去一點,伸進頭裡),頭頂的圓弧從接頭處另起一筆
-    line(ctx, extend(BEAK_TOP, 0, 2.5 + r() * 2), r, 4.4, 1.0, true);
-    line(ctx, OUT_HEAD, r, 4.4, 1.0, true);
-    // 頭頂到呆毛那一段多描一次(偏上一點、頭尾不一定對齊)
-    // 第二筆兩頭貼回原來的線、中段離開約 2.5~3.5(像描第二次時手偏了一下;第三版收近,不像另一條頭的輪廓)
-    const nH = HEAD_TOP.length, k0 = Math.floor(r() * nH * 0.3), k1 = nH - Math.floor(r() * nH * 0.2);
-    const dx = 0.6 + r() * 1, dy = -2.4 - r() * 1.1, run = HEAD_TOP.slice(k0, k1);
-    if (!TINY) line(ctx, run.map(([x, y], i) => { const w = 0.3 + 0.7 * Math.sin(Math.PI * i / Math.max(1, run.length - 1)); return [x + dx * w, y + dy * w]; }), r, 2.8, 0.9, true);
-    // 嘴的下緣右端只多畫出去一點點就收掉(不往上勾);嘴袋的碗一筆畫完,右上端停在嘴線下面
-    line(ctx, extend(BEAK_LOW, 0, 0.5 + r()), r, 4.6, 0.7, true);   // 第六版:加粗約 20%
-    line(ctx, BOWL, r, 4.1, 0.9, true);
+    drawOutline(ctx, r);
     if (f.gz) { XF = ID; gazeWing(ctx, r, f, body); XF = body; }   // 第九版:翅膀往前托著下巴
     else wing(ctx, r, f);
     const tip = tuft(ctx, r, f, th);
@@ -1361,26 +2301,30 @@
     ctx.restore();
   }
 
-  /* 第九版:每個姿勢的種子編號固定(以前用姿勢在清單裡的位置算,舊的六個編號不變) */
-  const SEED_NO = { idle: 0, happy: 1, oops: 2, read: 3, sleep: 4, daydream: 5, gaze: 6 };
+  /* 第九版:每個姿勢的種子編號固定(以前用姿勢在清單裡的位置算,舊的六個編號不變)。
+     第十版:寵物的九個保留寵物分支上照位置算的 6~14(站長看過的那幾張);hungry 跟 gaze 同是 6(說明見開頭第十版那段) */
+  const SEED_NO = { idle: 0, happy: 1, oops: 2, read: 3, sleep: 4, daydream: 5, gaze: 6,
+    hungry: 6, eat: 7, nope: 8, walk: 9, run: 10, takeoff: 11, fly: 12, land: 13, flop: 14 };
   const poseSeed = (seed, pose) => seed * 1000 + SEED_NO[pose] * 97;
   const frameSeed = (base, i, variant) => base + i * 13 + variant * 101;
 
   /* 每一格各畫 2 種抖動到離屏畫布,播的時候交替,線條會沸騰。用到哪一格才畫哪一格,畫過的留著重播 */
-  function bake(pose, px, seedBase, size) {
+  function bake(pose, px, seedBase, size, padD) {
     const slots = POSES[pose].map(() => [null, null]);
     return (i, b) => slots[i][b] || (slots[i][b] = (() => {
       const c = document.createElement('canvas');
-      c.width = Math.round(W * px); c.height = Math.round(H * px);
+      c.width = Math.round(W * px) + 2 * padD; c.height = Math.round(H * px) + padD;
       const ctx = c.getContext('2d');
+      if (padD) ctx.translate(padD, padD);   // 留邊:圖整個往右下偏 padD 個裝置像素,畫法與縮放不變
       ctx.scale(px, px);
-      draw(ctx, POSES[pose][i], frameSeed(seedBase, i, b), size);
+      draw(ctx, POSES[pose][i], frameSeed(seedBase, seedIndex(pose, i), b), size);   // 第九版:跑步、飛兩格共用一組線條
       return c;
     })());
   }
 
-  /* 把 hold 展開成播放順序:[格, 這格的第幾拍] */
+  /* 把 hold 展開成播放順序:[格, 這格的第幾拍]。第九版:fly 照 flyPlan 的 [格, 抖動組] 播(拍兩下滑一段),不照 holds */
   function sequence(pose) {
+    if (pose === 'fly') return FLY_PLAN.map(([k, j]) => [k, j]);
     const seq = [];
     POSES[pose].forEach((f, k) => { for (let j = 0; j < (f.hold || 1); j++) seq.push([k, j]); });
     return seq;
@@ -1390,12 +2334,15 @@
     const o = Object.assign({ size: 180, fps: 8, pose: 'idle', seed: 7 }, opt || {});
     const dpr = Math.min(window.devicePixelRatio || 1, o.maxDpr || 3);   // maxDpr:限制解析度,省記憶體(每格預先畫好兩張)
     const px = o.size / W * dpr;
-    canvas.width = Math.round(W * px); canvas.height = Math.round(H * px);
-    canvas.style.width = o.size + 'px'; canvas.style.height = Math.round(o.size * H / W) + 'px';
+    // 留邊(pad,CSS px,0~8):畫布上、左、右各多一圈空白,小尺寸時呆毛、尾巴、左緣的筆畫才不會碰到最外一排像素;style 加大、用負邊距抵掉,圖在版面上的位置不變。沒給就跟以前一個字不差
+    const padD = o.pad > 0 ? Math.round(Math.min(o.pad, 8) * dpr) : 0, padC = padD / dpr;
+    canvas.width = Math.round(W * px) + 2 * padD; canvas.height = Math.round(H * px) + padD;
+    canvas.style.width = (padD ? o.size + 2 * padC : o.size) + 'px'; canvas.style.height = (padD ? Math.round(o.size * H / W) + padC : Math.round(o.size * H / W)) + 'px';
+    if (padD) { canvas.style.marginLeft = -padC + 'px'; canvas.style.marginTop = -padC + 'px'; }
     const ctx = canvas.getContext('2d');
     const one = o.variants === 1;            // 只用一種抖動(省一半記憶體)
     const cache = {};
-    const framesOf = (p) => cache[p] || (cache[p] = bake(p, px, poseSeed(o.seed, p), o.size));
+    const framesOf = (p) => cache[p] || (cache[p] = bake(p, px, poseSeed(o.seed, p), o.size, padD));
     let pose = POSES[o.pose] ? o.pose : 'idle', fps = o.fps, i = 0, timer = null, seq = sequence(pose);
     const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     /* 第七版:看書是正面,跟其他(側面)姿勢互換時,上一張畫面用約 150 ms 淡出、新的淡入,整隻不會一下子跳過去。
@@ -1425,7 +2372,8 @@
       if (reduce) { paint(fr(CALM[pose] || 0, 0)); return; }
       const [k, j] = seq[i % seq.length];
       paint(fr(k, one ? 0 : (Math.floor(i / seq.length) + j) % 2));
-      if (typeof o.onTick === 'function') o.onTick({ pose, frame: k, tick: i });
+      // 第九版:多回 travel(這一拍該往前搬幾個螢幕 px = travel[pose] × size / 300;走跑以外是 0)
+      if (typeof o.onTick === 'function') o.onTick({ pose, frame: k, tick: i, travel: (TRAVEL[pose] || 0) * o.size / W });
       i++;
     }
     // 先開計時器再畫第一拍:onTick 裡又呼叫 setPose 時,裡面那次 start() 的 stop() 清得到這個計時器
@@ -1452,7 +2400,7 @@
   /* 給測試和印格子表用:把某個姿勢的第 k 格畫進 ctx(邏輯尺寸 W×H,呼叫的人自己縮放) */
   function drawFrame(ctx, pose, k, opt) {
     const o = Object.assign({ seed: 7, variant: 0, size: 180 }, opt || {});
-    draw(ctx, POSES[pose][k], frameSeed(poseSeed(o.seed, pose), k, o.variant), o.size);
+    draw(ctx, POSES[pose][k], frameSeed(poseSeed(o.seed, pose), seedIndex(pose, k), o.variant), o.size);
   }
 
   window.PelicanArt = {
@@ -1463,7 +2411,13 @@
     holds: (p) => (POSES[p] ? POSES[p].map((f) => f.hold || 1) : []),
     calm: Object.assign({}, CALM),
     fps: Object.assign({}, POSE_FPS),        // 基準 8 時各動作的每秒張數
-    version: 5,
+    facing: 'left',                          // 第九版:原圖面向哪邊(小雞沒有這欄,當作 'right');往右走時網站把畫布左右翻
+    travel: Object.assign({}, TRAVEL),       // 第九版:走路/跑步每拍前進的邏輯像素(乘上 size / metrics.width 就是螢幕像素)
+    cues: CUES,                              // 第九版:eat 張嘴等的格、咬一口的格、嘴尖位置;開心轉一圈的格
+    flyRise: FLY_RISE.slice(),               // 第九版:fly 每格建議的上下位移(螢幕 px,負 = 往上)
+    flyPlan: FLY_PLAN.map((p) => p.slice()), // 第九版:fly 的播放順序 [格, 抖動組, 這一拍的位移],飛行時照這個播(pet-roam2 的 flyFrames 會等比放大)
+    seedIndex,                               // 第九版:第 k 格用哪一組線條(跑步、飛兩格共用一組)
+    version: 6,
     metrics: { width: W, height: H, ground: GROUND },   // ground = 腳底在畫布裡的高度(邏輯像素)
   };
 })();

@@ -7,11 +7,15 @@
    - 點一下或鍵盤按下去打開餵食面板(js/pet-ui.js);滑鼠移上去、鍵盤焦點在牠身上(看得到焦點框時)停下來不走。
      關掉面板時焦點回到小雞身上:用手指點的看不到焦點框,不停(不然要點別的地方牠才會再走)。
    - 只在看得到時動(畫面上、分頁在前景、面板沒開);減少動態時停在中間、只畫一張靜止的。
+   - 吉祥物(js/pet-mascot.js,PET_PELICAN 開時;只在 PET_ROAM_V2 關著、用這支檔時):照學生的選擇畫鵜鶘或小雞(PET_MASCOT.look,鵜鶘缺姿勢時是小雞),
+     鵜鶘寬 1.25 倍、一樣高;原圖朝左,往右走才翻;換主角時換圖重開。沒載 pet-mascot.js 或開關關著一律小雞,跟以前一樣。
    由 js/app-shell.js 在主畫面 App、有分頁列的頁面載入,不讀寫任何儲存。 */
 (function () {
   'use strict';
-  const U = window.PET_UI, A = window.ChickArt;
+  const U = window.PET_UI, A = window.ChickArt, PM = window.PET_MASCOT;
   if (!U || !A || typeof h !== 'function') return;
+  /* 畫哪一隻:開關開著時照學生的選擇,不然一律小雞 */
+  const artOf = (view) => { try { return PM && PM.on ? PM.look(view()).art : A; } catch (e) { return A; } };
   const doc = document, html = doc.documentElement;
   const SIZE = 48;                       // 畫布寬(CSS 像素)
   const TURN_TICKS = 8;                  // 走到邊停幾拍再轉身
@@ -21,13 +25,18 @@
   function build() {
     const bar = doc.querySelector('.app-tabbar');
     if (!bar || !html.classList.contains('app-shell') || doc.querySelector('.pet-roam')) return;
-    const M = A.metrics;
-    const tall = SIZE * M.height / M.width;
-    const below = tall * (M.height - M.ground) / M.height;   // 腳底下面那一小段(透明),伸進分頁列但不接受點擊
+    let art = artOf(() => U.view()), size = SIZE, flipL = false;   // 這隻的圖、寬、原圖朝左
     const wrap = h('div', { class: 'pet-roam' });
     const btn = h('button', { class: 'pet-roamer', type: 'button', 'aria-haspopup': 'dialog' });
     const cv = h('canvas', { class: 'pet-roam-cv' });
-    cv.style.bottom = (-below).toFixed(1) + 'px';
+    /* 照這隻的比例:寬(鵜鶘 1.25 倍)、腳底下面那一小段(透明),伸進分頁列但不接受點擊 */
+    function fit() {
+      const M = art.metrics, k = art === A || !PM ? 1 : PM.scale(art);
+      size = Math.round(SIZE * k); flipL = art.facing === 'left';
+      const tall = size * M.height / M.width, below = tall * (M.height - M.ground) / M.height;
+      cv.style.bottom = (-below).toFixed(1) + 'px';
+    }
+    fit();
     btn.append(cv);
     const lane = h('div', { class: 'pet-roam-lane' });   // 扣掉兩側安全區的那一段,小雞在這裡面走
     lane.append(btn);
@@ -36,10 +45,10 @@
     html.classList.add('has-pet');
 
     let x = 0, dir = Math.random() < 0.5 ? 1 : -1, act = null, turning = 0, held = 0, sheetOpen = false, placed = false;
-    const room = () => Math.max(0, lane.clientWidth - SIZE);
+    const room = () => Math.max(0, lane.clientWidth - size);
     function place() {
       btn.style.transform = 'translateX(' + Math.round(x) + 'px)';
-      cv.classList.toggle('is-left', dir < 0);
+      cv.classList.toggle('is-left', flipL ? dir > 0 : dir < 0);   // is-left:畫布左右翻(css);原圖朝左的鵜鶘往右走才翻
     }
     /* 下一段要做什麼:睡覺就一直睡;肚子餓多半攤著、偶爾走一小段;其他時候走、跑、停一下 */
     function next() {
@@ -73,7 +82,14 @@
       }
       if (act && --act.left <= 0) next();
     }
-    const c = U.chick(cv, SIZE, onTick);
+    let c = U.chick(cv, size, onTick, undefined, art === A ? undefined : art);
+    /* 換主角:收掉舊的、照新的圖和寬重開(面板開著就停著) */
+    function swap(na) {
+      c.destroy(); art = na; fit();
+      c = U.chick(cv, size, onTick, undefined, art === A ? undefined : art);
+      if (sheetOpen) c.hold(true);
+      x = Math.min(x, room()); place();
+    }
 
     /* 滑鼠在牠身上、鍵盤焦點在牠身上:分開記,兩個都沒有才再走 */
     let hovered = false, focused = false;
@@ -93,6 +109,8 @@
     let lastMood = null;
     U.onChange((v, ev) => {
       if (!v.on || !v.status) { wrap.hidden = true; html.classList.remove('has-pet'); return; }
+      const na = artOf(() => v);
+      if (na !== art && na && typeof na.animate === 'function') { swap(na); lastMood = null; }
       btn.setAttribute('aria-label', U.label(v));
       if (ev.sheet !== undefined) { sheetOpen = ev.sheet; c.hold(sheetOpen); }
       if (ev.sheet === false) { try { hovered = btn.matches(':hover'); } catch (e) { hovered = false; } held = hovered || focused ? 1 : 0; }

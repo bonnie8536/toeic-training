@@ -1,5 +1,6 @@
 /* 小雞的存取。計算全在 js/pet.js,這裡只決定什麼時候算、寫到哪裡。
-   只寫 pet 這一個鍵;hist 與其他鍵只讀不寫。
+   只寫 pet 這一個鍵;hist 與其他鍵只讀不寫。例外是吉祥物(PET_PELICAN 開時):學生在「我的」按另一顆,setMascot 寫 mascot 這一個鍵
+   (值 { k: 'pelican' | 'chick', at },一般鍵,照常記帳上傳;不碰 pet)。開關關著時不讀不寫 mascot,view() 的鍵跟以前一樣。
    - 什麼時候重算:開頁(等 CLOUD.ready 之後)、回到頁面(離上次同步超過 1 分鐘)、恢復連線、
      答題後(common.js 的 logAttempt 呼叫 afterAnswer:停 4 秒再做,兩次讀雲端至少隔 30 秒)。
      畫面要的數字用 view() 當場算,不用等同步。每次同步完與答題後都送 'pet:change' 事件(detail 是 view())。
@@ -64,6 +65,8 @@
   const roamV2 = on && window.PET_ROAM_V2 === true && typeof P.setRoam === 'function';
   /* 第 3 步:第二階段的開關打開了,第 1 步那版的分頁已經汰換掉 */
   const step3 = food || roamV2;
+  /* 寵物換鵜鶘:view() 多 mascot、setMascot、storage 事件多聽 mascot。只認 === true */
+  const pelican = on && window.PET_PELICAN === true;
   const EARN_WAIT_MS = 2000;      // earn 等合併後的結果最多這麼久,之後先照讀不到雲端的規則寫(結束畫面只等 10 秒)
 
   let chain = Promise.resolve();
@@ -136,6 +139,7 @@
     const out = { on: true, cloud: cloudOn(), guest: !user, readOnly: !!reason, reason, newer: false, status: P.status(r.pet, now), pet: r.pet };
     if (food) { out.food = true; out.pantry = P.pantry(r.pet, now); }
     if (roamV2) { out.roamV2 = true; out.roam = P.roamOn(r.pet); }
+    if (pelican) out.mascot = mascotOf();
     return out;
   }
   function emit() {
@@ -453,6 +457,49 @@
     return act((pet, now) => ({ ok: true, pet: P.setRoam(pet, v, now) }));
   }
 
+  /* ---------- 吉祥物(PET_PELICAN) ---------- */
+  /* 學生選的那隻:沒有、不是物件、k 不認得都當鵜鶘(不寫回,留給以後的新版自己讀;跟 js/pet-mascot.js 的 kindOf 同一條規則) */
+  function mascotOf() {
+    const m = store.get('mascot', null);
+    return m && typeof m === 'object' && !Array.isArray(m) && m.k === 'chick' ? 'chick' : 'pelican';
+  }
+  /* 只寫 mascot 這一個鍵(store.set:過帳號守衛、記帳、上傳;沒登入只存本機),不讀寫 pet、不看唯讀。同步寫、寫完讀回比對,
+     馬上知道成敗:{ ok: true } 或 { ok: false, reason: 'off' | 'bad' | 'loading' | 'loggedOut' | 'blocked' }。
+     本機寫不進去(localStorage 滿了)時 store.set 吞掉錯誤、照樣記帳上傳,上傳讀的是本機的舊值(或沒有),會帶著新時間蓋掉別台的選擇:
+     所以先自己試寫同一個鍵、讀回比對(mascotFits),寫得進去才走 store.set;寫不進去回 blocked,不記帳、不上傳。
+     雲端還沒確認登入(CLOUD.ready 之前)或這一頁要重載了(CLOUD.reloading):回 loading、不寫。那時的寫入在灌資料重載後會被雲端那一列蓋掉,
+     畫面卻說換好了(審查 11/24);其他動作(setGoal 等)本來就等 CLOUD.ready。
+     同步是一般鍵(js/cloud.js uploadPlain):上傳不比新舊,兩台都改時後傳上去的贏,離線那台比較早的選擇連上線時會蓋掉別台比較晚的
+     (雲端 updated_at 也跟著倒退),之後各台灌資料都換成那一隻;只影響長相,設計 3.2 第 2 點接受 */
+  let cloudSettled = !pelican || !cloudOn();
+  if (!cloudSettled) { try { Promise.resolve(window.CLOUD.ready).then(() => { cloudSettled = true; }, () => { cloudSettled = true; }); } catch (e) { cloudSettled = true; } }
+  function setMascot(k) {
+    if (!pelican) return { ok: false, reason: 'off' };
+    if (k !== 'pelican' && k !== 'chick') return { ok: false, reason: 'bad' };
+    if (!cloudSettled || (cloudOn() && window.CLOUD.reloading === true)) return { ok: false, reason: 'loading' };
+    if (cloudUser() && profileGone()) return { ok: false, reason: 'loggedOut' };
+    const val = { k, at: Date.now() };
+    if (!mascotFits(JSON.stringify(val))) return { ok: false, reason: 'blocked' };
+    let saved = null;
+    try { store.set('mascot', val); saved = localStorage.getItem(storageKey('mascot')); } catch (e) { saved = null; }
+    if (saved !== JSON.stringify(val)) return { ok: false, reason: 'blocked' };
+    emit();
+    return { ok: true, mascot: k };
+  }
+  /* 試寫:先過 store.set 同一道帳號守衛(keepOrWarn,擋下時跟 store.set 一樣不寫),才直接寫本機、讀回比對。
+     寫得進去時本機已經是這個值,接著的 store.set 寫同一個字串(不用多的空間)再記帳上傳;讀回不一樣就換回原本的 */
+  function mascotFits(raw) {
+    if (typeof keepOrWarn === 'function' && !keepOrWarn('mascot')) return false;
+    let sk, before;
+    try {
+      sk = storageKey('mascot'); before = localStorage.getItem(sk);
+      localStorage.setItem(sk, raw);
+      if (localStorage.getItem(sk) === raw) return true;
+    } catch (e) { return false; }
+    try { if (before === null) localStorage.removeItem(sk); else localStorage.setItem(sk, before); } catch (e) { /* 換不回去也不記帳、不上傳 */ }
+    return false;
+  }
+
   /* 答題後(logAttempt 呼叫):畫面馬上更新,同步排在後面 */
   function afterAnswer() {
     if (!on) return;
@@ -474,12 +521,12 @@
       window.addEventListener('pagehide', flushAsks);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAsks(); });
     }
-    /* 別的分頁答了題或改了小雞:畫面跟著更新(不寫) */
+    /* 別的分頁答了題、改了小雞或換了吉祥物:畫面跟著更新(不寫) */
     window.addEventListener('storage', e => {
-      try { if (e && (e.key === storageKey(KEY) || e.key === storageKey('hist'))) emit(); } catch (err) { /* 沒載入 common.js */ }
+      try { if (e && (e.key === storageKey(KEY) || e.key === storageKey('hist') || (pelican && e.key === storageKey('mascot')))) emit(); } catch (err) { /* 沒載入 common.js */ }
     });
     ready = sync();
   }
 
-  window.PET_STORE = { on, food, roamV2, ready, sync, view, feed, setGoal, rename, earn, eat, setRoam, afterAnswer, flushPending, idle: () => chain };
+  window.PET_STORE = { on, food, roamV2, pelican, ready, sync, view, feed, setGoal, rename, earn, eat, setRoam, setMascot, afterAnswer, flushPending, idle: () => chain };
 })();

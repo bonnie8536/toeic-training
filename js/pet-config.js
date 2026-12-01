@@ -16,3 +16,9 @@ window.PET_ON = true;          // 第一階段的總開關,不動
 window.PET_FOOD = true;        // 食物、托盤、結束畫面那一行、練習頁載入 pet-store、從既有鍵補券(2026-10-20 打開)
 window.PET_ROAM_V2 = true;     // pet-roam2.js(App 與網站模式)、「小雞在頁面上走動」開關、App「我的」那一區顯示(2026-10-20 打開)
 window.PET_FOOD_FROM = '2026-10-20';   // 食物上線日,台北日期;這天以前的練習不補發食物
+/* 寵物換鵜鶘(js/pet-mascot.js):打開時寵物預設畫鵜鶘,「我的」寵物卡多一列「吉祥物」可以換成小雞(學生的選擇存在 mascot 鍵)。
+   關著時不讀不寫 mascot,畫面、文字、尺寸跟沒有這個開關一樣。只認 === true,網址參數打不開。
+   打開以前:有 mascot 搬家規則的這一版要先關著上線,等新舊網址都換到這一版的 sw(舊分頁也汰換掉)再打開。
+   舊版的收件頁(js/move-rules.js 沒有 mascot)收到帶 tr_mascot、tr_u<學生>_mascot 或帳號 mascot 的搬家包,會整包拒收(資料不變,只是那次搬不過去)。
+   2026-12-01 打開(設計第 7 節步驟 5):併入 main 1f18470 後全部測試跑過;預設名鵜鶘「衝衝鵜鶘」、小雞「暴衝雞」。 */
+window.PET_PELICAN = true;

@@ -787,6 +787,23 @@ T['暫存區:合併表上有、takeSynced 對照表(SYNC_FN)沒有的鍵:暫存�
   return { ok, detail: J({ bk, local: lv(w, 'vgame_miss') }) };
 };
 
+/* 吉祥物 mascot:js/move-rules.js 的 fillMissing 是給收件頁用的;帳號的暫存區照單一值比時間(pickSingle),比較新的那一隻贏、沒選上的放進備份。
+   審查(11/24,low)指出註解跟行為不一樣,決定留這個行為(舊網址離線時才選的比雲端那一列新,搬過來要留著),改寫 move-rules.js 的註解;這裡鎖住行為 */
+T['暫存區:吉祥物 mascot 照單一值比時間:舊網址離線後選的小雞比雲端那一列新就用小雞(雲端那份備份);比雲端舊就留雲端的(暫存那份備份);雲端沒有就放進去'] = async () => {
+  const out = [];
+  for (const [tag, cloudAt, pendAt, want] of [['暫存比較新', T0 - 3 * HOUR, T0 - HOUR, 'chick'], ['暫存比較舊', T0 - 3 * HOUR, T0 - 5 * HOUR, 'pelican'], ['雲端沒有', null, T0 - 5 * HOUR, 'chick']]) {
+    const w = makeWorld();
+    const cloud = { k: 'pelican', at: 1 }, pv = { k: 'chick', at: 2 };
+    if (cloudAt !== null) cloudRow(w, 'mascot', cloud, cloudAt);
+    w.local.setItem(PEND, J({ items: [['mascot', J(pv), pendAt]] }));
+    await openLoggedIn(w);
+    const bv = backupVals(w), lost = cloudAt === null ? null : want === 'chick' ? J(cloud) : J(pv);
+    const ok = cv(w, 'mascot').k === want && lv(w, 'mascot').k === want && w.local.getItem(PEND) === null && (lost === null ? !bv.length : bv.includes(lost));
+    out.push({ ok, d: tag + ' ' + J({ cloud: cv(w, 'mascot'), local: lv(w, 'mascot'), bv }) });
+  }
+  return { ok: out.every((x) => x.ok), detail: out.map((x) => x.d).join(' / ') };
+};
+
 (async () => {
   let pass = 0;
   const names = Object.keys(T);

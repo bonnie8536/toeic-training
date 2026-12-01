@@ -4,9 +4,11 @@
    - 兩側空白的門檻、空地、站點、落地前的再確認、可以點的範圍一律照現在的大小算;載入時、拖完視窗(CFG.resizeEnd)換大小,一次只重開一次引擎(畫布照 DPR 重配)。
    - css:按鈕和地面那一條照 --pet2-w、--pet2-h,頁面底部留白(網站模式、App 模式)照 --pet2-h,最後的內容捲得到小雞上面。
    - 用 tools/pet_roam_sim.js 的假瀏覽器照檔案裡真的大小(size: 'real')跑五個主分頁 1024、1280、1366、1440、1920(另外 1152、1240、1270、每一段的下限、實際的視窗高):停著的時候不蓋到按鈕、卡片、文字,
-     走、跳、飛的時候點擊穿過;印出量到幾塊空地和 10/20 的走法數字(改之前一律 110 的對照)。 */
+     走、跳、飛的時候點擊穿過;印出量到幾塊空地和 10/20 的走法數字(改之前一律 110 的對照)。
+   - 鵜鶘(寵物換鵜鶘第 4 步):寬 1.25 倍、一樣高;App 120、App 橫放 80、網站 1023 以下 120;電腦版到處走照同一套量法重量成 CFG.pelWide
+     (1440 以上 138、1389 以上 118、1369 以上 108、1349 以上 98、1329 以上 88、其他 78),每一段的下限、10/20 的要求、規則的限制(1309 以下)、可以點的範圍。 */
 const path = require('path');
-const { ART, nodeLoad, ROAM, ZONES, Z, sim, site, wanderRun, obstaclesNow, read, WHITE, median } = require('./pet_roam_sim.js');
+const { ART, PEL, nodeLoad, ROAM, ROAM_ONLY, ZONES, Z, sim, site, wanderRun, obstaclesNow, read, WHITE, median } = require('./pet_roam_sim.js');
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -240,10 +242,10 @@ run('量到幾塊空地(改之前一律 110 → 照分段):1280、1366 的學習
 });
 
 /* ---------- 真的大小的走法數字:pet_roam_sim 沒給 size 時照 48 px 跑,這裡照檔案裡的大小釘住 10/20 的要求 ---------- */
-function wanderStats(name, W, size, H) {
+function wanderStats(name, W, size, H, mascot) {   // mascot:跑鵜鶘(pet_roam_sim 的 o.mascot)
   const a = { minZones: Infinity, maxGround: 0, first: 0, stays: [], maxZ: 0, ground: 0 };
   for (const seed of [1, 2]) {
-    const r = wanderRun({ name, W, H: H || VH[W], bar: barOf(name, W), seed, size, ms: 3 * 60 * 1000, mark: (Q, s) => { a.maxZ = Math.max(a.maxZ, s.zones); } });
+    const r = wanderRun({ name, W, H: H || VH[W], bar: barOf(name, W), seed, size, mascot, ms: 3 * 60 * 1000, mark: (Q, s) => { a.maxZ = Math.max(a.maxZ, s.zones); } });
     a.minZones = Math.min(a.minZones, r.minZones); a.maxGround = Math.max(a.maxGround, r.maxGround); a.ground = Math.max(a.ground, r.ground);
     a.first = Math.max(a.first, r.first < 0 ? Infinity : r.first); a.stays.push(...r.stays);
   }
@@ -467,6 +469,77 @@ run('App 鍵盤打開(html.app-kb)的時候視窗大小變了:不換大小,收�
   ok(P.R().size === 96, '鍵盤收起來:直放 96', P.R());
 });
 
+/* ---------- 鵜鶘(寵物換鵜鶘第 4 步,2026-11-24):寬 1.25 倍、一樣高。照上面同一套量法重量電腦版到處走的寬(CFG.pelWide) ----------
+   App、網站 1023 以下照乘(120、App 橫放 80)。電腦版到處走每一級是小雞那一級的 1.25 倍(138、118、108、98、88、78,跟小雞一樣高),
+   門檻照鵜鶘的寬算:學習頁捲軸 17 px 時兩側那一層走得動要 2 × 寬 + 1153(118 從 1389、108 從 1369、98 從 1349、88 從 1329);
+   刷題頁頂欄下面那一層要框高 102 以下,1440 以下最大 118(框高 101,128 是 110)。78 最小(跟小雞 62 一樣高),往下不再縮:
+   視窗 1309 以下(1280、1300)學習、刷題頁量不到 3 塊空地,大多在下緣走(小雞是約 1275 以下)。下面照實測寫成明確的預期 */
+const PELB = [[1440, 138], [1389, 118], [1369, 108], [1349, 98], [1329, 88], [0, 78]];
+const pelAt = (W) => PELB.find(([w]) => W >= w)[1];
+const PELM = PEL.metrics, pboxOf = (s) => Math.round(s * PELM.ground / PELM.width);
+const PELICAN = { flag: true, kind: 'pelican' };
+run('鵜鶘的大小:App、網站 1023 以下是小雞的 1.25 倍;電腦版到處走照 CFG.pelWide(每一級是小雞那一級的 1.25 倍、一樣高,門檻照鵜鶘的寬)', () => {
+  eq(CFG.pelWide, PELB, 'CFG.pelWide:1440 以上 138、1389 以上 118、1369 以上 108、1349 以上 98、1329 以上 88、其他 78');
+  eq([U.sizeFor(true, false, false, 375, 1.25), U.sizeFor(true, false, true, 932, 1.25), U.sizeFor(false, false, false, 1000, 1.25)], [120, 80, 120], 'sizeFor(..., 1.25):App 120、App 橫放 80、網站 1023 以下 120');
+  eq([1920, 1440, 1439, 1389, 1388, 1369, 1368, 1349, 1348, 1329, 1328, 1280, 1024].map((w) => U.sizeFor(false, true, false, w, 1.25)), [138, 138, 118, 118, 108, 108, 98, 98, 88, 88, 78, 78, 78], 'sizeFor(電腦版, 視窗寬, 1.25):照 CFG.pelWide');
+  eq([U.sizeFor(false, true, false, 1440, 1), U.sizeFor(false, true, false, 1440)], [110, 110], '倍數 1 或沒給:照小雞的表');
+  ok(PELB.every(([, S], i) => S === Math.round(BANDS[i][1] * 1.25) && Math.abs(pboxOf(S) - boxOf(BANDS[i][1])) <= 3), '每一級是小雞那一級的 1.25 倍,框高差 3 px 以內(一樣高)', PELB.map(([, S], i) => [S, pboxOf(S), boxOf(BANDS[i][1])]));
+  ok(PELB.every(([w, S], i) => i === 0 || w === 0 || w === 2 * S + 1153), '每一段的門檻:學習頁(捲軸 17)兩側那一層走得動(2 × 寬 + 1153)');
+  ok(pboxOf(118) <= 102 && pboxOf(128) > 102, '1440 以下最大 118:框高 ' + pboxOf(118) + ' 站得上刷題頁頂欄下面那一層,128 是 ' + pboxOf(128));
+});
+run('鵜鶘每一段的下限:學習頁(捲軸 15、17)、刷題頁量得到 3 塊以上;再大一級(+10 px)就不到 3 塊', () => {
+  const rows = [];
+  const n = (name, W, bar, S) => { const P = sim({ src: ROAM, zones: ZONES, size: 'real', pelSize: S, mascot: PELICAN, W, H: 800, bar, page: name + '.html', build: site(name, W - bar, 800), seed: 1 }); P.step(6000); return P.R().size === S ? P.R().zones : -1; };
+  for (const [W, S] of PELB.filter(([w]) => w > 0 && w < 1440)) {
+    const got = [n('learn', W, 15, S), n('learn', W, 17, S), n('drill', W, 0, S)], up = [n('learn', W, 15, S + 10), n('drill', W, 0, S + 10)];
+    rows.push(W + ' ' + S + ' px ' + got.join('/') + ',' + (S + 10) + ' px ' + up.join('/'));
+    ok(got.every((z) => z >= 3), '鵜鶘 ' + W + '(' + S + ' px):學習頁捲軸 15、17 和刷題頁都 3 塊以上', got);
+    ok(up.some((z) => z < 3), '鵜鶘 ' + W + ':' + (S + 10) + ' px 時學習頁或刷題頁不到 3 塊', up);
+  }
+  const low = [n('learn', 1309, 17, 78), n('learn', 1308, 17, 78)];
+  rows.push('78 px 學習頁(捲軸 17)1309/1308:' + low.join('/'));
+  ok(low[0] >= 3 && low[1] < 3, '最小的 78:學習頁(捲軸 17)1309 量得到 3 塊、1308 不到', low);
+  console.log('  鵜鶘每一段的下限 空地數(學習 15/學習 17/刷題,大一級 學習 15/刷題):' + rows.join(';'));
+});
+run('鵜鶘真的大小:1366、1440、1920 五個主分頁照 10/20 的要求(任一段 60 秒去 3 個地方以上、在地面不到 3 成、5 秒內離開地面、每塊待 5 到 15 秒);印出小雞對照', () => {
+  const rows = [];
+  for (const W of [1366, 1440, 1920]) for (const name of PAGES) {
+    const a = wanderStats(name, W, 'real', undefined, PELICAN), b = wanderStats(name, W, 'real');
+    rows.push(name + ' ' + W + ' 小雞 ' + sizeAt(W) + ' ' + fmt(b) + ' / 鵜鶘 ' + pelAt(W) + ' ' + fmt(a));
+    const tag = '鵜鶘 ' + name + ' ' + W + '(' + pelAt(W) + ' px):';
+    ok(a.minZones >= 3 && a.maxGround <= 0.3 && a.first >= 0 && a.first <= 5000, tag + '去 3 個地方以上、在地面不到 3 成、5 秒內離開地面', a);
+    ok(median(a.stays) >= 5 && median(a.stays) <= 15, tag + '每塊空地停 5 到 15 秒', median(a.stays));
+  }
+  console.log('  任一段 60 秒最少去幾處/在地面最多幾成/第一次離開地面:' + rows.join(';'));
+});
+run('鵜鶘規則的限制:視窗 1309 以下(1280、1300)學習、刷題頁 78 px 量不到 3 塊空地、9 成以上在地面、停著點得到;同一個寬度小雞(62、70)量得到', () => {
+  const rows = [];
+  for (const [W, name] of [[1280, 'learn'], [1280, 'drill'], [1300, 'learn']]) {
+    let maxZ = 0, rest = 0;
+    const r = wanderRun({ name, W, H: VH[W] || 800, bar: barOf(name, W), seed: 1, size: 'real', mascot: PELICAN, ms: 2 * 60 * 1000, mark: (Q, s) => {
+      maxZ = Math.max(maxZ, s.zones);
+      if (s.ground && !s.move && s.pose !== 'walk' && s.pose !== 'run' && Q.tappable()) rest++;
+    } });
+    const chick = zoneCount(name, W, 'real');
+    rows.push(name + ' ' + W + ' 鵜鶘空地 ' + maxZ + '、地面 ' + Math.round(r.ground * 100) + '%(小雞 ' + sizeAt(W) + ' px 空地 ' + chick + ')');
+    ok(r.P.R().wide === true && r.P.R().size === 78 && maxZ < 3 && r.ground >= 0.9 && rest > 100 && chick >= 3, '鵜鶘 ' + name + ' ' + W + ':78 px、空地不到 3 塊、9 成以上在地面、停著點得到;小雞量得到 3 塊以上', { maxZ, ground: r.ground, rest, chick });
+  }
+  console.log('  鵜鶘規則的限制:' + rows.join(';'));
+});
+run('鵜鶘可以點的範圍:蓋住鵜鶘的身體(頭到尾 90 到 254、頭頂 80 以下,邏輯座標),至少 44×44,框上緣往下 14 px 點得到底下的內容', () => {
+  for (const [tag, o, S] of [['App 375', { app: true, htmlClass: ['app-shell', 'has-tabbar', 'is-tab-root'], W: 375, H: 812, page: 'learn.html', build: narrowPage(375) }, 120],
+    ['App 橫放 932×430', { app: true, htmlClass: ['app-shell', 'has-tabbar'], W: 932, H: 430, page: 'practice.html', build: narrowPage(932) }, 80],
+    ['電腦版 1440', { zones: ZONES, W: 1440, H: 900, page: 'learn.html', build: site('learn', 1440, 900) }, 138],
+    ['電腦版 1366', { zones: ZONES, W: 1366, H: 768, page: 'drill.html', build: site('drill', 1366, 768) }, 98],
+    ['電腦版 1280', { zones: ZONES, W: 1280, H: 800, page: 'drill.html', build: site('drill', 1280, 800) }, 78]]) {
+    const P = sim(Object.assign({ src: ROAM, size: 'real', seed: 2, mascot: PELICAN }, o));
+    P.step(2000);
+    const BOXH = pboxOf(S), [tw, th] = tapVars(P), k = S / PELM.width, left = (S - tw) / 2, top = BOXH - th;
+    ok(P.R().size === S && tw >= 44 && th >= 44 && BOXH - th > 14, tag + ':鵜鶘 ' + S + '、按鈕 ' + tw + '×' + th + '、上緣留 ' + (BOXH - th) + ' px', { s: P.R(), tw, th });
+    ok(left <= 90.5 * k && left + tw >= 254 * k && top <= 80 * k, tag + ':按鈕蓋住鵜鶘的身體', { tap: [left, top, left + tw], body: [90.5 * k, 80 * k, 254 * k] });
+  }
+});
+
 /* ---------- css ---------- */
 run('css:按鈕、地面那一條、頁面底部留白照小雞的大小', () => {
   const css = read('css/style.css');
@@ -489,7 +562,7 @@ run('原始碼:大小只寫在設定物件裡、800 行以內', () => {
   const code = ROAM.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
   const rest = code.replace(/const CFG = Object\.freeze\(\{[\s\S]*?\}\);/, '');
   ok(!/CFG\.size\b|\bsize: \d+|\bS = [1-9]/.test(rest), 'pet-roam2.js 設定物件以外沒有寫死小雞的大小', (rest.match(/.{0,40}(CFG\.size\b|size: \d+|S = [1-9]).{0,20}/g) || []).slice(0, 4));
-  ok(ROAM.split('\n').length <= 800, 'pet-roam2.js 800 行以內', ROAM.split('\n').length);
+  ok(ROAM_ONLY.split('\n').length <= 800, 'pet-roam2.js 800 行以內(數字拆在 pet-roam2-util.js;步驟 4 接鵜鶘以後照設計放回 800)', ROAM_ONLY.split('\n').length);
   ok(/maxDpr: 2/.test(code), '畫布照裝置像素比(最多 2 倍)畫,放大以後一樣清楚');
 });
 

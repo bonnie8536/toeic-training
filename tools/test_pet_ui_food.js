@@ -13,7 +13,8 @@ const REPO = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(REPO, f), 'utf8');
 const H_SRC = (read('js/common.js').match(/function h\(tag[\s\S]*?\r?\n\}\r?\n/) || [''])[0];
 if (!H_SRC) throw new Error('js/common.js 裡找不到 function h(tag, ...)');
-const NEW_SRC = read('js/pet-ui.js');
+const NEW_SRC = read('js/pet-ui.js'), SET_SRC = read('js/pet-ui-set.js');   // 設定列拆到 pet-ui-set.js(2026-11-24),要先載
+const MASCOT_SRC = read('js/pet-mascot.js');   // 吉祥物(PET_PELICAN);opt.pelican 有給時才載,開關開的測試用假的 PelicanArt
 /* 第 1 步之後刻意改的地方:[原本那一行, 改成]。2026-11-13 搜尋結果摘要:網站模式的小雞卡建立時就帶 data-nosnippet(test_seo 檢查) */
 const STEP1_LATER = [
   /* 2026-11-26 預設名改「暴衝雞」、名字相關的標籤與輸入框提示(只改顯示的字) */
@@ -50,7 +51,7 @@ const RO_TEXT = { readOnly: '這台先不能餵\n寵物的資料讀不到', cloc
 
 /* ---------- 假 DOM ---------- */
 function makeDom(timers) {
-  const doc = { visibilityState: 'visible', activeElement: null, listeners: {} };
+  const doc = { visibilityState: 'visible', activeElement: null, listeners: {}, focusLog: [] };   // focusLog:每次 focus() 的元素與有沒有 preventScroll
   class Node {
     constructor(tag) {
       this.nodeType = 1; this.tagName = String(tag).toUpperCase(); this.kids = []; this.parentNode = null;
@@ -92,7 +93,7 @@ function makeDom(timers) {
       (this.on[t] || []).slice().forEach(f => f(ev));
       return ev;
     }
-    focus() { const was = doc.activeElement; if (was === this) return; doc.activeElement = this; if (was && was.fire) was.fire('blur'); this.fire('focus'); }
+    focus(o) { doc.focusLog.push({ el: this, preventScroll: !!(o && o.preventScroll) }); const was = doc.activeElement; if (was === this) return; doc.activeElement = this; if (was && was.fire) was.fire('blur'); this.fire('focus'); }
     select() {}
     setPointerCapture() {}
     getContext() {
@@ -190,11 +191,28 @@ function foodView(over) {
 }
 
 /* ---------- 載入一個頁面 ---------- */
+/* 測試用的鵜鶘:寵物要的姿勢與欄位齊全('full');'noEat' 少了 eat(還沒畫完),'noCues' 少了 cues。animate 記在同一個 log,多一個 art: 'pelican' */
+function pelicanStub(log, state, kind) {
+  const n = { idle: 8, happy: 14, sleep: 7, hungry: 8, eat: 8, nope: 6, walk: 8, run: 6 };
+  const poses = Object.keys(n).filter(p => !(kind === 'noEat' && p === 'eat'));
+  const A = {
+    poses, metrics: { width: 300, height: 280, ground: 258 },
+    frameCount: p => (poses.includes(p) ? n[p] : 0), holds: p => (poses.includes(p) ? Array(n[p]).fill(1) : []),
+    calm: { idle: 0, happy: 13, sleep: 3, hungry: 0, eat: 3, nope: 5, walk: 0, run: 1 }, fps: { idle: 5, happy: 8, sleep: 3, hungry: 4, eat: 8, nope: 8, walk: 8, run: 12 },
+    facing: 'left', travel: { walk: 10, run: 20, fly: 0 },
+    cues: { eat: { ready: 0, bite: [3, 5], tip: [42, 250] }, happy: { land: 9, spin: 4 } },
+    drawFrame() { log.drawFrame++; },
+    animate: (c, o) => { log.animate.push(Object.assign({ art: 'pelican' }, o, { onTick: typeof o.onTick })); state.tick = o.onTick; log.poses.push('pel:' + o.pose);
+      return { pose: o.pose, setPose(p) { this.pose = p; log.poses.push('pel:' + p); }, stop() {}, setFps() {}, show(k, v, p) { if (p) this.pose = p; log.poses.push('pel:show:' + this.pose + ':' + k); } }; },
+  };
+  if (kind === 'noCues') delete A.cues;
+  return A;
+}
 function load(opt) {
   const timers = makeTimers();
   const doc = makeDom(timers);
   const log = { animate: [], poses: [], mounts: [], render: [], calls: [], win: [], storage: {}, drawFrame: 0 };
-  const state = { view: opt.view };
+  const state = { view: opt.view, mascot: opt.mascot };   // mascot:開頁時學生選的那隻(withMascot 時;沒給是鵜鶘)
   const mm = q => ({ matches: /reduced-motion/.test(q) ? !!opt.reduce : /orientation/.test(q) ? !!opt.land : false, addEventListener() {}, removeEventListener() {} });
   const ctx = {
     document: doc, console,
@@ -215,13 +233,14 @@ function load(opt) {
       render: (id, o) => { log.render.push([id, o]); return { width: 40, height: 40 }; },
       mount: (cv, id, o) => { const m = { id, opt: o, bites: 0, stopped: false, bite() { this.bites++; }, finish() { this.done = true; if (o && o.onDone) o.onDone(id); }, stop() { this.stopped = true; }, reset() {}, setFood() {} }; log.mounts.push(m); return m; },
     },
+    holdForAccount: () => state.hold === true,   // common.js:帳號那一邊存不進去時擋下這一下(吉祥物那一列用)
     localStorage: opt.noStorage ? undefined : {
       getItem: k => (k in log.storage ? log.storage[k] : null),
       setItem: (k, v) => { log.storage[k] = String(v); },
     },
     PET_STORE: Object.assign({
       on: true,
-      view: () => (typeof state.view === 'function' ? state.view() : state.view),
+      view: () => { const v = typeof state.view === 'function' ? state.view() : state.view; return opt.withMascot ? Object.assign({}, v, { mascot: state.mascot || 'pelican' }) : v; },
       feed: async () => { log.calls.push('feed'); return state.feedRes || { ok: true }; },
       setGoal: async n => { log.calls.push('goal' + n); return { ok: true }; },
       rename: async () => { log.calls.push('rename'); return { ok: true }; },
@@ -229,7 +248,12 @@ function load(opt) {
     opt.food ? {
       eat: f => { log.calls.push('eat:' + f); const r = (state.eat || (() => ({ ok: true, reason: null, left: 1 })))(f); if (r.saved === undefined) r.saved = state.saved || Promise.resolve({ ok: true }); return r; },
       earn: async () => ({ result: 'off' }),
-    } : {}, opt.roam2 ? { setRoam: v => { log.calls.push('roam:' + v); return state.roamRes || Promise.resolve({ ok: true }); } } : {}),
+    } : {}, opt.roam2 ? { setRoam: v => { log.calls.push('roam:' + v); return state.roamRes || Promise.resolve({ ok: true }); } } : {},
+    opt.withMascot ? { setMascot: k => {   // 跟 pet-store 一樣:同步寫、成功就送 pet:change
+      log.calls.push('mascot:' + k); const r = state.mascotRes || { ok: true, mascot: k };
+      if (r.ok) { state.mascot = k; ((state.wl && state.wl['pet:change']) || []).forEach(f => f({ detail: null })); }
+      return r;
+    } } : {}),
   };
   if (opt.noStorage) Object.defineProperty(ctx, 'localStorage', { get() { throw new Error('blocked'); } });
   ctx.window = ctx;
@@ -237,6 +261,14 @@ function load(opt) {
   vm.runInContext(H_SRC + '\nthis.h = h;', ctx);
   if (opt.home) { doc.ids['daily-home'] = doc.createElement('section'); doc.body.append(doc.ids['daily-home']); }
   if (opt.me) { doc.ids['me-root'] = doc.createElement('div'); doc.body.append(doc.ids['me-root']); }
+  if (opt.ensure) ctx.UI = { art: { ensure: (names) => opt.ensure(ctx, names) } };   // js/ui.js 的 UI.art.ensure(鵜鶘的圖晚到)
+  if (opt.currentScript) doc.currentScript = { src: opt.currentScript };   // 這支 pet-ui.js 的網址(補載 pet-ui-set.js 用)
+  if (opt.pelican !== undefined) {
+    ctx.PET_PELICAN = opt.pelican;
+    if (opt.pelArt) ctx.PelicanArt = pelicanStub(log, state, opt.pelArt);
+    vm.runInContext(MASCOT_SRC, ctx);
+  }
+  if (!opt.noSet && opt.src !== OLD_SRC) vm.runInContext(SET_SRC, ctx);   // 第 1 步那版自己有設定列,不用載
   vm.runInContext(opt.src || NEW_SRC, ctx);
   const pg = { doc, ctx, log, state, timers };
   pg.emit = (t) => (state.wl && state.wl[t] || []).forEach(f => f({ detail: null }));
@@ -992,15 +1024,304 @@ T['卡片(食物模式):.pet-act 一律放 button.btn.pet-open「餵牠」(首�
 
 /* ================= J. 文字規則 ================= */
 T['新文字:沒有 emoji、沒有破折號、沒有「不是…而是」'] = async () => {
-  const strs = (NEW_SRC.match(/'[^'\n]*[一-鿿][^'\n]*'/g) || []);
+  const strs = ((NEW_SRC + '\n' + SET_SRC + '\n' + MASCOT_SRC).match(/'[^'\n]*[一-鿿][^'\n]*'/g) || []);
   const bad = strs.filter(s => /[—–⸺]|--|不是.*而是|[\u{1F300}-\u{1FAFF}☀-➿]/u.test(s));
   return { ok: bad.length === 0, detail: JSON.stringify(bad) };
 };
 T['pet-ui.js 不讀網址參數、不用 sessionStorage,localStorage 只用 tr_pet_hint;檔案 800 行以內'] = async () => {
-  const lines = NEW_SRC.split('\n').length;
-  const ls = (NEW_SRC.match(/localStorage\.[a-zA-Z]+\(([^)]*)\)/g) || []);
-  return { ok: !/location\.search|URLSearchParams|sessionStorage/.test(NEW_SRC) && ls.every(s => /HINT_KEY/.test(s)) && /HINT_KEY = 'tr_pet_hint'/.test(NEW_SRC) && lines <= 800,
+  const lines = NEW_SRC.split('\n').length, ALL = NEW_SRC + '\n' + SET_SRC + '\n' + MASCOT_SRC;
+  const ls = (ALL.match(/localStorage\.[a-zA-Z]+\(([^)]*)\)/g) || []);
+  return { ok: !/location\.search|URLSearchParams|sessionStorage/.test(ALL) && ls.every(s => /HINT_KEY/.test(s)) && /HINT_KEY = 'tr_pet_hint'/.test(NEW_SRC) && lines <= 800 && SET_SRC.split('\n').length <= 120,
     detail: JSON.stringify({ lines, ls }) };
+};
+
+/* ================= K. 設定列拆到 js/pet-ui-set.js(2026-11-24):沒載到時照跑 ================= */
+const SET_ROWS = '.pet-goal, .pet-switch-row, .pet-note', NL = String.fromCharCode(10);
+T['設定列拆檔:沒載到 pet-ui-set.js 時面板、「我的」卡片照畫、不丟錯,只少每日目標、走動開關、保護卡提醒;其他 DOM 逐字跟載了的一樣'] = async () => {
+  const bad = [];
+  for (const where of ['sheet', 'me']) {
+    const mk = (noSet) => {
+      const pg = load(Object.assign({ view: foodView({ roamV2: true, status: { streak: 3, shields: 1 } }), food: true, roam2: true, noSet }, where === 'me' ? { me: true } : {}));
+      const root = where === 'sheet' ? pg.open() : pg.doc.body.querySelector('.pet-card');
+      return { pg, root };
+    };
+    const a = mk(false), b = mk(true);
+    const hasA = a.root.querySelectorAll(SET_ROWS).length, hasB = b.root.querySelectorAll(SET_ROWS).length;
+    a.root.querySelectorAll(SET_ROWS).forEach(n => n.remove());
+    if (!hasA) bad.push(where + ' 載了設定列卻沒畫出任何一列');
+    if (hasB) bad.push(where + ' 沒載設定列卻畫了 ' + hasB + ' 列');
+    if (where === 'sheet' && !b.root.querySelector('.pet-tray')) bad.push('沒載設定列時餵食區不見了');
+    if (ser(a.root) !== ser(b.root)) bad.push(where + ' 其他地方不一樣:' + NL + '載 ' + ser(a.root).slice(0, 400) + NL + '沒載 ' + ser(b.root).slice(0, 400));
+  }
+  return { ok: bad.length === 0, detail: bad.join(NL) };
+};
+T['設定列拆檔:載了 pet-ui-set.js 的「我的」卡片跟第 1 步那版比,每日目標那一列的 DOM 一樣(開關都關)'] = async () => {
+  const mkRoot = (src) => { const pg = load({ src, view: oldView('normal'), me: true }); return pg.doc.body.querySelector('.pet-card'); };
+  const o = mkRoot(OLD_SRC), n = mkRoot(NEW_SRC);
+  return { ok: !!o.querySelector('.pet-goal') && ser(o) === ser(n), detail: ser(o).slice(0, 300) + ' / ' + ser(n).slice(0, 300) };
+};
+
+/* 審查(11/24,low):快取混版(舊的 me.html 或 app-shell.js 配新的 pet-ui.js)沒載 pet-ui-set.js 時,面板與「我的」少每日目標、走動開關(WCAG 2.2.2)、
+   保護卡提醒,不報錯。現在 pet-ui.js 自己補載同資料夾的 pet-ui-set.js 一次,載到了重畫;載不到照舊少那幾列、不丟錯 */
+T['設定列補載:沒載 pet-ui-set.js 時 pet-ui.js 自己補載一次(跟 pet-ui.js 同資料夾;讀不到自己的網址時 js/),載到了面板與「我的」卡片補上那幾列、DOM 跟一開始就載的一樣;載不到照舊、不丟錯;一開始就載了的不補載'] = async () => {
+  const bad = [];
+  for (const where of ['sheet', 'me']) {
+    for (const [how, cs, want] of [['load', 'https://x/course/js/pet-ui.js?v=2', 'https://x/course/js/pet-ui-set.js'], ['load', null, 'js/pet-ui-set.js'], ['error', null, 'js/pet-ui-set.js'], ['loadNoGlobal', null, 'js/pet-ui-set.js']]) {
+      const tag = where + ' ' + how + ' ' + cs;
+      const mk = (noSet) => {
+        const pg = load(Object.assign({ view: foodView({ roamV2: true, status: { streak: 3, shields: 1 } }), food: true, roam2: true, noSet }, where === 'me' ? { me: true } : {}, noSet && cs ? { currentScript: cs } : {}));
+        const root = where === 'sheet' ? pg.open() : pg.doc.body.querySelector('.pet-card');
+        return { pg, root };
+      };
+      const a = mk(false), b = mk(true);
+      const sa = a.pg.doc.body.querySelectorAll('script'), sb = b.pg.doc.body.querySelectorAll('script');
+      if (sa.length) bad.push(tag + ':一開始就載了還補載');
+      if (sb.length !== 1 || sb[0].src !== want) { bad.push(tag + ':補載的不對 ' + JSON.stringify(sb.map(s => s.src))); continue; }
+      if (b.root.querySelectorAll(SET_ROWS).length) bad.push(tag + ':還沒載到就畫了');
+      try {
+        if (how === 'load') vm.runInContext(SET_SRC, b.pg.ctx);
+        sb[0].fire(how === 'error' ? 'error' : 'load');
+      } catch (e) { bad.push(tag + ':丟錯 ' + e.message); continue; }
+      const n = b.root.querySelectorAll(SET_ROWS).length;
+      if (how === 'load' && ser(a.root) !== ser(b.root)) bad.push(tag + ':載到了跟一開始就載的不一樣' + NL + ser(a.root).slice(0, 300) + NL + ser(b.root).slice(0, 300));
+      if (how !== 'load' && n) bad.push(tag + ':載不到卻畫了 ' + n + ' 列');
+      if (how === 'load' && !n) bad.push(tag + ':載到了沒畫');
+    }
+  }
+  return { ok: bad.length === 0, detail: bad.join(NL) };
+};
+
+/* ================= L. 吉祥物(PET_PELICAN,js/pet-mascot.js) ================= */
+/* 開關關(false、沒設、字串 'true'):就算載了 pet-mascot.js、頁面上有齊全的鵜鶘、view 多了 mascot,畫出來的跟第 1 步那版逐位元組相同 */
+for (const [fname, flag] of [['false', false], ['字串 "true"', 'true'], ['沒設', null]]) {
+  T['吉祥物開關關(' + fname + ',有 pet-mascot.js 與齊全的鵜鶘):四個地方的 DOM、焦點、事件、呼叫跟第 1 步那版相同(9 種 view)'] = async () => {
+    const bad = [];
+    for (const where of ['sheet', 'sheetMe', 'home', 'me']) {
+      for (const kind of KINDS) {
+        const steps = ['feed', 'goal', 'tab', 'esc'];
+        const a = await snapshot(OLD_SRC, {}, kind, where, steps);
+        const b = await snapshot(NEW_SRC, { pelican: flag, pelArt: 'full', withMascot: true }, kind, where, steps);
+        for (let i = 0; i < Math.max(a.length, b.length); i++) {
+          if (a[i] !== b[i]) { bad.push(where + ' ' + kind + ' 第 ' + i + ' 張:\n舊 ' + String(a[i]).slice(0, 400) + '\n新 ' + String(b[i]).slice(0, 400)); break; }
+        }
+        if (bad.length) break;
+      }
+    }
+    return { ok: bad.length === 0, detail: bad.join('\n') };
+  };
+}
+/* 「我的」卡片(開關開,只在測試裡打開)。view 沒取名;kind 'me' */
+function meCard(over) {
+  over = over || {};
+  const pg = load(Object.assign({ view: oldView('normal'), me: true, pelican: true, pelArt: 'full', withMascot: true }, over));
+  pg.card = pg.doc.body.querySelector('.pet-card');
+  pg.cv = () => pg.card.querySelector('canvas');
+  pg.row = () => pg.card.querySelector('.pet-mascot');
+  pg.btn = (k) => pg.card.querySelector('[data-focus="mascot-' + k + '"]');
+  pg.cardLive = () => pg.card.querySelector('.pet-msg').textContent;
+  return pg;
+}
+const unnamed = () => Object.assign(oldView('normal'), { status: status({ name: '' }) });
+T['吉祥物開:「我的」卡片在每日目標下面多一列「吉祥物」,兩顆分段按鈕(鵜鶘在前),選中的 aria-pressed="true",role=group、aria-labelledby 指到標籤,沒有說明字'] = async () => {
+  const pg = meCard();
+  const row = pg.row(), more = pg.card.querySelector('.pet-more');
+  const kids = more.children.map(n => n.className);
+  const lab = row && row.querySelector('.pet-goal-l'), seg = row && row.querySelector('.pet-seg');
+  const bs = seg ? seg.querySelectorAll('button') : [];
+  const ok = !!row && kids.join('|') === 'pet-goal|pet-goal pet-mascot' && lab.textContent === '吉祥物' && lab.getAttribute('id') === 'pet-me-mascot' &&
+    seg.getAttribute('role') === 'group' && seg.getAttribute('aria-labelledby') === 'pet-me-mascot' &&
+    bs.map(b => b.textContent).join() === '鵜鶘,小雞' && bs.map(b => b.getAttribute('aria-pressed')).join() === 'true,false' &&
+    bs.every(b => b.getAttribute('type') === 'button' && b.classList.contains('pet-seg-b') && !b.disabled) &&
+    row.children.length === 2 && !row.querySelector('p');
+  return { ok, detail: JSON.stringify({ kids, btns: bs.map(b => [b.textContent, b.getAttribute('aria-pressed')]) }) };
+};
+T['吉祥物開:首頁卡片、面板(含從「我的」打開的)沒有吉祥物那一列'] = async () => {
+  const home = load({ view: oldView('normal'), home: true, pelican: true, pelArt: 'full', withMascot: true });
+  const me = meCard();
+  me.card.querySelector('.pet-pic').fire('click');
+  const sheet = me.doc.body.querySelector('.pet-sheet');
+  return { ok: !home.doc.body.querySelector('.pet-mascot') && !!me.row() && !!sheet && !sheet.querySelector('.pet-mascot'), detail: '' };
+};
+T['吉祥物開:選鵜鶘時卡片畫鵜鶘(畫布 pet-cv pet-pelican、寬 120 高 112),沒取名的名字是預設名「衝衝鵜鶘」'] = async () => {
+  const pg = meCard({ view: unnamed() });
+  const cv = pg.cv(), a = pg.log.animate[0] || {};
+  return { ok: cv.className === 'pet-cv pet-pelican' && cv.style.width === '120px' && cv.style.height === '112px' && a.art === 'pelican' && a.size === 120 &&
+    pg.card.querySelector('h2').textContent === '衝衝鵜鶘' && pg.card.querySelector('.pet-pic').getAttribute('aria-label').indexOf('衝衝鵜鶘') === 0,
+    detail: JSON.stringify({ cls: cv.className, w: cv.style.width, h: cv.style.height, a, h2: pg.card.querySelector('h2').textContent }) };
+};
+T['吉祥物開:按「小雞」寫一次 setMascot(\'chick\'),畫布 150 ms 淡出(is-swap)再換小雞淡入(is-in、寬 96 高 112),按鈕換邊、焦點留在按的那顆、名字換成「暴衝雞」、狀態列空白'] = async () => {
+  const pg = meCard({ view: unnamed() });
+  const b = pg.btn('chick'); b.focus(); b.fire('click');
+  const mid = { cls: pg.cv().className, n: pg.log.animate.length };
+  pg.timers.advance(160);
+  const cv = pg.cv(), last = pg.log.animate[pg.log.animate.length - 1] || {};
+  const pressed = ['pelican', 'chick'].map(k => pg.btn(k).getAttribute('aria-pressed')).join();
+  const ok = pg.log.calls.join() === 'mascot:chick' && mid.cls === 'pet-cv pet-pelican is-swap' && mid.n === 1 &&
+    cv.className === 'pet-cv is-in' && cv.style.width === '96px' && cv.style.height === '112px' && last.art === undefined && last.size === 96 &&
+    pressed === 'false,true' && pg.doc.activeElement === pg.btn('chick') && pg.card.querySelector('h2').textContent === '暴衝雞' && pg.cardLive() === '';
+  return { ok, detail: JSON.stringify({ calls: pg.log.calls, mid, cls: cv.className, w: cv.style.width, last, pressed, focus: pg.doc.activeElement && pg.doc.activeElement.getAttribute('data-focus') }) };
+};
+T['吉祥物開:取過名的換主角名字不變;按目前選中的那顆不做事'] = async () => {
+  const pg = meCard();
+  pg.btn('pelican').fire('click');
+  const none = pg.log.calls.length === 0;
+  pg.btn('chick').fire('click'); pg.timers.advance(160);
+  return { ok: none && pg.card.querySelector('h2').textContent === '小黃' && pg.log.calls.join() === 'mascot:chick', detail: JSON.stringify(pg.log.calls) };
+};
+T['吉祥物開:減少動態時直接換(不淡出、不等 150 ms)'] = async () => {
+  const pg = meCard({ reduce: true });
+  pg.btn('chick').fire('click');
+  const cv = pg.cv();
+  return { ok: cv.className === 'pet-cv' && cv.style.width === '96px' && !/is-swap|is-in/.test(cv.className), detail: cv.className + ' ' + cv.style.width };
+};
+T['吉祥物開:擋寫(blocked、loggedOut、出錯)時按鈕回原狀、圖不換,卡片下面「沒有存到」「再試一次」'] = async () => {
+  const bad = [];
+  for (const res of [{ ok: false, reason: 'blocked' }, { ok: false, reason: 'loggedOut' }, 'throw']) {
+    const pg = meCard();
+    if (res === 'throw') pg.ctx.PET_STORE.setMascot = () => { pg.log.calls.push('mascot:x'); throw new Error('x'); };
+    else pg.state.mascotRes = res;
+    pg.btn('chick').fire('click'); pg.timers.advance(200);
+    const pressed = ['pelican', 'chick'].map(k => pg.btn(k).getAttribute('aria-pressed')).join();
+    if (!(pg.log.calls.length === 1 && pressed === 'true,false' && pg.cv().className === 'pet-cv pet-pelican' && pg.cardLive() === '沒有存到\n再試一次')) bad.push(JSON.stringify({ res, pressed, cls: pg.cv().className, live: pg.cardLive() }));
+  }
+  return { ok: !bad.length, detail: bad.join(' / ') };
+};
+T['吉祥物開:帳號那一邊存不進去(holdForAccount 擋下)時這一下不生效,不呼叫 setMascot'] = async () => {
+  const pg = meCard();
+  pg.state.hold = true;
+  pg.btn('chick').fire('click'); pg.timers.advance(200);
+  return { ok: pg.log.calls.length === 0 && pg.btn('pelican').getAttribute('aria-pressed') === 'true', detail: JSON.stringify(pg.log.calls) };
+};
+T['吉祥物開:唯讀(pet 讀不到、時鐘不對)不影響這一列,按鈕可以按'] = async () => {
+  const bad = [];
+  for (const k of ['bad', 'clock', 'newer']) {
+    const pg = meCard({ view: oldView(k) });
+    const bs = pg.row() ? pg.row().querySelectorAll('button') : [];
+    if (!(bs.length === 2 && bs.every(b => !b.disabled))) bad.push(k);
+    else { bs[1].fire('click'); if (pg.log.calls.join() !== 'mascot:chick') bad.push(k + ' 沒寫'); }
+  }
+  return { ok: !bad.length, detail: bad.join() };
+};
+T['吉祥物開:別的分頁換了(pet:change 帶新的 mascot),這一頁的卡片跟著換'] = async () => {
+  const pg = meCard();
+  pg.state.mascot = 'chick'; pg.emit('pet:change'); pg.timers.advance(160);
+  return { ok: pg.cv().className === 'pet-cv is-in' && pg.btn('chick').getAttribute('aria-pressed') === 'true' && pg.log.calls.length === 0, detail: pg.cv().className };
+};
+/* 審查(11/24,low):焦點留在按過的吉祥物按鈕上,學生往下捲以後別的分頁換了(pet:change),重畫把焦點放回按鈕時整頁跳回卡片 */
+T['吉祥物開:重畫時把焦點放回按過的那顆(吉祥物、每日目標)一律 preventScroll,不會把捲走的頁面拉回卡片;焦點還在那顆'] = async () => {
+  const bad = [];
+  for (const [what, key] of [['吉祥物', 'mascot-chick'], ['每日目標', 'goal40']]) {
+    const pg = meCard();
+    const b = pg.card.querySelector('[data-focus="' + key + '"]');
+    if (!b) { bad.push(what + ':找不到按鈕'); continue; }
+    b.focus(); b.fire('click'); await flush(); pg.timers.advance(200);
+    pg.doc.focusLog.length = 0;
+    pg.state.mascot = pg.state.mascot === 'chick' ? 'pelican' : 'chick'; pg.emit('pet:change'); pg.timers.advance(200);
+    const log = pg.doc.focusLog.map((f) => [f.el.getAttribute('data-focus'), f.preventScroll]), now = pg.doc.activeElement;
+    if (!log.length || log.some((f) => f[1] !== true)) bad.push(what + ':' + JSON.stringify(log));
+    if (!now || now.getAttribute('data-focus') !== key || !pg.card.contains(now)) bad.push(what + ':焦點不在 ' + key + '(' + (now && now.getAttribute('data-focus')) + ')');
+  }
+  return { ok: !bad.length, detail: bad.join(' / ') };
+};
+/* 審查(11/24,low):快取混版時新的 pet-ui.js、pet-mascot.js 配舊的 pet-store.js(view 沒有 mascot、沒有 setMascot):
+   以前選小雞的人看到鵜鶘、名字變「鵜鶘」;現在照舊版頁面畫小雞、叫小雞,沒有吉祥物那一列,不寫任何東西 */
+T['吉祥物開、舊的 pet-store.js(view 沒有 mascot):卡片畫小雞(pet-cv、96)、沒取名叫「暴衝雞」、沒有吉祥物那一列、沒寫東西'] = async () => {
+  const pg = load({ view: unnamed(), me: true, pelican: true, pelArt: 'full' });
+  const card = pg.doc.body.querySelector('.pet-card'), cv = card.querySelector('canvas'), a = pg.log.animate[0] || {};
+  const ok = cv.className === 'pet-cv' && a.art === undefined && a.size === 96 && card.querySelector('h2').textContent === '暴衝雞' &&
+    !card.querySelector('.pet-mascot') && pg.log.calls.length === 0 && Object.keys(pg.log.storage).length === 0;
+  return { ok, detail: JSON.stringify({ cls: cv.className, a, h2: card.querySelector('h2').textContent, row: !!card.querySelector('.pet-mascot'), calls: pg.log.calls, st: pg.log.storage }) };
+};
+/* 2026-11-26 起:指資料項目寫「寵物」、走動開關不寫哪一隻、筆「改名字」、輸入框「名字」;只有輸入框的提示字跟著這次畫的那隻的預設名(衝衝鵜鶘) */
+T['吉祥物開:取名的筆、名字輸入框、走動開關、唯讀說明、存不了的說明用中性的字;輸入框提示字是鵜鶘的預設名「衝衝鵜鶘」'] = async () => {
+  const pg = load({ view: foodView({ roamV2: true, kind: 'bad' }), roam2: true, pelican: true, pelArt: 'full', withMascot: true });
+  pg.open();
+  const ro = pg.sheet.querySelector('.pet-act').textContent, sw = pg.doc.getElementById('pet-roam-l').textContent;
+  const pg2 = load({ view: foodView({ roamV2: true }), roam2: true, pelican: true, pelArt: 'full', withMascot: true });
+  pg2.open();
+  const pen = pg2.sheet.querySelector('.pet-pen').getAttribute('aria-label');
+  pg2.sheet.querySelector('.pet-pen').fire('click');
+  const inp = pg2.sheet.querySelector('input').getAttribute('aria-label'), ph = pg2.sheet.querySelector('input').getAttribute('placeholder'), val = pg2.sheet.querySelector('input').value;
+  pg2.sheet.querySelector('form').querySelectorAll('button').find(b => b.getAttribute('type') === 'button').fire('click');
+  pg2.state.roamRes = Promise.resolve({ ok: false, reason: 'readOnly' });
+  pg2.sheet.querySelector('.pet-switch').fire('click'); await flush(); await flush();
+  const ok = ro === '這台先不能餵\n寵物的資料讀不到' && sw === '在頁面上走動' && pen === '改名字' && inp === '名字' && ph === '衝衝鵜鶘' && !val && pg2.live() === '設定沒有改\n這台先不能改寵物的資料';
+  return { ok, detail: JSON.stringify({ ro, sw, pen, inp, ph, val, live: pg2.live() }) };
+};
+T['吉祥物開:鵜鶘缺寵物要的姿勢或欄位(沒有 eat、沒有 cues)或沒載到時退回小雞:畫小雞、寬 96、名字「暴衝雞」,選擇列照樣在、鵜鶘那顆按著'] = async () => {
+  const bad = [];
+  for (const art of ['noEat', 'noCues', null]) {
+    const pg = meCard({ view: unnamed(), pelArt: art });
+    const cv = pg.cv(), a = pg.log.animate[0] || {};
+    if (!(cv.className === 'pet-cv' && cv.style.width === '96px' && a.art === undefined && pg.card.querySelector('h2').textContent === '暴衝雞' && pg.btn('pelican').getAttribute('aria-pressed') === 'true'))
+      bad.push(JSON.stringify({ art, cls: cv.className, w: cv.style.width, a: a.art, h2: pg.card.querySelector('h2').textContent }));
+  }
+  return { ok: !bad.length, detail: bad.join(' / ') };
+};
+T['吉祥物開:面板舞台的鵜鶘 200 px(class pet-pelican);食物飛過來時停在 eat 的 ready 格;cues.eat.bite 那兩格各咬一口;食物放在嘴尖前面(中線左邊)'] = async () => {
+  const pg = load({ view: foodView(), food: true, pelican: true, pelArt: 'full', withMascot: true });
+  pg.open();
+  const big = pg.sheet.querySelector('.pet-big'), opt = pg.log.animate[pg.log.animate.length - 1];
+  const n0 = pg.log.poses.length;
+  pg.tile('corn').fire('click'); pg.timers.advance(20);
+  const seq = pg.log.poses.slice(n0), sf = pg.sheet.querySelector('.pet-stage-food');
+  const stage = pg.log.mounts.find(m => m.opt && m.opt.size === 56), left = sf.style.left, top = sf.style.top;
+  pg.timers.advance(1600);
+  const m = /^calc\(50% \+ (-?\d+)px\)$/.exec(left || '');
+  const ok = big.classList.contains('pet-pelican') && opt.art === 'pelican' && opt.size === 200 && big.style.width === '200px' &&
+    seq.indexOf('pel:show:eat:0') >= 0 && seq.indexOf('pel:show:eat:0') < seq.indexOf('pel:show:eat:1') && !!stage && stage.bites === 3 &&
+    !!m && Number(m[1]) + 56 / 2 < 0 && /^\d+px$/.test(top);
+  return { ok, detail: JSON.stringify({ cls: big.className, opt, seq: seq.slice(0, 6), bites: stage && stage.bites, left, top }) };
+};
+
+/* 審查(11/24,medium):首頁、「我的」靜態沒載 pelican-art.js,圖到之前卡片先畫小雞、名字寫「小雞」(375 寬 130 ms 是小雞、395 ms 才換成鵜鶘)。
+   現在圖還在載時卡片先留鵜鶘大小的空位(class is-wait,css 藏起來)、不畫小雞,名字直接是「衝衝鵜鶘」(不先閃暴衝雞或鵜鶘);載到了直接淡入鵜鶘,載不到才畫小雞 */
+function lateCard(over) {
+  let res = null;
+  const pg = (over && over.home ? (o) => { const p = load(o); p.card = p.doc.body.querySelector('.pet-card'); p.cv = () => p.card.querySelector('canvas'); return p; } : meCard)(
+    Object.assign({ view: unnamed(), pelican: true, pelArt: null, withMascot: true, ensure: () => new Promise((r) => { res = r; }) }, over && over.home ? {} : { me: true }, over || {}));
+  pg.arrive = async (ok) => { if (ok) pg.ctx.PelicanArt = pelicanStub(pg.log, pg.state, 'full'); if (res) res({ PelicanArt: ok }); await flush(); await flush(); };
+  pg.shot = () => ({ cls: pg.cv().className, w: pg.cv().style.width, h: pg.cv().style.height, arts: pg.log.animate.map(a => (a.art || 'chick') + ':' + a.size), h2: pg.card.querySelector('h2').textContent,
+    al: (pg.card.querySelector('.pet-pic').getAttribute('aria-label') || '').split(' ')[0] });
+  return pg;
+}
+T['吉祥物開,鵜鶘的圖還在載:「我的」與首頁卡片先留鵜鶘大小的空位(pet-cv pet-pelican is-wait,「我的」寬 120 高 112)、不畫小雞,名字直接是「衝衝鵜鶘」(不先閃暴衝雞或鵜鶘);載到了直接淡入鵜鶘(is-in),從頭到尾沒畫過小雞'] = async () => {
+  const bad = [];
+  for (const where of ['me', 'home']) {
+    const pg = lateCard(where === 'home' ? { home: true } : {});
+    const s0 = pg.shot();
+    await pg.arrive(true);
+    const s1 = pg.shot();
+    const ok = s0.cls === 'pet-cv pet-pelican is-wait' && (where === 'home' || (s0.w === '120px' && s0.h === '112px')) && s0.arts.length === 0 && s0.h2 === '衝衝鵜鶘' && s0.al === '衝衝鵜鶘' &&
+      s1.cls === 'pet-cv pet-pelican is-in' && JSON.stringify(s1.arts) === JSON.stringify(['pelican:120']) && s1.h2 === '衝衝鵜鶘';
+    if (!ok) bad.push(where + ' ' + JSON.stringify({ s0, s1 }));
+  }
+  return { ok: !bad.length, detail: bad.join(' / ') };
+};
+T['吉祥物開,鵜鶘的圖載不到:空位換成小雞(淡入、寬 96)、名字換成「暴衝雞」,選擇列照樣是鵜鶘那顆按著;減少動態時載到了直接換、不淡入'] = async () => {
+  const pg = lateCard();
+  await pg.arrive(false);
+  const s = pg.shot();
+  const rd = lateCard({ reduce: true });
+  await rd.arrive(true);
+  const r = rd.shot();
+  const ok = s.cls === 'pet-cv is-in' && s.w === '96px' && JSON.stringify(s.arts) === JSON.stringify(['chick:96']) && s.h2 === '暴衝雞' && pg.btn('pelican').getAttribute('aria-pressed') === 'true' &&
+    r.cls === 'pet-cv pet-pelican' && JSON.stringify(r.arts) === JSON.stringify(['pelican:120']);
+  return { ok, detail: JSON.stringify({ s, r }) };
+};
+T['吉祥物開,從小雞換成鵜鶘而圖還沒載:小雞淡出後留空位(不再畫一次小雞)、名字寫「衝衝鵜鶘」,圖到了淡入鵜鶘'] = async () => {
+  const pg = lateCard({ mascot: 'chick' });
+  const s0 = pg.shot();
+  pg.btn('pelican').fire('click');
+  const mid = pg.cv().className;
+  pg.timers.advance(160);
+  const s1 = pg.shot();
+  await pg.arrive(true);
+  const s2 = pg.shot();
+  const ok = s0.cls === 'pet-cv' && JSON.stringify(s0.arts) === JSON.stringify(['chick:96']) && pg.log.calls.join() === 'mascot:pelican' && mid === 'pet-cv is-swap' &&
+    s1.cls === 'pet-cv pet-pelican is-wait is-in' && s1.arts.length === 1 && s1.h2 === '衝衝鵜鶘' &&
+    s2.cls === 'pet-cv pet-pelican is-in' && JSON.stringify(s2.arts) === JSON.stringify(['chick:96', 'pelican:120']);
+  return { ok, detail: JSON.stringify({ s0, mid, s1, s2 }) };
 };
 
 (async () => {

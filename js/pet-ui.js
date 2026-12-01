@@ -8,19 +8,25 @@
    - 第二階段:PET_STORE.food 為真時面板上半是餵食區(舞台、托盤),卡片上的按鈕改成「餵牠」打開面板;PET_STORE.roamV2 為真時面板放「小雞在頁面上走動」開關。兩個開關各自獨立,
      都關著時畫出來的東西、焦點、事件跟第 1 步那版完全一樣(tools/test_pet_ui_food.js 對 tools/fixtures/pet_ui_step1.js 比)。
      食物模式唯一碰 localStorage 的是 tr_pet_hint(「點一下就餵」出現過幾次,不在學生資料裡、不同步)。
-   載入順序:common.js、cloud.js、pet-config.js、pet.js、pet-store.js、chick-art.js、(food-art.js)、pet-ui.js(App 再加 pet-roam.js)。 */
+   - 吉祥物(PET_PELICAN,js/pet-mascot.js):學生選鵜鶘或小雞,換圖、寬度、沒取名時的預設名(鵜鶘「衝衝鵜鶘」、小雞「暴衝雞」,只顯示不寫進資料);鵜鶘缺姿勢時畫小雞。沒載到 pet-mascot.js 或開關關著一律小雞,跟以前一樣。
+   載入順序:common.js、cloud.js、pet-config.js、pet.js、pet-store.js、chick-art.js、(food-art.js)、pet-mascot.js、pet-ui-set.js、pet-ui.js(App 再加 pet-roam.js)。
+   pet-ui-set.js 沒載到(快取混版:舊的 html 或 app-shell.js)時自己補載一次。選鵜鶘而圖還在載時卡片先留空位(PET_MASCOT.look 的 wait),不先畫小雞。 */
 (function () {
   'use strict';
-  const S = window.PET_STORE, P = window.PET, A = window.ChickArt;
+  const S = window.PET_STORE, P = window.PET, A = window.ChickArt, PM = window.PET_MASCOT;
   if (!S || !S.on || !P || !A || typeof h !== 'function') return;
   const FOOD = S.food === true, ROAM2 = S.roamV2 === true;
   const doc = document, GOALS = [10, 20, 40], WEEK = '日一二三四五六';
+  const ME = (doc.currentScript && doc.currentScript.src) || '';   // 這支檔的網址:補載同資料夾的 pet-ui-set.js 用
   const WAKE_MS = 10 * 60e3, SETTLE_MS = 350;   // 晚上點醒以後醒著多久;面板打開後這麼久才接受點按
   const REDUCE = mq('(prefers-reduced-motion: reduce)');
   const X_ICON = "<svg viewBox='0 0 22 22' width='18' height='18' aria-hidden='true' focusable='false' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round'><path d='M5 5 17 17M17 5 5 17'/></svg>";
   const PEN = "<svg viewBox='0 0 24 24' width='18' height='18' aria-hidden='true' focusable='false' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20h9'/><path d='M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'/></svg>";
-
   let cur = S.view(), wokeAt = 0, feeding = false, msg = '';   // msg:面板與卡片下面的一行狀態(餵食結果、出錯)
+  /* 這次畫哪一隻(art)、沒取名時顯示的名字(name,小雞是空的、用 DEFAULT_NAME)、寬度倍數(scale)、餵食舞台的格號與位置;PET_MASCOT 沒載到或開關關著就是小雞那一份 */
+  const L0 = { art: A, who: 'chick', name: '', scale: 1, bite: null, ready: ['happy', 0], spin: 3, stage: null };
+  const lookOf = (v) => { try { return PM && PM.on ? PM.look(v, () => notify()) : L0; } catch (e) { return L0; } };
+  let L = lookOf(cur);
   const subs = [];
 
   function mq(q) { try { return window.matchMedia(q).matches; } catch (e) { return false; } }
@@ -34,22 +40,22 @@
     const s = (v || cur).status;
     return !s ? 'idle' : s.sleeping && !awake() ? 'sleep' : s.hungry && !s.metToday ? 'hungry' : 'idle';
   }
-  const DEFAULT_NAME = '暴衝雞';   // 沒取名時顯示的名字,只用來顯示,不寫進資料(status.name 沒取過就是空的)
-  function nameOf(v) { return ((v || cur).status && (v || cur).status.name) || DEFAULT_NAME; }
+  const DEFAULT_NAME = '暴衝雞';   // 小雞沒取名時顯示的名字,只用來顯示,不寫進資料(status.name 沒取過就是空的);鵜鶘的預設名在 js/pet-mascot.js(look().name)
+  function nameOf(v) { return ((v || cur).status && (v || cur).status.name) || L.name || DEFAULT_NAME; }
   /* 斷掉時不寫「連續 0 天」,改寫一起練了幾天;從沒練過什麼都不寫 */
   function streakText(s) { return s.streak > 0 ? '連續 ' + s.streak + ' 天' : s.practicedDays > 0 ? '一起練了 ' + s.practicedDays + ' 天' : ''; }
   function label(v) { const t = streakText((v || cur).status); return nameOf(v) + (t ? ' · ' + t : ''); }
 
   /* ---------- 小雞動畫:看得到(畫面上、分頁在前景)才動 ---------- */
-  /* opt:{ maxDpr, variants }(餵食面板 160 px 的小雞用 1.5 與 1);沒給就跟第 1 步一樣 */
-  function chick(canvas, size, onTick, opt) {
-    const M = A.metrics;
+  /* opt:{ maxDpr, variants }(餵食面板 160 px 的小雞用 1.5 與 1);沒給就跟第 1 步一樣。art:畫哪一隻的圖(沒給是小雞) */
+  function chick(canvas, size, onTick, opt, art) {
+    const Z = art || A, M = Z.metrics;
     canvas.style.width = size + 'px';
     canvas.style.height = Math.round(size * M.height / M.width) + 'px';
     canvas.setAttribute('aria-hidden', 'true');
     let anim = null, base = 'idle', queue = [], seen = false, held = false, running = false, eatT = 0;
     const lens = {};
-    const len = (p) => lens[p] || (lens[p] = A.holds(p).reduce((a, b) => a + b, 0));
+    const len = (p) => lens[p] || (lens[p] = Z.holds(p).reduce((a, b) => a + b, 0));
     const want = () => (queue.length ? queue[0].pose : base);
     function tick(t) {
       if (onTick) onTick(t);
@@ -63,7 +69,7 @@
       if (running) return;
       running = true;
       if (!anim) {
-        anim = A.animate(canvas, opt ? { size, fps: 8, maxDpr: opt.maxDpr || 2, variants: opt.variants || 2, pose: want(), onTick: tick }
+        anim = Z.animate(canvas, opt ? { size, fps: 8, maxDpr: opt.maxDpr || 2, variants: opt.variants || 2, pose: want(), onTick: tick }
           : { size, fps: 8, maxDpr: 2, pose: want(), onTick: tick });
         return;
       }
@@ -119,13 +125,20 @@
       destroy() { held = true; sync(); if (io) io.disconnect(); doc.removeEventListener('visibilitychange', sync); },
       get pose() { return anim ? anim.pose : want(); },
       get busy() { return queue.length > 0; },
-      reduced: REDUCE,
+      reduced: REDUCE, art: Z,
     };
+  }
+  /* 選鵜鶘、圖還在載(L.wait):卡片先留鵜鶘大小的空位(css .is-wait 藏著),不先畫小雞;跟 chick() 一樣的介面,什麼都不做 */
+  function blank(canvas, size) {
+    Object.assign(canvas.style, { width: Math.round(size * ((PM && PM.SCALE) || 1.25)) + 'px', height: Math.round(size * A.metrics.height / A.metrics.width) + 'px' });
+    const no = () => {};
+    canvas.setAttribute('aria-hidden', 'true');
+    return { setBase: no, play: no, eat: () => false, still: no, hold: no, destroy: no, pose: 'idle', busy: false, reduced: REDUCE, art: L.art, wait: true };
   }
 
   /* ---------- 更新 ---------- */
   function notify(ev) {
-    cur = S.view();
+    cur = S.view(); L = lookOf(cur);
     subs.forEach((f) => { try { f(cur, ev || {}); } catch (e) { console.warn('小雞畫面更新失敗：', e); } });
   }
   function onChange(f) { subs.push(f); f(cur, {}); }
@@ -216,19 +229,12 @@
     }
     return h('div', { class: 'pet-week', role: 'img', 'aria-label': '最近 7 天練了 ' + n + ' 天' }, cells);
   }
-  function goalControl(v, idp) {
-    const s = v.status;
-    return h('div', { class: 'pet-goal' },
-      h('span', { class: 'pet-goal-l', id: idp + '-goal' }, '每日目標'),
-      h('div', { class: 'pet-seg', role: 'group', 'aria-labelledby': idp + '-goal' }, GOALS.map((n) =>
-        h('button', { class: 'pet-seg-b', type: 'button', 'data-focus': 'goal' + n, 'aria-pressed': String(s.nextGoal === n), disabled: v.readOnly ? '' : null,
-          onclick: () => { if (s.nextGoal !== n) setGoal(n); } }, n + ' 題'))),
-      h('p', { class: 'pet-goal-note' }, s.nextGoal !== s.goal ? '明天起每天 ' + s.nextGoal + ' 題' : '明天起生效'));
-  }
-  /* 訪客的小雞不會搬到帳號裡(cloud.js 不搬訪客資料);網站沒開雲端時沒有登入,不提 */
-  function notes(v, full) {
-    return [full && v.status.streak > 0 && v.status.shields > 0 ? h('p', { class: 'pet-note' }, '漏掉一天會用掉 1 張保護卡') : null].filter(Boolean);
-  }
+  const setOf = () => Object.assign({ goalControl: () => null, roamRow: () => null, notes: () => [], mascotRow: () => null },   // 設定列在 js/pet-ui-set.js,沒載到(或舊版沒有吉祥物那一列)就不畫
+    window.PET_UI_SET && window.PET_UI_SET.make({ h, GOALS, S, setGoal, saveMsg, notify, cur: () => cur, say: (t) => { msg = t; }, look: () => L, PM }));
+  let SET = setOf();
+  /* 快取混版(舊的 html 或 app-shell.js 沒載 pet-ui-set.js):自己補載一次,載到了重畫;載不到照舊少每日目標、走動開關(WCAG 2.2.2)、保護卡提醒 */
+  if (!window.PET_UI_SET) { try { const s = doc.createElement('script'); s.src = (ME ? ME.replace(/[^/]*$/, '') : 'js/') + 'pet-ui-set.js';
+    s.addEventListener('load', () => { if (window.PET_UI_SET) { SET = setOf(); notify(); } }); (doc.head || doc.body).append(s); } catch (e) { /* 照舊少那幾列 */ } }
   /* 重畫一塊內容,焦點原本在裡面的話放回同一個 data-focus;找不到就放到 fallback(例如首頁卡片的小雞) */
   function paint(box, nodes, fallback) {
     const a = doc.activeElement;
@@ -236,33 +242,17 @@
     box.replaceChildren(...nodes.flat().filter(Boolean));
     if (!key) return;
     const b = box.querySelector('[data-focus="' + key + '"]');
-    if (b && !b.disabled) b.focus();
-    else if (fallback && fallback.isConnected) fallback.focus();
+    if (b && !b.disabled) b.focus({ preventScroll: true });   // 不捲:焦點在捲出畫面的按鈕上時,別頁通知重畫不會把整頁拉回來(審查 11/24)
+    else if (fallback && fallback.isConnected) fallback.focus({ preventScroll: true });
   }
   function moodOf(c, v, ev) { c.setBase(mood(v)); if (ev.fed) c.play(['eat', 'happy']); }
-  /* 「小雞在頁面上走動」開關(ROAM2 才放;WCAG 2.2.2) */
-  let roamSaving = false;
-  function roamRow(v) {
-    const on = v.roam !== false;
-    return h('div', { class: 'pet-switch-row' }, h('span', { id: 'pet-roam-l' }, '在頁面上走動'),
-      h('button', { class: 'pet-switch', type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-labelledby': 'pet-roam-l', 'data-focus': 'roam',
-        'aria-disabled': roamSaving || v.readOnly ? 'true' : null, onclick: (e) => setRoam(!on, e.currentTarget) }));
-  }
-  async function setRoam(on, b) {
-    if (roamSaving || cur.readOnly) return;
-    roamSaving = true; msg = '';
-    if (b) b.setAttribute('aria-disabled', 'true');
-    let r;
-    try { r = await S.setRoam(on); } catch (e) { r = { ok: false }; }
-    roamSaving = false; msg = saveMsg(r, '設定'); notify();
-  }
 
   /* ---------- 餵食區(PET_FOOD) ---------- */
   const F = window.FoodArt;
   const HINT_KEY = 'tr_pet_hint', HINT_TIMES = 3, MAX_STOCK = 9;    // HINT_KEY:「點一下餵食」出現過幾次(前 3 次打開面板才出現)
   const FLY_MS = 300, EAT_MS = 1200, NOPE_MS = 750, STILL_MS = 1000, LONG_MS = 500, TIP_MS = 1200;
   const LAND_Q = '(orientation: landscape) and (max-height: 500px)';
-  /* 舞台上的位置,跟 css 那一塊對齊:食物在小雞嘴前(對舞台中線的位移、上緣),愛心從頭頂冒出來 */
+  /* 舞台上的位置,跟 css 那一塊對齊:食物在小雞嘴前(對舞台中線的位移、上緣),愛心從頭頂冒出來;鵜鶘那張由 PET_MASCOT.stage 從嘴尖算 */
   const STAGE = { port: { chick: 160, food: 56, dx: 36, top: 126, cx: -12, head: 65, rise: 46 }, land: { chick: 96, food: 40, dx: 22, top: 51, cx: -7, head: 20, rise: 16 } };
   const LOCK = '今天練習後才能餵';
   /* 一天可以餵幾份、今天餵了幾份(pantry 的 ateMax、ateCount;一天一份那版的 pantry 沒有這兩個鍵,照 ateToday 算 1 份、上限 3) */
@@ -290,12 +280,12 @@
     });
   }
   function plainFrame(cv, size, pose, k) {
-    const g = cv.getContext && cv.getContext('2d');
-    if (!g || typeof A.drawFrame !== 'function') return;
-    const px = cv.width / A.metrics.width;
+    const g = cv.getContext && cv.getContext('2d'), Z = L.art;
+    if (!g || typeof Z.drawFrame !== 'function') return;
+    const px = cv.width / Z.metrics.width;
     try {
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(px, 0, 0, px, 0, 0);
-      A.drawFrame(crumbless(g), pose, k, { size, variant: 0 });
+      Z.drawFrame(crumbless(g), pose, k, { size, variant: 0 });
       g.setTransform(1, 0, 0, 1, 0, 0);
     } catch (e) { console.warn('小雞畫面更新失敗：', e); }
   }
@@ -319,7 +309,7 @@
 
   /* o:{ mask, box, live, chick() }。回傳面板要放的元素和 draw、onTick 等 */
   function makeFeed(o) {
-    const geo = () => (mq(LAND_Q) ? STAGE.land : STAGE.port);
+    const geo = () => { const t = L.stage || STAGE; return mq(LAND_Q) ? t.land : t.port; };
     const cv = h('canvas', { class: 'pet-big' });
     const food = h('canvas', { class: 'pet-stage-food', 'aria-hidden': 'true' });
     food.hidden = true;   // 只在吃的時候出現
@@ -501,12 +491,12 @@
       say(nameOf() + '吃了' + fn + (mine.left > 0 ? ' · 還有 ' + mine.left + ' 份' : '') + (first ? ' · 牠最喜歡' + fn : ''));
       if (REDUCE) {
         hold(STILL_MS);
-        o.chick().still('eat', STILL_MS, () => plainFrame(cv, geo().chick, 'eat', A.calm.eat || 0));
+        o.chick().still('eat', STILL_MS, () => plainFrame(cv, geo().chick, 'eat', L.art.calm.eat || 0));
         if (first) hearts();
       } else {
         hold(EAT_MS);
         spinNext = first;
-        o.chick().still('happy', FLY_MS + 300, null, 0);   // 食物靠近時張嘴(happy 第 1 格),到了才吃
+        o.chick().still(L.ready[0], FLY_MS + 300, null, L.ready[1]);   // 食物靠近時張嘴(小雞 happy 第 1 格、鵜鶘 eat 的 ready 格),到了才吃
         const t = serve(id, () => { noCrumbs = true; if (!o.chick().eat(steps(id), ['happy'])) unserve(tok); });
         backstop(t, FLY_MS + EAT_MS * 2);   // 切到背景、畫面外時小雞沒吃,也收回去
       }
@@ -532,6 +522,7 @@
       fly(id, false, () => {
         if (closed || t !== tok) return;
         stopStage();
+        if (L.stage || food.style.left) Object.assign(food.style, L.stage ? { left: 'calc(50% + ' + geo().dx + 'px)', top: geo().top + 'px' } : { left: '', top: '' });   // 鵜鶘:食物放在嘴尖前面(小雞照 css)
         food.hidden = false; sawEat = false;
         try { stageM = F.mount(food, id, { size: geo().food, stagger: false, maxDpr: 2, onDone: () => unserve(t) }); } catch (e) { stageM = null; food.hidden = true; }
         if (then) then();
@@ -565,18 +556,18 @@
         later(end, FLY_MS + 150);
       } catch (e) { fl.remove(); done(); }
     }
-    /* 小雞每一格:吃點心時蓋掉飼料色碎屑;eat 第 3、5 格咬一口;離開 eat 就收掉食物;最愛第一次吃到 happy 第 3 格轉一圈 */
+    /* 小雞每一格:吃點心時蓋掉飼料色碎屑;eat 第 3、5 格咬一口;離開 eat 就收掉食物;最愛第一次吃到 happy 第 3 格轉一圈(鵜鶘的格號從 PET_MASCOT 拿,沒有碎屑) */
     const steps = (id) => (F && F.info && F.info[id] && F.info[id].steps) || 2;
     function onTick(t) {
       if (t.pose === 'eat') {
         sawEat = true;
-        if (noCrumbs) plainFrame(cv, geo().chick, 'eat', t.frame);
-        if (stageM && F && F.chickImpactFrames.indexOf(t.frame) >= 0) { try { stageM.bite(); } catch (e) { /* 照樣播 */ } }
+        if (noCrumbs && L.who === 'chick') plainFrame(cv, geo().chick, 'eat', t.frame);
+        if (stageM && F && (L.bite || F.chickImpactFrames).indexOf(t.frame) >= 0) { try { stageM.bite(); } catch (e) { /* 照樣播 */ } }
         return;
       }
       /* 離開 eat:每一口都咬了就等最後的碎屑落地(onDone 收);還有剩(看不到時停下來)才直接吃完 */
       if (sawEat) { sawEat = false; noCrumbs = false; if (stageM && !(stageM.step >= stageM.steps)) { try { stageM.finish(); } catch (e) { unserve(tok); } } }
-      if (t.pose === 'happy' && t.frame === 3 && spinNext) { spinNext = false; spin(); }
+      if (t.pose === 'happy' && t.frame === L.spin && spinNext) { spinNext = false; spin(); }
     }
     function spin() {
       try { if (typeof cv.animate === 'function') cv.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(-1)', offset: 0.5 }, { transform: 'scaleX(1)' }], { duration: 520, easing: 'ease-in-out' }); } catch (e) { /* 不轉 */ }
@@ -633,7 +624,8 @@
     else box.append(top, x, head, cv, body, live, rest);
     mask.append(box);
     doc.body.append(mask);
-    const mk = () => (fa ? chick(cv, fa.size(), fa.onTick, { maxDpr: 1.5, variants: 1 }) : chick(cv, 160));
+    let cl = L;   // 面板這隻是哪一張圖:換了吉祥物(例如別的分頁)就換一隻,跟轉橫放一樣
+    const mk = () => { cl = L; cv.classList[L.who === 'pelican' ? 'add' : 'remove']('pet-pelican'); return fa ? chick(cv, fa.size(), fa.onTick, { maxDpr: 1.5, variants: 1 }, L.art) : chick(cv, 160 * L.scale, null, undefined, L.art); };
     let c = mk();
     cv.addEventListener('click', () => { wake(); });
     /* 轉成橫放或轉回來:換一隻對的大小的小雞 */
@@ -649,7 +641,7 @@
     }
     function startRename() {
       renaming = true;
-      const input = h('input', { class: 'modal-input pet-name-in', type: 'text', maxlength: '10', value: cur.status.name || '', 'aria-label': '名字', placeholder: DEFAULT_NAME, autocomplete: 'off' });
+      const input = h('input', { class: 'modal-input pet-name-in', type: 'text', maxlength: '10', value: cur.status.name || '', 'aria-label': '名字', placeholder: L.name || DEFAULT_NAME, autocomplete: 'off' });
       /* 唯讀時沒有筆可以回去,焦點放到 ×,留在面板裡 */
       const done = () => { renaming = false; drawHead(cur); (head.querySelector('.pet-pen') || x).focus(); };
       const form = h('form', { class: 'pet-name-f' }, input,
@@ -671,6 +663,7 @@
     }
     function draw(v, ev) {
       if (!v.on || !v.status) { close(); return; }
+      if (L.art !== cl.art) onLand();
       const s = v.status;
       drawHead(v);
       moodOf(c, v, fa ? {} : ev);   // 食物模式吃飼料由托盤播(grain(),每一口都咬到)
@@ -678,7 +671,7 @@
       if (fa) { fa.draw(v, ev); paint(body, [todayLine(s), streakLine(s), week(v)], x); }
       else paint(body, [todayLine(s), streakLine(s), week(v), h('div', { class: 'pet-act' }, action(v))], x);
       paint(rest, [s.totalMet > 0 ? h('p', { class: 'pet-grow' }, '累積達標 ' + s.totalMet + ' 天') : null,
-        v.readOnly || noGoal ? null : goalControl(v, 'pet-sheet'), ROAM2 ? roamRow(v) : null, noGoal ? null : notes(v, true)], x);
+        v.readOnly || noGoal ? null : SET.goalControl(v, 'pet-sheet'), ROAM2 ? SET.roamRow(v) : null, noGoal ? null : SET.notes(v, true)], x);
       if (live.textContent !== msg) live.textContent = msg;
     }
 
@@ -749,14 +742,19 @@
     const idp = 'pet-' + kind;
     const box = h('section', { class: 'pet-card pet-' + kind, 'aria-labelledby': idp + '-h', 'data-nosnippet': '' });   // 建立時就帶 data-nosnippet:訪客也看得到小雞卡,「今天 0 / N 題」這類進度不給搜尋結果當摘要
     const pic = h('button', { class: 'pet-pic', type: 'button', 'aria-haspopup': 'dialog' });
-    const cv = h('canvas', { class: 'pet-cv' });
+    const cls = () => (L.who === 'pelican' || L.wait ? 'pet-cv pet-pelican' : 'pet-cv') + (L.wait ? ' is-wait' : ''), cv = h('canvas', { class: cls() });
     pic.append(cv);
     const main = h('div', { class: 'pet-main' });
     const act = h('div', { class: 'pet-act' });
     const more = h('div', { class: 'pet-more' });
     const live = h('p', { class: 'pet-msg', role: 'status' });
     box.append(pic, main, act, more, live);
-    const c = chick(cv, 96), de = doc.documentElement, isWide = () => !!de && de.classList.contains('pet-roam2-wide'), wide = () => c.hold(isWide());   // 電腦版到處走(pet-roam2.js 加 html.pet-roam2-wide,css 藏起來):停住不畫,拿掉照常動
+    const mk = () => (L.wait ? blank(cv, 96) : chick(cv, 96 * L.scale, null, undefined, L.art));
+    let c = mk(), swapT = 0;
+    const de = doc.documentElement, isWide = () => !!de && de.classList.contains('pet-roam2-wide'), wide = () => c.hold(isWide());   // 電腦版到處走(pet-roam2.js 加 html.pet-roam2-wide,css 藏起來):停住不畫,拿掉照常動
+    /* 換了吉祥物:畫布 150 ms 淡出(css .is-swap,只動 opacity)、換一隻、淡入(.is-in);減少動態直接換。空位(圖還在載)換成真的那隻時直接淡入 */
+    const go = (fade) => { swapT = 0; c.destroy(); cv.className = cls() + (fade ? ' is-in' : ''); c = mk(); wide(); c.setBase(mood(cur)); };
+    const swap = () => { if (REDUCE || c.wait) go(!REDUCE); else if (!swapT) { cv.classList.add('is-swap'); swapT = setTimeout(() => go(true), 150); } };
     if (de && 'MutationObserver' in window) { new MutationObserver(wide).observe(de, { attributes: true, attributeFilter: ['class'] }); wide(); window.addEventListener('beforeprint', () => { if (isWide()) c.hold(false, true); }); window.addEventListener('afterprint', wide); }   // 列印時卡片的小雞照常印出來:先畫一格,印完再停住
     pic.addEventListener('click', () => openSheet(pic, { noGoal: kind === 'me' }));
     /* 食物模式:「餵牠」打開面板;同一顆按鈕一直用,關掉面板時焦點回得來。首頁的實色按鈕只留每日練習那一顆,這裡描邊;「我的」頁實色 */
@@ -764,12 +762,13 @@
     if (open) open.addEventListener('click', () => openSheet(open, { noGoal: kind === 'me' }));
     onChange((v, ev) => {
       if (!v.on || !v.status) { box.hidden = true; return; }
+      if (L.art !== c.art || !L.wait !== !c.wait) swap();
       const s = v.status;
       pic.setAttribute('aria-label', label(v));
       moodOf(c, v, ev);
       paint(main, [h('h2', { id: idp + '-h' }, nameOf(v)), todayLine(s), streakLine(s)]);
       paint(act, open ? [open, v.readOnly ? h('p', { class: 'pet-note' }, roText(v)) : null] : [action(v, kind === 'home')], pic);
-      paint(more, kind === 'me' ? [v.readOnly ? null : goalControl(v, idp), notes(v, false)] : [], pic);
+      paint(more, kind === 'me' ? [v.readOnly ? null : SET.goalControl(v, idp), SET.mascotRow(v, idp), SET.notes(v, false)] : [], pic);
       const t = sheet ? '' : msg;
       if (live.textContent !== t) live.textContent = t;
     });
@@ -795,5 +794,5 @@
   }
 
   mountHome(); mountMe();
-  window.PET_UI = { defaultName: DEFAULT_NAME, chick, onChange, mood, label, wake, openSheet, view: () => cur, reduced: REDUCE };
+  window.PET_UI = { get defaultName() { return L.name || DEFAULT_NAME; }, chick, onChange, mood, label, wake, openSheet, view: () => cur, reduced: REDUCE };
 })();

@@ -89,7 +89,7 @@ const BOTH = Object.assign({}, FOOD, { PET_ROAM_V2: true });
 const PAGES = ['index.html', 'learn.html', 'warmup.html', 'drill.html', 'review.html', 'me.html', 'daily.html', 'grammar.html', 'practice.html', 'vocab.html',
   'reading.html', 'listening.html', 'writing.html', 'mock.html', 'diagnostic.html', 'dialogue.html', 'phonics.html', 'history.html', 'pricing.html', 'signup.html'];
 /* 每一頁靜態載入了哪些(第 2 步:每個載入 cloud.js 的頁面都有 PET;首頁和「我的」另外有面板那一套) */
-const STATIC = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET.earn', 'PET_STORE', 'ChickArt', 'FoodArt', 'PET_UI'] : ['PET']);
+const STATIC = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET.earn', 'PET_STORE', 'ChickArt', 'FoodArt', 'PET_MASCOT', 'PET_UI_SET', 'PET_UI'] : ['PET']);   // PET_UI_SET:js/pet-ui-set.js(2026-11-24 從 pet-ui.js 拆出,html 在 pet-ui.js 前面載)
 const STATIC_OLD = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET_STORE', 'ChickArt', 'PET_UI'] : []);
 
 (async () => {
@@ -105,7 +105,11 @@ const STATIC_OLD = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET_ST
           const opt = variant === 'config-later' ? Object.assign({}, base, { config: {}, configLater: OFF }) : Object.assign({}, base, { config: OFF });
           const a = await run(OLD_SHELL, opt), b = await run(NEW_SHELL, opt);
           cases++;
-          if (a.added.join() !== b.added.join()) diffs.push(page + (tabbar ? '' : '(沒分頁列)') + ' ' + variant + ':舊 ' + a.added.join(',') + ' / 新 ' + b.added.join(','));
+          /* 新增的 js/pet-ui-set.js(2026-11-24 從 pet-ui.js 拆出)、js/pet-mascot.js(吉祥物,開關關著時只回小雞)不算差別,
+             但兩支一定依序緊接在 js/pet-ui.js 前面;頁面上已經有 pet-ui.js(舊 html)就不載。開關關著時不載 pelican-art.js */
+          const bAdded = b.added.filter(x => x !== 'js/pet-ui-set.js' && x !== 'js/pet-mascot.js'), at = b.added.indexOf('js/pet-ui-set.js'), am = b.added.indexOf('js/pet-mascot.js');
+          const setOk = (at === -1) === (am === -1) && !b.added.includes('js/pelican-art.js') && (at === -1 || (!(variant === 'static-old' && STATIC_OLD(page).indexOf('PET_UI') > -1) && at === b.added.indexOf('js/pet-ui.js') - 1 && am === at - 1));
+          if (a.added.join() !== bAdded.join() || !setOk) diffs.push(page + (tabbar ? '' : '(沒分頁列)') + ' ' + variant + ':舊 ' + a.added.join(',') + ' / 新 ' + b.added.join(','));
         }
       }
     }
@@ -123,28 +127,28 @@ const STATIC_OLD = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET_ST
   /* 3. 網址參數打不開新的開關 */
   {
     const bad = [];
-    for (const search of ['?PET_FOOD=1', '?food=1', '?roam=1', '?pet_roam_v2=1', '?pet=1&food=1']) {
+    for (const search of ['?PET_FOOD=1', '?food=1', '?roam=1', '?pet_roam_v2=1', '?pet=1&food=1', '?PET_PELICAN=1', '?pelican=1', '?mascot=pelican']) {
       for (const standalone of [true, false]) {
         const page = 'learn.html';
         const r = await run(NEW_SHELL, { page, standalone, tabbar: true, cloud: true, has: STATIC(page), config: OFF, search });
-        const want = standalone ? 'js/pet-store.js,js/chick-art.js,js/pet-ui.js,js/pet-roam.js' : '';
+        const want = standalone ? 'js/pet-store.js,js/chick-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam.js' : '';
         if (r.added.join() !== want) bad.push(search + (standalone ? ' App' : ' 網站') + ':' + r.added.join(','));
       }
     }
     const count = (s, re) => (s.match(re) || []).length;
     const sameUrlUse = count(NEW_SHELL, /location\.search/g) === count(OLD_SHELL, /location\.search/g) && count(NEW_SHELL, /URLSearchParams/g) === count(OLD_SHELL, /URLSearchParams/g)
       && !/sessionStorage|localStorage/.test(NEW_SHELL.replace(/不讀寫任何瀏覽器端儲存/, ''));
-    check('網址參數打不開 PET_FOOD、PET_ROAM_V2;app-shell.js 讀網址參數的地方跟 27557eb 一樣多(只有既有的 ?pet=1),也不讀儲存', !bad.length && sameUrlUse,
-      bad.length ? bad.join(' | ') : '10 種都照關著,讀網址 ' + count(NEW_SHELL, /location\.search/g) + ' 處');
+    check('網址參數打不開 PET_FOOD、PET_ROAM_V2、PET_PELICAN;app-shell.js 讀網址參數的地方跟 27557eb 一樣多(只有既有的 ?pet=1),也不讀儲存', !bad.length && sameUrlUse,
+      bad.length ? bad.join(' | ') : '16 種都照關著,讀網址 ' + count(NEW_SHELL, /location\.search/g) + ' 處');
   }
   /* 4. 開關打開:App 模式 */
   {
     const want = {
-      'FOOD learn': [FOOD, 'learn.html', 'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-ui.js,js/pet-roam.js'],
-      'ROAM learn': [ROAM, 'learn.html', 'js/pet-store.js,js/chick-art.js,js/pet-ui.js,js/pet-roam2.js'],
-      'ROAM warmup': [ROAM, 'warmup.html', 'js/pet-store.js,js/chick-art.js,js/pet-ui.js,js/pet-roam2.js'],
-      'BOTH learn': [BOTH, 'learn.html', 'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-ui.js,js/pet-roam2.js'],
-      'BOTH index': [BOTH, 'index.html', 'js/pet-hook.js,js/pet-roam2.js'],
+      'FOOD learn': [FOOD, 'learn.html', 'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam.js'],
+      'ROAM learn': [ROAM, 'learn.html', 'js/pet-store.js,js/chick-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      'ROAM warmup': [ROAM, 'warmup.html', 'js/pet-store.js,js/chick-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      'BOTH learn': [BOTH, 'learn.html', 'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      'BOTH index': [BOTH, 'index.html', 'js/pet-hook.js,js/pet-roam2-util.js,js/pet-roam2.js'],
       'FOOD me': [FOOD, 'me.html', 'js/pet-hook.js,js/pet-roam.js'],
     };
     const bad = [];
@@ -154,7 +158,7 @@ const STATIC_OLD = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET_ST
     }
     /* pet.js 沒有靜態載入時(例如舊的 HTML 快取):pet.js、pet-food.js 都補上,順序在 pet-store.js 前面 */
     const r = await run(NEW_SHELL, { page: 'grammar.html', standalone: true, tabbar: true, cloud: true, has: [], config: {}, configLater: BOTH });
-    const wantCold = 'js/pet-config.js,js/pet.js,js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-ui.js,js/pet-roam2.js';
+    const wantCold = 'js/pet-config.js,js/pet.js,js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam2-util.js,js/pet-roam2.js';
     if (r.added.join() !== wantCold) bad.push('cold:' + r.added.join(','));
     check('開關打開,App 模式:PET_FOOD 加 pet-food(pet.js 後)、pet-hook(pet-store 後)、food-art(pet-ui 前);PET_ROAM_V2 換成 pet-roam2;已經有的不重載', !bad.length, bad.length ? bad.join(' | ') : Object.keys(want).length + 1 + ' 種都對');
   }
@@ -164,12 +168,12 @@ const STATIC_OLD = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET_ST
     const want = [
       [FOOD, 'practice.html', FOODP], [FOOD, 'daily.html', FOODP], [FOOD, 'writing.html', FOODP], [FOOD, 'diagnostic.html', FOODP],
       [FOOD, 'learn.html', ''], [FOOD, 'warmup.html', ''], [FOOD, 'index.html', ''], [FOOD, 'history.html', ''], [FOOD, 'review.html', FOODP], [FOOD, 'lesson.html', FOODP],
-      [ROAM, 'learn.html', 'js/pet-store.js,js/chick-art.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2.js'], [ROAM, 'drill.html', 'js/pet-store.js,js/chick-art.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2.js'],
-      [ROAM, 'warmup.html', 'js/pet-store.js,js/chick-art.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2.js'],
-      [ROAM, 'index.html', 'js/pet-roam-zones.js,js/pet-roam2.js'], [ROAM, 'me.html', 'js/pet-roam-zones.js,js/pet-roam2.js'], [ROAM, 'practice.html', ''], [ROAM, 'history.html', ''],
-      [BOTH, 'review.html', 'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2.js'],
-      [BOTH, 'learn.html', 'js/pet-food.js,js/pet-store.js,js/chick-art.js,js/food-art.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2.js'],
-      [BOTH, 'index.html', 'js/pet-roam-zones.js,js/pet-roam2.js'], [BOTH, 'grammar.html', FOODP],
+      [ROAM, 'learn.html', 'js/pet-store.js,js/chick-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'], [ROAM, 'drill.html', 'js/pet-store.js,js/chick-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      [ROAM, 'warmup.html', 'js/pet-store.js,js/chick-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      [ROAM, 'index.html', 'js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'], [ROAM, 'me.html', 'js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'], [ROAM, 'practice.html', ''], [ROAM, 'history.html', ''],
+      [BOTH, 'review.html', 'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      [BOTH, 'learn.html', 'js/pet-food.js,js/pet-store.js,js/chick-art.js,js/food-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      [BOTH, 'index.html', 'js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'], [BOTH, 'grammar.html', FOODP],
     ];
     const bad = [];
     for (const [cfg, page, list] of want) {
@@ -181,6 +185,27 @@ const STATIC_OLD = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET_ST
     const off2 = await run(NEW_SHELL, { page: 'learn.html', standalone: false, cloud: false, has: [], config: BOTH });
     if (off1.added.length || off2.added.length) bad.push('PET_ON 關或沒有 cloud.js 還是載了:' + off1.added.join(',') + ' / ' + off2.added.join(','));
     check('開關打開,網站模式:練習頁(PET_FOOD)載 pet-food、pet-store、pet-hook;學習、刷題、複習(PET_ROAM_V2)載走動和面板;首頁、「我的」只多 pet-roam-zones、pet-roam2(電腦版到處走)', !bad.length, bad.length ? bad.join(' | ') : want.length + 2 + ' 種都對');
+  }
+  /* 5b. 吉祥物 PET_PELICAN 開(只在測試裡打開):pet-ui.js 前面依序多 pelican-art.js、pet-mascot.js(chick-art.js 照載);頁面上已經有的不重載;字串 'true' 不算開 */
+  {
+    const PEL = Object.assign({}, BOTH, { PET_PELICAN: true });
+    const want = [
+      ['App learn', { page: 'learn.html', standalone: true, tabbar: true, has: STATIC('learn.html'), config: PEL },
+        'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pelican-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      ['App learn 已有 PelicanArt', { page: 'learn.html', standalone: true, tabbar: true, has: STATIC('learn.html').concat(['PelicanArt']), config: PEL },
+        'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      ['網站 review', { page: 'review.html', standalone: false, has: STATIC('review.html'), config: PEL },
+        'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pelican-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      ['網站 index(面板是靜態載入的)', { page: 'index.html', standalone: false, has: STATIC('index.html'), config: PEL }, 'js/pet-roam-zones.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+      ['App learn 字串 true', { page: 'learn.html', standalone: true, tabbar: true, has: STATIC('learn.html'), config: Object.assign({}, BOTH, { PET_PELICAN: 'true' }) },
+        'js/pet-food.js,js/pet-store.js,js/pet-hook.js,js/chick-art.js,js/food-art.js,js/pet-mascot.js,js/pet-ui-set.js,js/pet-ui.js,js/pet-roam2-util.js,js/pet-roam2.js'],
+    ];
+    const bad = [];
+    for (const [name, opt, list] of want) {
+      const r = await run(NEW_SHELL, Object.assign({ cloud: true }, opt));
+      if (r.added.join() !== list) bad.push(name + ':' + r.added.join(','));
+    }
+    check('吉祥物開關打開:pet-ui.js 前面依序多 pelican-art.js、pet-mascot.js(chick-art.js 照載);已經有的不重載;字串 "true" 不算開', !bad.length, bad.length ? bad.join(' | ') : want.length + ' 種都對');
   }
   /* 6. 載入失敗只 console.warn */
   {
@@ -217,13 +242,15 @@ const STATIC_OLD = p => (p === 'index.html' || p === 'me.html' ? ['PET', 'PET_ST
       const special = f === 'index.html' || f === 'me.html';
       const before = special ? ['js/pet-config.js', 'js/pet.js', 'js/pet-food.js'] : ['js/pet-config.js', 'js/pet.js'];
       if (srcs.slice(ci - before.length, ci).join() !== before.join()) bad.push(f + ' cloud.js 前面是 ' + srcs.slice(Math.max(0, ci - 3), ci).join(','));
-      for (const s of ['js/pet-config.js', 'js/pet.js', 'js/pet-food.js', 'js/food-art.js', 'js/pet-store.js', 'js/pet-ui.js']) {
+      for (const s of ['js/pet-config.js', 'js/pet.js', 'js/pet-food.js', 'js/food-art.js', 'js/pet-store.js', 'js/pet-mascot.js', 'js/pet-ui-set.js', 'js/pet-ui.js']) {
         if (srcs.filter(x => x === s).length > 1) bad.push(f + ' 重複 ' + s);
       }
-      if (special && srcs.indexOf('js/food-art.js') !== srcs.indexOf('js/pet-ui.js') - 1) bad.push(f + ' food-art.js 不在 pet-ui.js 正前面');
-      if (!special && srcs.some(s => /pet-(store|ui|hook|roam2?|food)\.js|chick-art|food-art/.test(s))) bad.push(f + ' 靜態載入了第二階段或面板的檔');
+      const ui = srcs.indexOf('js/pet-ui.js');
+      if (special && (srcs.indexOf('js/pet-ui-set.js') !== ui - 1 || srcs.indexOf('js/pet-mascot.js') !== ui - 2 || srcs.indexOf('js/food-art.js') !== ui - 3)) bad.push(f + ' pet-ui.js 前面不是依序 food-art.js、pet-mascot.js、pet-ui-set.js');
+      if (special && srcs.includes('js/pelican-art.js')) bad.push(f + ' 開關關著卻靜態載入 pelican-art.js');
+      if (!special && srcs.some(s => /pet-(store|ui|ui-set|hook|roam2?|roam2-util|food|mascot)\.js|chick-art|food-art/.test(s))) bad.push(f + ' 靜態載入了第二階段或面板的檔');
     }
-    check('HTML:每個載入 cloud.js 的頁面緊接在前面是 pet-config.js、pet.js;首頁和「我的」多 pet-food.js、food-art.js 在 pet-ui.js 前面、不重複', !bad.length && n >= 20, n + ' 頁' + (bad.length ? ':' + bad.slice(0, 4).join(' | ') : ''));
+    check('HTML:每個載入 cloud.js 的頁面緊接在前面是 pet-config.js、pet.js;首頁和「我的」多 pet-food.js、food-art.js、pet-mascot.js、pet-ui-set.js 依序在 pet-ui.js 前面、不重複,不靜態載 pelican-art.js', !bad.length && n >= 20, n + ' 頁' + (bad.length ? ':' + bad.slice(0, 4).join(' | ') : ''));
   }
   console.log('\n' + pass + ' / ' + (pass + fail) + ' 通過');
   process.exit(fail ? 1 : 0);

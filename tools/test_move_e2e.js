@@ -2,7 +2,8 @@
    127.0.0.1:8933 當冒充的網站。用真的滑鼠點擊(window.open 要使用者的點擊)。
    不連外網:js/cloud-config.js 換成空的(不載 Supabase),其他網域一律解析不到。
    情境:訪客搬家、新網址已經有資料(題庫同 id 不同內容)、同一包再搬、搬家碼貼上、其他分頁開著要先關、冒充的網站送來的包不收、
-   4 MB 的大包、舊網址每一頁的提示與搬完之後帶走、寫到一半被關掉之後還原、自動搬家時新網址對時卡住、舊網址雲端元件載不到。
+   4 MB 的大包、舊網址每一頁的提示與搬完之後帶走、寫到一半被關掉之後還原、自動搬家時新網址對時卡住、舊網址雲端元件載不到、
+   兩邊吉祥物不一樣不擋自動搬家。
    用法:node tools/test_move_e2e.js [--tmp <放 Chrome 使用者資料的資料夾>] [--only <測試名稱的一段>]   每次一個新的使用者資料夾,跑完刪掉。 */
 'use strict';
 const fs = require('fs');
@@ -689,6 +690,23 @@ T['自動搬家遇到要選的(兩邊不一樣):停在確認畫面等人按;按�
   const ok = stillHere && /要你決定留哪一份/.test(txt) && /回舊網址用按鈕搬/.test(txt) && !mid.tr_vgame_banks && oldMid
     && JSON.parse(got.tr_vgame_banks)[0].name === '要確認的' && JSON.parse(got.tr_diag).tag === 'NEW' && done;
   return { ok, detail: J({ stillHere, oldMid, done, txt: txt.slice(0, 200) }) };
+};
+/* 資料安全審查(low):吉祥物的值有 at,兩邊都選了也不會一樣;以前列成「吉祥物 兩邊不一樣」,自動搬家停在確認畫面 */
+T['自動搬家:兩邊都有吉祥物而且不一樣(舊網址小雞、新網址鵜鶘,時間也不同):不停在確認畫面,直接搬好回到原頁面;吉祥物留新網址的'] = async (B) => {
+  PING = 'ok';
+  const s = await tab(B);
+  const mine = J({ k: 'pelican', at: NOWISH - 5000 });
+  try {
+    await seed(s, OLD, { tr_mascot: J({ k: 'chick', at: NOWISH - 1000 }), tr_vgame_banks: J([bank('m1', '吉祥物不擋', ['a'])]) }, true);
+    const nt = await tab(B); await seed(nt, NEW, { tr_mascot: mine }, true); await nt.close();
+    await s.send('Page.navigate', { url: OLD + '/grammar.html' });
+    await s.until(onNewPage('/grammar.html'), 25000, '自動搬到新網址的文法頁(不停在確認畫面)');
+    const got = await s.ls();
+    const done = !!(await oldLs(B)).tr_move_done;
+    const names = got.tr_vgame_banks ? JSON.parse(got.tr_vgame_banks).map((b) => b.name) : [];
+    const ok = J(names) === J(['吉祥物不擋']) && got.tr_mascot === mine && done;
+    return { ok, detail: J({ names, mascot: got.tr_mascot, done }) };
+  } finally { await s.close(); }
 };
 T['自動搬家失敗(新網址還有別的分頁開著):什麼都沒寫、說清楚、給「回舊網址用按鈕搬」;回到舊網址這個分頁不再自動(不會一直來回)'] = async (B) => {
   PING = 'ok';

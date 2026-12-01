@@ -1,16 +1,23 @@
 /* 小雞第二階段的測試用假瀏覽器(tools/test_pet_roam_wide.js 用;原本在那個檔裡,讓測試檔留在 800 行以內)。
    sim(o) 建一個很小的假瀏覽器(時鐘、計時器、requestAnimationFrame、elementsFromPoint、捲動、視窗大小、MutationObserver),
-   把 js/pet-roam-zones.js 和 js/pet-roam2.js 原樣載入。st.qsaStar 數量了幾次空地(querySelectorAll('*')),st.rects 數 getBoundingClientRect 叫了幾次。 */
+   把 js/pet-roam-zones.js 和 js/pet-roam2.js 原樣載入。st.qsaStar 數量了幾次空地(querySelectorAll('*')),st.rects 數 getBoundingClientRect 叫了幾次。
+   鵜鶘(步驟 4):o.mascot = { flag: PET_PELICAN, kind: 'pelican' | 'chick', art: 換掉的 PelicanArt 欄位 } 時多載 js/pet-mascot.js 和假的 PelicanArt
+   (格數、fps、travel、flyPlan 照 js/pelican-art.js),view() 多 mascot;P.setMascot(k) 換主角(跟 pet-ui 收到 pet:change 一樣通知)。
+   anim.art 是現在那個引擎畫哪一隻;anim.log 記每一拍 [姿勢, travel, 這一拍前後的 x](o.log 時)。 */
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 
 const REPO = path.join(__dirname, '..');
 const read = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch (e) { return ''; } };
-const ROAM = read('js/pet-roam2.js'), ZONES = read('js/pet-roam-zones.js');
+const ROAM_ONLY = read('js/pet-roam2.js'), ZONES = read('js/pet-roam-zones.js');
+/* 數字和純計算拆到 js/pet-roam2-util.js(2026-11-24),要先載:模擬器把兩個檔接成一份載入;ROAM_ONLY 是 pet-roam2.js 單獨那份 */
+const ROAM = read('js/pet-roam2-util.js') + '\n' + ROAM_ONLY;
 /* ---------- 引擎資料(格數、fps、flyPlan)直接從 js/chick-art.js 拿 ---------- */
 const ART = (() => { const c = { window: {}, console, Math, JSON, Object, Array, Number, String }; vm.createContext(c); vm.runInContext(read('js/chick-art.js'), c); return c.window.ChickArt; })();
-function nodeLoad(src) { const mod = { exports: {} }; const c = { module: mod, console, Math, JSON, Object, Array, Number, String, Set, Map, Infinity, NaN, isFinite, parseFloat }; vm.createContext(c); vm.runInContext(src, c); return mod.exports; }
+const PEL = (() => { const c = { window: {}, console, Math, JSON, Object, Array, Number, String }; vm.createContext(c); vm.runInContext(read('js/pelican-art.js'), c); return c.window.PelicanArt; })();   // 鵜鶘的引擎資料(js/pelican-art.js)
+const MASCOT = read('js/pet-mascot.js');
+function nodeLoad(src) { const mod = { exports: {} }; const c = { module: mod, require: () => mod.exports, console, Math, JSON, Object, Array, Number, String, Set, Map, Infinity, NaN, isFinite, parseFloat }; vm.createContext(c); vm.runInContext(src, c); return mod.exports; }
 let Z = null;
 try { Z = nodeLoad(ZONES); } catch (e) { Z = null; }
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -60,20 +67,23 @@ function sized(src, size) {
   const n = size || 48;
   return src.replace(SIZES_RE, (m, land) => 'sizes: Object.freeze({ app: ' + n + ', ' + (land ? 'appLand: ' + n + ', ' : '') + 'web: ' + n + ', wide: ' + (/wide: \d/.test(m) ? n : 'Object.freeze([[0, ' + n + ']].map(Object.freeze))') + ' })');   // 分段表的版本:每個寬度都是 n
 }
+/* 鵜鶘電腦版到處走的寬(CFG.pelWide 分段表):pelSize 是數字時每個寬度都是它(量「再大一級」用);沒給照檔案 */
+const PEL_RE = /pelWide: Object\.freeze\(\[\[[\d, \[\]]*\]\]\.map\(Object\.freeze\)\)/;
+const pelSized = (src, n) => (src && n > 0 ? src.replace(PEL_RE, 'pelWide: Object.freeze([[0, ' + n + ']].map(Object.freeze))') : src);
 /* o:{ src, zones(載入 js/pet-roam-zones.js), W, H, page, app, docH, seed, startX, build(add) 建頁面, ui:{ mood, hungry, roam, reduced }, size, bar }
    W 是視窗寬(innerWidth);bar 是捲軸寬(預設 0),版面寬(clientWidth、st.W)是 W - bar。Windows 的 Chrome 頁面捲得動時捲軸 15 px(10/23 實測) */
 function sim(o) {
   const st = { t: 0, scrollY: 0, W: o.W - (o.bar || 0), bar: o.bar || 0, H: o.H, qsaStar: 0, rects: 0 };
   const timers = []; let tid = 0, rafs = [];
   const rnd = mulberry(o.seed || 1);
-  const docOn = {}, winOn = {}, muts = [], ios = [];
-  let layer = null, tabbar = null;
+  const docOn = {}, winOn = {}, muts = [], ios = [], ioSeen = [], ioOff = [];   // ioSeen:交給 IntersectionObserver 看的元素;ioOff:不再看的(unobserve)
+  let layer = null, tabbar = null, btn = null;
   class El {
     constructor(tag, x) {
       x = x || {};
       this.tagName = tag.toUpperCase(); this.id = x.id || ''; this.attrs = Object.assign({}, x.attrs || {}); this._cls = (x.cls || '').split(/\s+/).filter(Boolean);
       this.cs = Object.assign({}, CS0, x.style || {}); this.box = x.box || null; this.fixed = !!x.fixed; this.texts = (x.texts || []).map((r) => ({ nodeType: 3, nodeValue: '字', r })); this.pseudo = x.pseudo || null;
-      this.kids = []; this.parentElement = null; this.hidden = false; this.inert = false; this.on = {}; this.isConnected = true; this.isContentEditable = false;
+      this.nodeType = 1; this.kids = []; this.parentElement = null; this.hidden = false; this.inert = false; this.on = {}; this.isConnected = true; this.isContentEditable = false;
       const vars = this.vars = {};
       this.style = {}; Object.defineProperty(this.style, 'setProperty', { value: (k, v) => { vars[k] = String(v); } });   // css 變數(--pet2-w、--pet2-h)記在 vars
       const self = this;
@@ -149,35 +159,47 @@ function sim(o) {
     getSelection: () => ({ isCollapsed: !st.sel, rangeCount: st.sel ? 1 : 0, getRangeAt: () => ({ getBoundingClientRect: () => RECT(st.sel[0], st.sel[1], st.sel[2], st.sel[3]) }) }),
     sessionStorage: { getItem: () => (o.startX === undefined ? null : String(o.startX)), setItem() {} },   // startX:上一頁記下的 x(小雞從地面的這裡開始)
     MutationObserver: class { constructor(cb) { this.cb = cb; muts.push(this); } observe(t) { this.t = t; } },
-    IntersectionObserver: class { constructor(cb) { ios.push(cb); } observe() {} },
+    IntersectionObserver: class { constructor(cb) { ios.push(cb); } observe(e) { ioSeen.push(e); } unobserve(e) { ioOff.push(e); } },
   };
   win.clearInterval = win.clearTimeout;
   const ui = Object.assign({ mood: 'idle', hungry: false, roam: true, reduced: false }, o.ui || {});
   const subs = [];
-  const view = () => ({ on: true, status: { hungry: ui.hungry }, roam: ui.roam });
+  if (o.mascot && !ui.mascot) ui.mascot = o.mascot.kind || 'pelican';
+  const view = () => Object.assign({ on: true, status: { hungry: ui.hungry }, roam: ui.roam }, o.mascot && o.mascot.flag ? { mascot: ui.mascot } : {});   // 開關開時 view 多 mascot(js/pet-store.js)
   win.PET_UI = { reduced: ui.reduced, mood: () => ui.mood, label: () => '小黃', view, onChange: (f) => { subs.push(f); f(view(), {}); }, openSheet() {} };
   const liveT = new Set();   // 還在跑的引擎計時器(換大小重開引擎時,舊的不能再被叫醒)
-  const anim = { pose: 'idle', shown: null, sizes: [], ticks: 0, get live() { return liveT.size; } };   // sizes:每次開引擎的大小(換模式時重開);ticks:引擎的計時器跑了幾拍(靜止的小雞不該跑);live:同時在跑的引擎計時器
-  win.ChickArt = Object.assign({}, ART, {
+  const anim = { pose: 'idle', shown: null, sizes: [], opts: [], ticks: 0, art: null, arts: [], log: o.log ? [] : null, get live() { return liveT.size; } };   // sizes:每次開引擎的大小(換模式時重開);ticks:引擎的計時器跑了幾拍(靜止的小雞不該跑);live:同時在跑的引擎計時器;art、arts:引擎畫哪一隻
+  const curX = () => { const m = /translate\(([-\d.]+)px/.exec((btn && btn.style.transform) || ''); return m ? +m[1] : NaN; };
+  /* 假引擎:格數、fps、travel 照真的那一隻(REAL),不畫圖 */
+  const fakeArt = (REAL, name) => Object.assign({}, REAL, {
     animate(cv, opt) {
-      anim.sizes.push(opt.size);
+      anim.sizes.push(opt.size); anim.art = name; anim.arts.push(name); anim.opts.push(opt);
       let pose = opt.pose || 'idle', i = 0, timer = 0;
-      const seqOf = (p) => { const s = []; ART.holds(p).forEach((h, k) => { for (let j = 0; j < h; j++) s.push(k); }); return s; };
+      const seqOf = (p) => { const s = []; REAL.holds(p).forEach((h, k) => { for (let j = 0; j < h; j++) s.push(k); }); return s; };
       let seq = seqOf(pose);
-      const tick = () => { anim.ticks++; const k = seq[i % seq.length]; anim.shown = pose; opt.onTick({ pose, frame: k, tick: i, travel: (ART.travel[pose] || 0) * opt.size / ART.metrics.width }); i++; };
+      const tick = () => {   // log:[這一拍的姿勢, travel, 前 x, 後 x, 哪一隻, 這一拍裡面又跑了一拍(onTick 裡換姿勢), 之後畫布的 transform]
+        anim.ticks++; const k = seq[i % seq.length], x0 = anim.log ? curX() : 0, n0 = anim.ticks, t = { pose, frame: k, tick: i, travel: (REAL.travel[pose] || 0) * opt.size / REAL.metrics.width };
+        anim.shown = pose; opt.onTick(t); if (anim.log) anim.log.push([t.pose, t.travel, x0, curX(), name, anim.ticks !== n0, (btn && btn.kids[0].style.transform) || '']); i++;
+      };
       const stop = () => { if (timer) { win.clearTimeout(timer); liveT.delete(timer); } timer = 0; };
-      const start = () => { stop(); timer = win.setInterval(tick, 1000 / (ART.fps[pose] || 8)); liveT.add(timer); tick(); };
+      const start = () => { stop(); timer = win.setInterval(tick, 1000 / (REAL.fps[pose] || 8)); liveT.add(timer); tick(); };
       const a = { setPose(p) { pose = p; anim.pose = p; seq = seqOf(p); i = 0; start(); }, setFps() {}, show(k, v, p) { if (p) { pose = p; anim.pose = p; } anim.shown = pose; stop(); }, stop, get pose() { return pose; } };
       start();
       return a;
     },
   });
+  win.ChickArt = fakeArt(ART, 'ChickArt');
   win.window = win;
   vm.createContext(win);
+  if (o.mascot) {   // 鵜鶘:開關、假的 PelicanArt(o.mascot.art 可以換掉幾個欄位,例如拿掉飛行組)、js/pet-mascot.js
+    win.PET_PELICAN = o.mascot.flag === true;
+    if (o.mascot.art !== false) win.PelicanArt = Object.assign(fakeArt(PEL, 'PelicanArt'), o.mascot.art || {});
+    vm.runInContext(MASCOT, win, { filename: 'pet-mascot.js' });
+  }
   if (o.zones) vm.runInContext(o.zones, win, { filename: 'pet-roam-zones.js' });
-  vm.runInContext(sized(o.src, o.size), win, { filename: 'pet-roam2.js' });
+  vm.runInContext(pelSized(sized(o.src, o.size), o.pelSize), win, { filename: 'pet-roam2.js' });
   layer = html.all().find((e) => e.tagName === 'DIV' && e.classList.contains('pet-roam2')) || null;
-  const btn = layer && layer.kids[0], cv = btn && btn.kids[0];
+  btn = layer && layer.kids[0]; const cv = btn && btn.kids[0];
   function step(ms) {
     const end = st.t + ms;
     while (st.t < end) {
@@ -203,7 +225,8 @@ function sim(o) {
   /* 小雞框現在的大小:新版的 state 有 size、boxH;舊版(f94cec7)沒有,是 48×51 */
   function liveBox() { const s = win.PET_ROAM2 && win.PET_ROAM2.state; return s && s.size ? { w: s.size, h: s.boxH } : { w: S, h: BOXH }; }
   const box = () => { const [x, y] = ty(); const r = layer.getBoundingClientRect(), z = liveBox(); return { l: x, t: r.top + y, r: x + z.w, b: r.top + y + z.h }; };
-  const api = { st, add, win, doc, html, body, page, layer, btn, cv, anim, ui, step, fireWin, fireDoc, change, muts, ios, box, liveBox, ty, R: () => win.PET_ROAM2 && win.PET_ROAM2.state,
+  const setMascot = (k) => { ui.mascot = k; change({}); };   // 「我的」換主角(pet:change → pet-ui 通知)
+  const api = { st, add, win, doc, html, body, page, layer, btn, cv, anim, ui, step, fireWin, fireDoc, change, setMascot, muts, ios, ioSeen, ioOff, box, liveBox, ty, pending: () => timers.length, R: () => win.PET_ROAM2 && win.PET_ROAM2.state,
     scroll(y) { st.scrollY = y; fireWin('scroll'); }, resize(W, H, bar) { if (bar !== undefined) st.bar = bar; st.W = W - st.bar; if (H) st.H = H; fireWin('resize'); },   // W:視窗寬;bar 沒給時捲軸不變
     tappable: () => !['is-move', 'is-fly', 'is-scroll', 'is-pass', 'is-faded', 'is-init', 'is-off'].some((c) => layer.classList.contains(c)) && !layer.hidden,
     trace: () => btn.style.transform + '|' + (cv.style.transform || '') + '|' + layer.className + '|' + anim.pose + '|' + anim.shown + '|' + btn.className };
@@ -340,4 +363,4 @@ function wanderRun(o) {
 }
 const median = (a) => { const b = a.slice().sort((p, q) => p - q); return b.length ? b[Math.floor(b.length / 2)] : NaN; };
 
-module.exports = { REPO, read, ROAM, ZONES, ART, nodeLoad, Z, mulberry, S, BOXH, ob, hitBox, RECT, CS0, WHITE, sim, sized, learnPage, supported, obstaclesNow, wideSim, site, wanderRun, median, MARK };
+module.exports = { REPO, read, ROAM, ROAM_ONLY, ZONES, ART, PEL, nodeLoad, Z, mulberry, S, BOXH, ob, hitBox, RECT, CS0, WHITE, sim, sized, learnPage, supported, obstaclesNow, wideSim, site, wanderRun, median, MARK };

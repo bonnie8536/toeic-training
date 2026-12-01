@@ -1,0 +1,172 @@
+{
+ "_說明": "舊 6 姿勢(c9c0366 版 pelican-art.js)每格的指紋:sha1 前 16 碼,內容是 變體 0/1 × 大小 52/62/80/96/112/120/160/200/300 × 種子 沒給/7/3 的 drawFrame 呼叫序列接起來。重做:node tools/test_pelican_art.js --baseline <c9c0366 版 pelican-art.js>",
+ "metrics": {
+  "width": 300,
+  "height": 280,
+  "ground": 258
+ },
+ "poses": {
+  "idle": {
+   "frames": 8,
+   "holds": [
+    3,
+    1,
+    2,
+    1,
+    1,
+    2,
+    1,
+    1
+   ],
+   "calm": 0,
+   "fps": 5,
+   "hashes": [
+    "23b48daf3a4b301f",
+    "ebf397d8a7dc9725",
+    "06a4dcbef66c5646",
+    "d3e048f22338552d",
+    "64a33567569ed5b5",
+    "3e475639522d2053",
+    "db6e7e7d3d5b5316",
+    "8e8cfbe758855224"
+   ]
+  },
+  "happy": {
+   "frames": 10,
+   "holds": [
+    1,
+    2,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    2,
+    1
+   ],
+   "calm": 8,
+   "fps": 8,
+   "hashes": [
+    "118de19f8e61c7c2",
+    "be28c6fbe6966795",
+    "39f43284ea7026bd",
+    "7a7d9740422ca4df",
+    "cc8115afead80777",
+    "3be424bc69586266",
+    "cf6ee5333e87d012",
+    "f2afdb4a5569f6e6",
+    "280b1ca28112025b",
+    "8de0b3bc5d87042d"
+   ]
+  },
+  "oops": {
+   "frames": 9,
+   "holds": [
+    1,
+    1,
+    2,
+    1,
+    1,
+    2,
+    1,
+    3,
+    1
+   ],
+   "calm": 2,
+   "fps": 4,
+   "hashes": [
+    "5df2d30502702f29",
+    "8da089487734d63f",
+    "c32ca126385ff85c",
+    "8d0ad58155db4c9b",
+    "6dc6becc8c76ec2b",
+    "5692dcea6cdfebbc",
+    "0efeb5c0f7b453f2",
+    "2e5fde2a3957a6eb",
+    "22322a0bd9dbf39b"
+   ]
+  },
+  "read": {
+   "frames": 8,
+   "holds": [
+    2,
+    1,
+    2,
+    2,
+    1,
+    1,
+    1,
+    2
+   ],
+   "calm": 0,
+   "fps": 4,
+   "hashes": [
+    "8884014ef416ab62",
+    "549db155bf4b3f77",
+    "1c4c053ccf4643af",
+    "aea98e7c0a2b8d0a",
+    "3d049faf9b9a5409",
+    "474dd8846618c8f1",
+    "bbc7c15756e06549",
+    "da66e776691ac327"
+   ]
+  },
+  "sleep": {
+   "frames": 7,
+   "holds": [
+    3,
+    1,
+    1,
+    3,
+    1,
+    2,
+    1
+   ],
+   "calm": 3,
+   "fps": 3,
+   "hashes": [
+    "8a2ac3ca5edbbc20",
+    "71f30cb29005e52f",
+    "f35b7b31c81ce82a",
+    "50ce610bf68bd4e2",
+    "543d57b5f394c0e7",
+    "9bd5f375afceaf03",
+    "afb94db6c04c6511"
+   ]
+  },
+  "daydream": {
+   "frames": 12,
+   "holds": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "calm": 0,
+   "fps": 4,
+   "hashes": [
+    "b67b0fadb7c6243e",
+    "30a252630bdb1a0e",
+    "e98cbf807f822a4e",
+    "549e739a5887c943",
+    "a0227acfab958635",
+    "4e3f4976505454dd",
+    "412a10b4ede1d63d",
+    "f5a3636d9837992b",
+    "90f137e01af0c9f1",
+    "a8ddd88925cefe49",
+    "5de6773082649ba8",
+    "4572dcb7d2555c88"
+   ]
+  }
+ }
+}

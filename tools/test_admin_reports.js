@@ -152,6 +152,26 @@ T['最近活動:只有回報沒有其他練習的學生,不在本週動態、最
   const today = iso(NOW).slice(0, 10);
   return { ok: !text.includes('本週動態（近 7 天）：') && cells[1] === old.slice(0, 10) && cells[1] !== today && !text.includes('只回報：'), detail: J(cells.slice(0, 2)) };
 };
+/* 資料安全審查(low):換寵物的吉祥物(mascot,js/pet-store.js setMascot)只是偏好,跟回報一樣不算「最近活動」 */
+T['最近活動:只換了吉祥物(鵜鶘/小雞)沒有練習的學生,最近活動與最後同步不是今天、不在本週動態、排在今天有練習的學生後面'] = async () => {
+  const old = iso(NOW - 864e5 * 30), yday = iso(NOW - 864e5);
+  const rows = [
+    { user_id: S1, k: '_meta', v: { name: '只換吉祥物', email: 'a@example.com' }, updated_at: old },
+    { user_id: S1, k: 'drill_p5', v: { q1: { ok: true } }, updated_at: old },
+    { user_id: S1, k: 'mascot', v: { k: 'chick', at: NOW }, updated_at: iso(NOW) },
+    { user_id: S2, k: '_meta', v: { name: '有練習', email: 'b@example.com' }, updated_at: old },
+    { user_id: S2, k: 'drill_p5', v: { q1: { ok: false } }, updated_at: yday },
+  ];
+  const A = await open(rows);
+  const text = A.root.textContent;
+  const trs = A.root.find((n) => n.tagName === 'TR').slice(1).map((tr) => tr.children.map((c) => c.textContent));
+  const mine = trs.find((c) => /^只換吉祥物/.test(c[0])) || [];
+  const order = trs.map((c) => (/^只換吉祥物/.test(c[0]) ? 'S1' : /^有練習/.test(c[0]) ? 'S2' : '?')).filter((x, i, a) => x !== a[i - 1]);   // 每人一列主表、一列展開
+  const today = iso(NOW).slice(0, 10), d = new Date(NOW), md = (d.getMonth() + 1) + '/' + d.getDate() + ' ';
+  const ok = mine[1] === old.slice(0, 10) && mine[1] !== today && (mine[0] || '').includes('最後同步 ') && !(mine[0] || '').includes('最後同步 ' + md) && J(order) === J(['S2', 'S1'])
+    && !text.includes('只換吉祥物：') && text.includes('有練習：');
+  return { ok, detail: J({ mine: mine.slice(0, 2), order }) };
+};
 T['淘汰題:回報的題已淘汰,看題目顯示「這題已淘汰」與更正紀錄連結,不丟錯'] = async () => {
   const A = await open(BASE.concat(rep(S1, { 'p5:p5-b2-17': E('wrong_key', '', NOW), 'p7:p7-b4-2:1': E('typo', '', NOW - 10) })));
   const out = [];

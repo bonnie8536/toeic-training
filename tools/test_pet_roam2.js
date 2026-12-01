@@ -1,10 +1,11 @@
 /* 小雞第二階段:整頁跑(js/pet-roam2.js)。
    用法:node tools/test_pet_roam2.js
    - util 的純計算:freeSpans(可點的東西間隔 8 px、文字圖片卡片 4 px、整排沒空位)、sideColumns(兩側空白 80 px 門檻)、
-     leanFor(最多 11 度、中段最斜、頭尾 0、60 px 以下照比例)、flyFrames(照 ChickArt.flyPlan、2.5 秒上限、飛不到就不去)。
+     leanFor(最多 11 度、中段最斜、頭尾 0、60 px 以下照比例)、flyFrames(照傳進來的 flyPlan、2.5 秒上限、飛不到就不去;沒傳 plan 不飛)。
    - obstaclesOf 配一個很小的假 DOM:可以點的東西、計算後 cursor: pointer、文字、圖片、卡片、略過自己那一層。
    - 原始碼檢查:不讀寫 localStorage、不碰 PET_STORE、不讀網址參數、sessionStorage 只用 pet_roam_x、設定集中在一個凍結的物件。
    - 開機:缺 PET_UI 或舊版引擎、頁面上已經有舊的 .pet-roam 時什麼都不做;App 模式放在分頁列前面,DOM 照契約。
+     有 PET_MASCOT 時看 canRoam(不看 version):canRoam 假什麼都不做;canFly 假不試飛。鵜鶘的部分在 tools/test_pet_roam_pelican.js。
    瀏覽器裡的行為(地面高度、站點、點擊穿過、淡出)由 scratchpad 的 Chrome 檢查看,不進 repo。 */
 const fs = require('fs');
 const vm = require('vm');
@@ -22,13 +23,13 @@ function eq(a, b, name) { ok(JSON.stringify(a) === JSON.stringify(b), name, { go
 const near = (a, b, e) => Math.abs(a - b) <= (e || 1e-9);
 
 /* ---------- 載入 ---------- */
-let SRC = '';
-try { SRC = fs.readFileSync(FILE, 'utf8'); } catch (e) { SRC = ''; }
+let SRC = '', ONLY = '';   // 數字和純計算拆到 js/pet-roam2-util.js(2026-11-24):SRC 是兩個檔接起來(util 在前),ONLY 是 pet-roam2.js 單獨那份
+try { ONLY = fs.readFileSync(FILE, 'utf8'); SRC = fs.readFileSync(path.join(REPO, 'js/pet-roam2-util.js'), 'utf8') + '\n' + ONLY; } catch (e) { SRC = ''; }
 ok(SRC.length > 0, 'js/pet-roam2.js 存在');
 
 function loadUtil() {
   const mod = { exports: {} };
-  const ctx = { module: mod, console, Math, JSON, Object, Array, Number, String, Set, Map, Infinity, NaN, isFinite, parseFloat };
+  const ctx = { module: mod, require: () => mod.exports, console, Math, JSON, Object, Array, Number, String, Set, Map, Infinity, NaN, isFinite, parseFloat };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: 'pet-roam2.js' });
   return mod.exports;
@@ -37,6 +38,13 @@ let U = null, CFG = null;
 try { const m = loadUtil(); U = m.util || null; CFG = m.CFG || null; } catch (e) { console.log('載入失敗:', e.message); }
 ok(!!U, 'node 拿得到 util');
 
+/* 鵜鶘的引擎資料(js/pelican-art.js) */
+function loadPel() {
+  const ctx = { window: {}, console, Math, JSON, Object, Array, Number, String };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(REPO, 'js/pelican-art.js'), 'utf8'), ctx);
+  return ctx.window.PelicanArt;
+}
 /* 引擎的 flyPlan(從 js/chick-art.js 載入,不用自己抄一份) */
 function loadPlan() {
   const ctx = { window: {}, console, Math, JSON, Object, Array, Number, String };
@@ -60,6 +68,8 @@ run('設定', () => {
   eq([CFG.scrollIdle, CFG.mutThrottle, CFG.fade], [150, 250, 200], '捲動停 150、節流 250、淡出 200 毫秒');
   eq([CFG.flyMax, CFG.fallMax, CFG.leanMax, CFG.leanFull], [2.5, 1.2, 11, 60], '飛 2.5 秒、落 1.2 秒、斜 11 度、60 px');
   eq([CFG.sizes, CFG.padI, CFG.padO, CFG.gap, CFG.webLift], [{ app: 96, appLand: 64, web: 96, wide: [[1440, 110], [1344, 94], [1328, 86], [1312, 78], [1296, 70], [0, 62]] }, 8, 4, 16, 4], '尺寸(每種模式一個,2026-10-23 約 2 倍;App 手機橫放 64;電腦版到處走照視窗寬分段)與間隔;兩側空白的門檻照大小算(tools/test_pet_roam_size.js)');
+  eq(CFG.pelWide, [[1440, 138], [1389, 118], [1369, 108], [1349, 98], [1329, 88], [0, 78]], '鵜鶘電腦版到處走的寬(2026-11-24 照 tools/test_pet_roam_size.js 的量法重量)');
+  ok(Object.isFrozen(CFG.pelWide) && CFG.pelWide.every((b) => Object.isFrozen(b)), '鵜鶘那張表也凍結');
 });
 
 /* ---------- freeSpans ---------- */
@@ -144,6 +154,9 @@ run('flyFrames', () => {
   ok(FF(CFG.maxRise + 1, PLAN) === null, '超過 2.5 秒飛不到:不去', CFG.maxRise);
   ok(CFG.maxRise >= 700, '從分頁列飛到標題(手機約 620 px)飛得到', CFG.maxRise);
   ok(FF(400, PLAN).n === 30 && FF(160, PLAN).n === 12, '每秒 160 px 的節奏,1 到 2.5 秒');
+  ok(FF(600) === null && FF(600, null) === null && FF(600, []) === null, '沒傳 plan(或空的):不飛,不再自己去拿 ChickArt 的(步驟 4 起一定要傳)');
+  const PP = loadPel().flyPlan, fp = FF(600, PP);
+  ok(!!fp && near(fp.cum[fp.n], -600, 1e-6) && fp.frames.every((f, i) => f[0] === PP[i % PP.length][0]), '鵜鶘的 flyPlan(15 拍):一樣剛好飛到、格號照它的', fp && fp.n);
 });
 
 /* ---------- 量障礙,配很小的假 DOM ---------- */
@@ -239,8 +252,8 @@ run('原始碼', () => {
   ok(!/forceFly|forceFail|__roamProto|roamProtoCfg/.test(code), '沒有原型的測試入口');
   const rest = code.replace(/const CFG = Object\.freeze\(\{[\s\S]*?\}\);/, '');
   ok(!/(flyChance|failChance|flyAfter|perchMin|perchMax|failEvery)\s*[:=]/.test(rest) && /CFG\.flyChance/.test(rest) && /CFG\.failChance/.test(rest), '機率和時間只寫在設定物件裡');
-  const lines = SRC.split('\n').length;
-  ok(lines <= 800, '800 行以內', lines);
+  const lines = SRC.split('\n').length, only = ONLY.split('\n').length;
+  ok(only <= 800, 'pet-roam2.js 800 行以內(拆出 pet-roam2-util.js 以後;步驟 4 接鵜鶘多了約 40 行)', only);
   console.log('  js/pet-roam2.js:' + lines + ' 行,' + Buffer.byteLength(SRC, 'utf8') + ' bytes');
 });
 
@@ -339,13 +352,14 @@ function fakeBrowser(o) {
     win.PET_UI = { reduced: false, mood: () => 'idle', label: () => '小黃 · 連續 5 天', view: () => ({ on: true, status: { hungry: false } }),
       onChange: (f) => { subs.push(f); f({ on: true, status: { hungry: false }, roam: true }, {}); }, openSheet() {} };
   }
+  if (o.pm) win.PET_MASCOT = o.pm;   // 假的 js/pet-mascot.js(只給 canRoam、canFly 這些)
   if (o.art !== false) {
     win.ChickArt = { version: o.artVersion || 5, metrics: { width: 240, height: 280, ground: 254 }, calm: { idle: 1 }, fps: {}, holds: () => [1], flyPlan: PLAN,
       animate: () => ({ pose: 'idle', setPose(p) { this.pose = p; anim.poses.push(p); }, setFps() {}, show(k, v, p) { anim.shows++; anim.shown = p; }, stop() { anim.stops++; } }) };
   }
   win.window = win;
   vm.createContext(win);
-  vm.runInContext(SRC, win, { filename: 'pet-roam2.js' });
+  vm.runInContext(o.noUtil ? ONLY : SRC, win, { filename: 'pet-roam2.js' });   // noUtil:只載 pet-roam2.js,沒載 pet-roam2-util.js
   const runRaf = (t) => { const l = rafs.splice(0); l.forEach((f) => f(t === undefined ? 0 : t)); };
   const fire = (t, detail) => (winOn[t] || []).forEach((f) => f({ type: t, detail }));
   const change = (v, ev) => subs.forEach((f) => f(v, ev || {}));
@@ -357,6 +371,12 @@ run('開機', () => {
   ok(!none.win.PET_ROAM2 && !none.html.classList.contains('pet-roam2') && !none.all.some((e) => e.classList.contains('pet-roam2')), '沒有 PET_UI:什麼都不做');
   const v4 = fakeBrowser({ artVersion: 4, page: 'index.html' });
   ok(!v4.win.PET_ROAM2 && !v4.html.classList.contains('has-pet'), '引擎是第四版:什麼都不做');
+  /* 有 js/pet-mascot.js:看姿勢與欄位(canRoam),不看 version */
+  const pm = (roam, fly) => ({ on: false, canRoam: () => roam, canFly: () => fly, look: () => { throw new Error('開關關著不該問'); } });
+  const noRoam = fakeBrowser({ page: 'index.html', pm: pm(false, false) });
+  ok(!noRoam.win.PET_ROAM2 && !noRoam.html.classList.contains('has-pet'), '有 PET_MASCOT、canRoam 假:什麼都不做');
+  const v4ok = fakeBrowser({ artVersion: 4, page: 'index.html', pm: pm(true, true) });
+  ok(!!v4ok.win.PET_ROAM2 && v4ok.html.classList.contains('has-pet'), '有 PET_MASCOT、canRoam 真:不看 version(第四版也走)');
   const old = fakeBrowser({ old: true, tabbar: true, htmlClass: ['app-shell', 'has-tabbar', 'is-tab-root'], page: 'index.html' });
   ok(!old.win.PET_ROAM2 && !old.all.some((e) => e.classList.contains('pet-roam2')), '已經有舊的 .pet-roam:什麼都不做');
   const prac = fakeBrowser({ page: 'grammar.html' });
@@ -367,6 +387,10 @@ run('開機', () => {
   const app = fakeBrowser({ tabbar: true, htmlClass: ['app-shell', 'has-tabbar', 'is-tab-root'], page: 'learn.html' });
   const layer = app.body.kids.find((e) => e.classList.contains('pet-roam2'));
   ok(!!layer, 'App 模式:放了一層');
+  /* 拆檔(2026-11-24):數字和純計算在 js/pet-roam2-util.js;新舊檔混著跑(service worker 換版中)時沒載到它,什麼都不做、不丟錯 */
+  const nu = fakeBrowser({ noUtil: true, tabbar: true, htmlClass: ['app-shell', 'has-tabbar', 'is-tab-root'], page: 'learn.html' });
+  ok(!nu.win.PET_ROAM2 && !nu.win.PET_ROAM && !nu.win.PET_ROAM2_UTIL && !nu.html.classList.contains('pet-roam2') && !nu.all.some((e) => e.classList.contains('pet-roam2')), '沒載 pet-roam2-util.js:什麼都不做、不丟錯');
+  ok(!!app.win.PET_ROAM2_UTIL && app.win.PET_ROAM2_UTIL.util && app.win.PET_ROAM2_UTIL.CFG && Object.isFrozen(app.win.PET_ROAM2_UTIL), '載了 pet-roam2-util.js:window.PET_ROAM2_UTIL 有 util、CFG(凍結)');
   if (layer) {
     ok(app.body.kids.indexOf(layer) === app.body.kids.indexOf(app.tabbar) - 1, '放在分頁列前面');
     ok(layer.classList.contains('is-ground') && !layer.getAttribute('role') && !layer.getAttribute('aria-label'), '外層:地面、沒有角色和文字');
@@ -479,7 +503,7 @@ function roamPage(page, o) {
     getBoundingClientRect: () => rectOf(64, 54, 375, 150) };
   const qsa = (s) => (s === '.pet-card' ? [card] : s === 'main h1' ? [h1] : []);
   const app = !o.web;
-  const P = fakeBrowser(Object.assign({ page, clock, timers: true, qsa, random: o.random === undefined ? 0.99 : o.random }, app ?{ tabbar: true, bar: { shown: true }, htmlClass: ['app-shell', 'has-tabbar', 'is-tab-root'] } : {}));
+  const P = fakeBrowser(Object.assign({ page, clock, timers: true, qsa, random: o.random === undefined ? 0.99 : o.random, pm: o.pm }, app ?{ tabbar: true, bar: { shown: true }, htmlClass: ['app-shell', 'has-tabbar', 'is-tab-root'] } : {}));
   if (app) P.tabbar.getBoundingClientRect = () => rectOf(0, 760, 375, 812);
   const btn = P.all.find((e) => e.classList.contains('pet-roam2-btn'));
   const ty = () => { const m = /translate\(([-\d.]+)px,([-\d.]+)px\)/.exec(btn.style.transform || ''); return m ? +m[2] : NaN; };
@@ -503,6 +527,14 @@ run('地面上試飛失敗跳到一半被中止(切到背景、打開面板、�
     ok(mid < -10 && P.ty() === 0 && P.R.state.ground === true, '試飛失敗跳到一半、' + how + ':回來時 y 是 0', { mid, after: P.ty(), state: P.R.state });
     P.at(5000);
     ok(P.ty() === 0, '試飛失敗跳到一半、' + how + ':之後走動也在地面上', P.ty());
+  }
+});
+run('有 PET_MASCOT、canFly 假(例如鵜鶘沒有飛行組):5% 的試飛失敗、30% 的飛上站點都不發生', () => {
+  const pm = { on: false, canRoam: () => true, canFly: () => false };
+  for (const [page, t] of [['index.html', 300], ['learn.html', 9000]]) {
+    const P = roamPage(page, { random: 0.01, pm });
+    for (let k = 0; k <= t; k += 100) P.at(k);
+    ok(P.ty() === 0 && P.R.state.ground === true && P.R.state.flying === false && P.R.state.move === null && P.anim.shown !== 'flop', page + ':一直在地面', { y: P.ty(), s: P.R.state });
   }
 });
 run('從站點撲著翅膀落回地面到一半被中止(切到背景、淡出、打開面板),回來時在地面上,不卡在半空', () => {
@@ -563,6 +595,14 @@ run('點小雞(觸控、滑鼠)留下的焦點沒有焦點框,有小雞的卡片
   ok(K.R.state.faded === false, '鍵盤焦點在小雞上:不淡出', K.R.state);
   K.doc.activeElement = K.body; K.btn.matches = () => false; (K.btn.on.blur || []).forEach((f) => f({}));
   ok(K.R.state.faded === true && K.btn.inert === true, '焦點離開:馬上補淡出,不用等下一次捲動', K.R.state);
+});
+
+run('拆檔:node 真的 require pet-roam2.js 會自己去拿 pet-roam2-util.js', () => {
+  const real = require(FILE), u = require(path.join(REPO, 'js/pet-roam2-util.js'));
+  ok(real.util === u.util && real.CFG === u.CFG, 'pet-roam2.js 匯出的 util、CFG 就是 pet-roam2-util.js 那一份');
+  eq(Object.keys(u).sort(), ['CFG', 'CLICK_UP', 'GAME', 'KEY', 'STATIONS', 'WEB_PAGES', 'util'], 'pet-roam2-util.js 匯出的東西');
+  eq(Object.keys(u.util).sort(), ['clearAt', 'flyFrames', 'freeSpans', 'isClickable', 'isSurface', 'leanFor', 'obstaclesOf', 'samplePoints', 'shown', 'sideColumns', 'sizeFor'], 'util 的函式一個沒少');
+  ok(u.util.flyFrames(100, null) === null && typeof u.util.flyFrames(100, [[1, 0, -20], [2, 0, 10]]).n === 'number', 'flyFrames 一定要傳 plan(步驟 4 起):沒給回 null');
 });
 
 console.log((fail ? 'FAILED' : 'OK') + ' pet-roam2:' + pass + ' 通過,' + fail + ' 失敗');

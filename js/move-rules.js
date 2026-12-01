@@ -13,6 +13,10 @@
      mock_wrong:模擬考答錯的題(js/wrongbook.js,2026-11-18),每題 { c, ok, t },跟錯題本一樣用 pool(同一題留 t 新的)。
      mock_seen:模擬考作答過的題(js/mock.js),{ 題目 key: 交卷時間(毫秒) },pool(同一題取數字大的)。
      q_reports:回報題目(js/report.js),每題 { c, n, t, f },同一題兩邊都有就留 t 新的。
+     mascot:寵物的吉祥物({ k, at },js/pet-store.js setMascot),一個偏好,跟提示次數(tr_pet_hint)一樣用 fillMissing:
+     新網址沒有才放進去,有就留新網址的、不問。不用 single:at 是按的時間,兩邊都選小雞字串也不同,single 會列成要選的、自動搬家也停下來。
+     雲端帳號的搬家暫存區(js/cloud.js takePending)不走 fillMissing:單一值一律比時間(pickSingle),比較新的那一隻贏,沒選上的放進 tr_move_backup_
+     (舊網址離線時才選的小雞比雲端那一列新,搬過來要留著)。平常的同步是一般鍵,上傳不比新舊,後傳上去的贏(js/pet-store.js setMascot 的說明)。
      onboard、self_score、levels:起始程度設定、自填成績、起始程度(js/onboard-data.js),都是整份換掉(single)。
      雲端帳號的搬家暫存區不走這裡的 single:這三個鍵在 js/cloud.js 的合併表上,takeSynced 用 SYNC_MERGE.levels、onboard、selfScore
      (留自己時間欄位較新的那份,levels.history 聯集;tools/test_move_cloud.js)。
@@ -30,7 +34,7 @@
     grammar_done: 'idmap', phonics_done: 'idmap', dlg_heard: 'idmap',
     writing_read: 'idmap', writing_s: 'idmap', writing_b: 'texts', writing_e: 'texts', writing_y: 'texts',
     ear_s: 'idmap', ear_d: 'idmap', ear_mp: 'idmap', ear_n: 'idmap',
-    diag: 'single', ph_slow: 'single', vgame_src: 'single',
+    diag: 'single', ph_slow: 'single', vgame_src: 'single', mascot: 'fillMissing',
     onboard: 'single', self_score: 'single', levels: 'single',
     plan: 'single', pts: 'single', rvq: 'single', tests_v1: 'single',
     fa_v1: 'firstAttempts', placement_v1: 'placementRuns', est_v1: 'estSnap',
@@ -210,9 +214,10 @@
     return { ok: true, keys, accounts, profileIds, device: typeof pack.device === 'string' ? pack.device : '' };
   }
 
-  /* 這個值算不算「有東西」:頁面自己建的空小雞、空陣列、關著的開關都不算 */
+  /* 這個值算不算「有東西」:頁面自己建的空小雞、空陣列、關著的開關都不算;吉祥物是偏好,不算(新網址只有它時不問要不要切換學生檔案) */
   const isPlain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   function meaningful(sub, v) {
+    if (sub === 'mascot') return false;
     if (sub === 'pet') return isPlain(v) && ((isPlain(v.days) && Object.keys(v.days).length > 0) || !!v.name || (Array.isArray(v.met) && v.met.length > 0));
     if (Array.isArray(v)) return v.length > 0;
     if (isPlain(v)) return Object.keys(v).length > 0;
@@ -250,7 +255,8 @@
   /* 這台要搬的資料的指紋:寄出頁準備搬家時算一次存進 tr_move_done,之後舊網址每一頁再算一次,
      不一樣就是搬完之後又有新的進度(在舊網址練習、新網址連不上時、退回期間),要再搬一次,不能直接帶走。
      算進去的:訪客資料、本機學生的資料、學生名單、帳本(tr_unsynced_,還沒上傳的帳號進度)、只在本機的標記(tr_localonly_)。
-     不算的:目前選哪個學生、提示次數、登入資料、搬家自己的紀錄、雲端帳號資料夾(從雲端來的,登入在新網址就回來)。
+     不算的:目前選哪個學生、提示次數、吉祥物(mascot,偏好:搬完在舊網址換一隻不算新的進度)、登入資料、搬家自己的紀錄、
+     雲端帳號資料夾(從雲端來的,登入在新網址就回來)。
      依鍵名排好,每一項的鍵與原字串都算(FNV-1a 32 位元,加上項數與總長度),同長度的改動也看得出來。只讀。 */
   function fingerprint(ls) {
     const ids = profileIdsOf(ls.getItem('tr_profiles'));
@@ -260,7 +266,7 @@
       if (typeof k !== 'string') continue;
       if (/^tr_unsynced_/.test(k) || LOCAL_ONLY.test(k) || k === 'tr_profiles') { keys.push(k); continue; }
       const c = classify(k, ids);
-      if (c.kind === 'guest' || c.kind === 'profile') keys.push(k);
+      if ((c.kind === 'guest' || c.kind === 'profile') && c.sub !== 'mascot') keys.push(k);
     }
     keys.sort();
     let h = 0x811c9dc5, len = 0;

@@ -970,6 +970,65 @@ T['格式不對的包:算雜湊不會丟錯(收件頁先驗證、再算雜湊)']
   return 'ok';
 };
 
+/* ---------- 寵物換鵜鶘的吉祥物 mascot(js/pet-store.js setMascot) ---------- */
+T['吉祥物 mascot:規則 fillMissing(跟提示次數一樣)、meaningful 為假(只有它不算有東西要搬、新網址只有它不問要不要切換)、有中文標籤;搬家包帶得走,新網址沒有就放進去'] = async () => {
+  assert.equal(R.ruleOf('mascot'), 'fillMissing');
+  assert.equal(R.meaningful('mascot', { k: 'chick', at: 1 }), false);
+  assert.equal(M.labelOf('mascot'), '吉祥物');
+  assert.equal(R.hasData(makeStorage(0, { tr_mascot: J({ k: 'chick', at: 1 }) })), false);
+  const only = packOf({ tr_mascot: J({ k: 'chick', at: 1 }) });
+  assert.equal(only.summary.hasData, false);
+  const { pack, summary } = packOf({ tr_mascot: J({ k: 'chick', at: 1 }), tr_hist: J([histRec(NOW - 1000, 'q1')]) });
+  assert.ok(pack.keys.some((e) => e[0] === 'tr_mascot'));
+  assert.equal(summary.unknown, 0);
+  const ls = makeStorage(0, {});
+  await moveInto(ls, { tr_mascot: J({ k: 'chick', at: 1 }), tr_hist: J([histRec(NOW - 1000, 'q1')]) });
+  assert.deepEqual(JSON.parse(ls.getItem('tr_mascot')), { k: 'chick', at: 1 });
+  return 'ok';
+};
+/* 資料安全審查(low):mascot 的值有 at(按的時間),兩邊都選小雞字串也不同;以前是 single,搬家會列成「吉祥物 兩邊不一樣」要人選,
+   自動搬家也因為有要選的停下來。現在兩邊都有就留新網址的、不列、不算只留一份(js/move-in-page.js autoStop 看 conflicts、dropped) */
+T['吉祥物 mascot 兩邊都有:k 一樣(時間不同)或不一樣,都留新網址的、不寫、不列成要選的、不算只留一份(自動搬家不會停);訪客與本機學生都一樣'] = async () => {
+  const cases = [
+    ['k 一樣、時間不同', { k: 'chick', at: 5 }, { k: 'chick', at: 9 }],
+    ['k 不一樣', { k: 'pelican', at: 5 }, { k: 'chick', at: 9 }],
+    ['舊網址的比較新', { k: 'chick', at: 9 }, { k: 'pelican', at: 5 }],
+  ];
+  const out = [];
+  for (const [name, nv, ov] of cases) {
+    for (const key of ['tr_mascot', 'tr_upabc123_mascot']) {
+      const prof = key === 'tr_mascot' ? {} : { tr_profiles: J([{ id: 'pabc123', name: '小明' }]) };
+      const ls = makeStorage(0, Object.assign({ [key]: J(nv), tr_hist: J([histRec(NOW - 2 * DAY, 'n1')]) }, prof));
+      const v = R.validate(packOf(Object.assign({ [key]: J(ov), tr_hist: J([histRec(NOW - DAY, 'o1')]) }, prof)).pack, NOW);
+      const p = M.plan(v, tgt(ls), ctxFor(ls));
+      assert.deepEqual(p.conflicts, [], name + ' ' + key + ' 不該列成要選的');
+      assert.deepEqual(p.dropped, [], name + ' ' + key);
+      assert.equal(p.writes.some((e) => e[0] === key), false, name + ' ' + key + ' 不該寫');
+      const r = A.apply(ls, p.writes, { now: NOW });
+      assert.ok(r.ok);
+      assert.equal(ls.getItem(key), J(nv), name + ' ' + key + ' 要留新網址的');
+      assert.equal(JSON.parse(ls.getItem('tr_hist')).length, 2);
+      out.push(name + '/' + key);
+    }
+  }
+  /* 新網址那份壞掉了:跟其他鍵一樣列成「讀不懂」問人(不是「兩邊不一樣」) */
+  const ls = makeStorage(0, { tr_mascot: '{bad' });
+  const p = M.plan(R.validate(packOf({ tr_mascot: J({ k: 'chick', at: 1 }), tr_hist: J([histRec(NOW - DAY, 'o1')]) }).pack, NOW), tgt(ls), ctxFor(ls));
+  assert.deepEqual(p.conflicts.map((c) => [c.key, c.why]), [['tr_mascot', 'broken']]);
+  return out.join(' / ');
+};
+T['吉祥物 mascot 不算指紋:搬完在舊網址換吉祥物(訪客、本機學生;沒有變有、換一隻、拿掉)指紋不變,不會被當成有新的進度;練習了照樣看得出來'] = () => {
+  const base = { tr_profiles: J([{ id: 'pabc123', name: '小明' }]), tr_hist: J([histRec(NOW - DAY, 'a')]), tr_upabc123_hist: J([histRec(NOW - DAY, 'b')]) };
+  const f0 = R.fingerprint(makeStorage(0, base));
+  for (const key of ['tr_mascot', 'tr_upabc123_mascot']) {
+    for (const val of [{ k: 'chick', at: 1 }, { k: 'pelican', at: 2 }, { k: 'chick', at: 3 }]) {
+      assert.equal(R.fingerprint(makeStorage(0, Object.assign({ [key]: J(val) }, base))), f0, key + ' ' + J(val));
+    }
+  }
+  assert.equal(R.fingerprint(makeStorage(0, Object.assign({ tr_mascot: J({ k: 'chick', at: 1 }), tr_upabc123_mascot: J({ k: 'pelican', at: 2 }) }, base))), f0);
+  assert.notEqual(R.fingerprint(makeStorage(0, Object.assign({}, base, { tr_mascot: J({ k: 'chick', at: 1 }), tr_hist: J([histRec(NOW, 'c')]) }))), f0, '練習了要看得出來');
+  return f0;
+};
 /* ---------- 課程的鍵 ---------- */
 T['課程的鍵:plan、pts、rvq、tests_v1 與 les_t<期>_<堂> 整份換(single),格式不對的不認'] = () => {
   ['plan', 'pts', 'rvq', 'tests_v1', 'les_t1_01', 'les_t1_24', 'les_t12_03'].forEach((k) => assert.equal(R.ruleOf(k), 'single', k));

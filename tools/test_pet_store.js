@@ -167,6 +167,7 @@ function loadPage(w, opt) {
   ctx.PET_FOOD = opt.food === undefined ? false : opt.food;
   ctx.PET_ROAM_V2 = opt.roam === undefined ? false : opt.roam;
   ctx.PET_FOOD_FROM = opt.from === undefined ? '' : opt.from;
+  ctx.PET_PELICAN = opt.pelican === undefined ? false : opt.pelican;   // 寵物換鵜鶘(吉祥物):沒給就是關著
   if (opt.merged === true) ctx.CLOUD.mergedKeys = Object.freeze(['pet']);
   if (opt.merged === false) delete ctx.CLOUD.mergedKeys;
   if (!SRC.store) throw new Error('js/pet-store.js 還不存在');
@@ -179,7 +180,7 @@ function loadPage(w, opt) {
     async runTimers() { for (let n = 0; n < 6 && timers.size; n++) { const fns = [...timers.values()]; timers.clear(); for (const f of fns) await f(); await tick(); } await tick(); },
     /* 只跑排了 max 毫秒以內的計時器一輪(例如 earn 等雲端的上限;讀雲端 8 秒的逾時、答題後 4 秒的同步不跑) */
     async runShort(max) { const ids = [...timers.keys()].filter(i => delays.get(i) <= max); for (const i of ids) { const f = timers.get(i); timers.delete(i); delays.delete(i); if (f) await f(); } await tick(); },
-    async fire(name) { (listeners[name] || []).forEach(f => f()); await tick(); },
+    async fire(name, ev) { (listeners[name] || []).forEach(f => f(ev)); await tick(); },
     answer(m, id) { w.clock.t += 10000; ctx.__api.logAttempt(m, id, 0, true); },
   };
 }
@@ -1250,8 +1251,10 @@ const scenarios = {
   '49. view():開關都關時鍵跟第 1 步一樣;食物打開多 food、pantry;走動打開多 roamV2、roam': async () => {
     const keysOf = async opt => { const w = makeWorld(); cloudRow(w, 'hist', dayHist(TODAY, 3)); const pg = await openLoggedIn(w, opt); return Object.keys(pg.S.view()); };
     const k1 = await keysOf({ step1: true }), k0 = await keysOf({}), kf = await keysOf(FOOD), kr = await keysOf({ roam: true }), kb = await keysOf(Object.assign({ roam: true }, FOOD));
-    return { ok: J(k0) === J(k1) && J(kf) === J(k1.concat(['food', 'pantry'])) && J(kr) === J(k1.concat(['roamV2', 'roam'])) && J(kb) === J(k1.concat(['food', 'pantry', 'roamV2', 'roam'])),
-             detail: J({ k1, k0, kf, kr, kb }) };
+    const kp0 = await keysOf({ pelican: 'true' }), kp = await keysOf(Object.assign({ roam: true, pelican: true }, FOOD));   // 吉祥物:只認 === true,打開時最後多 mascot
+    return { ok: J(k0) === J(k1) && J(kf) === J(k1.concat(['food', 'pantry'])) && J(kr) === J(k1.concat(['roamV2', 'roam'])) && J(kb) === J(k1.concat(['food', 'pantry', 'roamV2', 'roam'])) &&
+               J(kp0) === J(k1) && J(kp) === J(k1.concat(['food', 'pantry', 'roamV2', 'roam', 'mascot'])),
+             detail: J({ k1, k0, kf, kr, kb, kp0, kp }) };
   },
   '50. 走動開關:PET_ROAM_V2 關著時 setRoam 回 off、不寫;打開時寫 roam(v2),view().roam 跟著變;食物關著也一樣': async () => {
     const w0 = makeWorld(); const p0 = await openLoggedIn(w0);
@@ -1358,6 +1361,152 @@ const scenarios = {
   },
   /* 今天這個來源的券是開頁補寫給的地瓜(y_<來源>),掛勾沒有領過。學生重做同一份練習,
      交卷那一刻本機已經有這個來源的券,要回 dup(結束畫面說同一份今天拿過了),不能把補寫那張說成這次新拿到的;資料一個字都不動 */
+  /* ---------- 吉祥物(PET_PELICAN;寵物換鵜鶘) ---------- */
+  '56. 吉祥物開關關:setMascot 回 off、什麼都不寫;view() 沒有 mascot;別的分頁改 mascot 不重畫;mascot 鍵就算在也不讀': async () => {
+    const w = makeWorld(); cloudRow(w, 'hist', dayHist(TODAY, 3)); cloudRow(w, 'mascot', { k: 'chick', at: 5 });
+    const pg = await openLoggedIn(w);
+    const snap = [...Array(w.local.length).keys()].map(i => [w.local.key(i), w.local.getItem(w.local.key(i))]);
+    const r = pg.S.setMascot('chick'); await pg.runTimers();
+    const n0 = w.events.length;
+    await pg.fire('win:storage', { key: PREFIX + 'mascot' });
+    const after = [...Array(w.local.length).keys()].map(i => [w.local.key(i), w.local.getItem(w.local.key(i))]);
+    return { ok: r.ok === false && r.reason === 'off' && J(snap) === J(after) && !('mascot' in pg.S.view()) && w.events.length === n0 && pg.S.pelican === false && !w.upserts.includes('mascot'),
+             detail: J({ r, keys: Object.keys(pg.S.view()), ev: w.events.length - n0 }) };
+  },
+  '57. 吉祥物開:view() 多一個 mascot;沒有鍵、不是物件、k 不認得都當鵜鶘,{ k: chick } 是小雞;只讀不寫回': async () => {
+    const out = [];
+    for (const [raw, want] of [[undefined, 'pelican'], ['"oops"', 'pelican'], ['[1]', 'pelican'], ['null', 'pelican'], ['{"k":"dragon"}', 'pelican'], ['{"k":"pelican","at":3}', 'pelican'], ['{"k":"chick","at":3}', 'chick'], ['not json', 'pelican']]) {
+      const w = makeWorld(); cloudRow(w, 'hist', dayHist(TODAY, 3));
+      const pg = await openLoggedIn(w, { pelican: true });
+      if (raw !== undefined) w.local.setItem(PREFIX + 'mascot', raw);
+      const v = pg.S.view();
+      await pg.runTimers();
+      const still = raw === undefined ? w.local.getItem(PREFIX + 'mascot') === null : w.local.getItem(PREFIX + 'mascot') === raw;
+      out.push({ ok: v.mascot === want && still && !w.upserts.includes('mascot'), d: String(raw) + '→' + v.mascot });
+    }
+    return { ok: out.every(x => x.ok), detail: out.map(x => x.d).join(' / ') };
+  },
+  '58. 吉祥物開:setMascot 只寫 mascot 這一個鍵(本機、帳本、上傳整份值),前後 pet 的原始字串(本機、雲端)相同,其他鍵逐位元組不變;按鵜鶘也寫明確的 { k: pelican }': async () => {
+    const w = makeWorld();
+    cloudRow(w, 'pet', { v: 1, born: '2026-09-20', days: { '2026-09-20': 25 }, met: ['2026-09-20'], name: '小黃', nameAt: 3 });
+    cloudRow(w, 'hist', dayHist(TODAY, 2));
+    const pg = await openLoggedIn(w, { pelican: true });
+    await pg.S.idle(); await pg.runTimers();
+    const pet0 = w.local.getItem(PETKEY), cpet0 = J(cp(w));
+    const keys0 = [...Array(w.local.length).keys()].map(i => w.local.key(i)).filter(k => k !== PREFIX + 'mascot' && k !== LEDGER).sort();
+    const vals0 = J(keys0.map(k => w.local.getItem(k)));
+    const writes = recordPetWrites(w);
+    const ups0 = w.upserts.length, ev0 = w.events.length;
+    w.clock.t += 1000;
+    const t1 = w.clock.t, r = pg.S.setMascot('chick');
+    const led = ledger(w), local1 = w.local.getItem(PREFIX + 'mascot');
+    await pg.runTimers();
+    const row = w.db.find(x => x.user_id === USER.id && x.k === 'mascot'), rowv = J(row && row.v);
+    const r2 = pg.S.setMascot('pelican'); await pg.runTimers();
+    const row2 = w.db.find(x => x.user_id === USER.id && x.k === 'mascot');
+    const keys1 = [...Array(w.local.length).keys()].map(i => w.local.key(i)).filter(k => k !== PREFIX + 'mascot' && k !== LEDGER).sort();
+    const ups = w.upserts.slice(ups0);
+    const ok = r.ok === true && r2.ok === true && led.mascot === t1 && local1 === J({ k: 'chick', at: t1 }) && rowv === J({ k: 'chick', at: t1 }) &&
+      !!row2 && J(row2.v) === J({ k: 'pelican', at: row2.v.at }) && pg.S.view().mascot === 'pelican' &&
+      w.local.getItem(PETKEY) === pet0 && J(cp(w)) === cpet0 && writes.length === 0 && ups.every(k => k === 'mascot') && ups.length === 2 &&
+      J(keys1) === J(keys0) && J(keys1.map(k => w.local.getItem(k))) === vals0 && w.events.slice(ev0).filter(t => t === 'pet:change').length === 2;
+    return { ok, detail: J({ r, r2, led, rowv, row2: row2 && row2.v, ups, petSame: w.local.getItem(PETKEY) === pet0, writes: writes.length }) };
+  },
+  '59. 吉祥物開:擋寫時不寫、回 blocked 或 loggedOut:帳號資料夾還沒灌好(folderReady 為假)、localStorage 寫不進去、別的分頁登出;不認得的值回 bad': async () => {
+    const out = [];
+    const mk = async () => { const w = makeWorld(); cloudRow(w, 'hist', dayHist(TODAY, 3)); const pg = await openLoggedIn(w, { pelican: true }); return { w, pg }; };
+    { const { w, pg } = await mk(); pg.ctx.CLOUD.folderReady = () => false;
+      const r = pg.S.setMascot('chick'); await pg.runTimers();
+      out.push({ ok: r.ok === false && r.reason === 'blocked' && w.local.getItem(PREFIX + 'mascot') === null && !('mascot' in ledger(w)) && pg.S.view().mascot === 'pelican', d: 'folderReady ' + J(r) }); }
+    { const { w, pg } = await mk(); const set0 = w.local.setItem; w.local.setItem = (k, v) => { if (k === PREFIX + 'mascot') throw new Error('QuotaExceeded'); return set0(k, v); };
+      const r = pg.S.setMascot('chick'); await pg.runTimers(); w.local.setItem = set0;
+      out.push({ ok: r.ok === false && r.reason === 'blocked' && w.local.getItem(PREFIX + 'mascot') === null && pg.S.view().mascot === 'pelican', d: '寫不進去 ' + J(r) }); }
+    { const { w, pg } = await mk(); w.local.setItem('tr_current_profile', JSON.stringify(null));
+      const r = pg.S.setMascot('chick'); await pg.runTimers();
+      out.push({ ok: r.ok === false && r.reason === 'loggedOut' && w.local.getItem(PREFIX + 'mascot') === null && !w.upserts.includes('mascot'), d: '登出 ' + J(r) }); }
+    { const { w, pg } = await mk();
+      const rs = ['dragon', '', null, { k: 'chick' }].map(k => pg.S.setMascot(k));
+      out.push({ ok: rs.every(r => r.ok === false && r.reason === 'bad') && w.local.getItem(PREFIX + 'mascot') === null, d: '壞值 ' + J(rs.map(r => r.reason)) }); }
+    return { ok: out.every(x => x.ok), detail: out.map(x => x.d).join(' / ') };
+  },
+  '60. 吉祥物開:訪客寫進 tr_mascot、不上傳;網站沒開雲端時寫進學生資料夾(tr_u<學生>_mascot),兩個學生分開': async () => {
+    const out = [];
+    { const w = makeWorld(); setLocal(w, 'tr_hist', dayHist(TODAY, 3)); w.noSession = true;   // 訪客:supabase-js 沒有登入
+      const pg = loadPage(w, { pelican: true }); await pg.ready;
+      const r = pg.S.setMascot('chick'); await pg.runTimers();
+      out.push({ ok: r.ok && J(JSON.parse(w.local.getItem('tr_mascot'))) === J({ k: 'chick', at: w.clock.t }) && !w.upserts.length && pg.S.view().mascot === 'chick', d: '訪客 ' + J(r) + ' ' + w.local.getItem('tr_mascot') }); }
+    { const w = makeWorld();
+      setLocal(w, 'tr_profiles', [{ id: 'pabc123', name: '小明' }, { id: 'pxyz789', name: '小華' }]); setLocal(w, 'tr_current_profile', J('pabc123'));
+      const pg = loadPage(w, { pelican: true, noCloud: true }); await pg.ready;
+      const r = pg.S.setMascot('chick');
+      setLocal(w, 'tr_current_profile', J('pxyz789'));
+      const pg2 = loadPage(w, { pelican: true, noCloud: true }); await pg2.ready;
+      out.push({ ok: r.ok && JSON.parse(w.local.getItem('tr_upabc123_mascot')).k === 'chick' && w.local.getItem('tr_upxyz789_mascot') === null && pg2.S.view().mascot === 'pelican' && w.local.getItem('tr_mascot') === null,
+                 d: '本機學生 ' + w.local.getItem('tr_upabc123_mascot') + ' / ' + pg2.S.view().mascot }); }
+    return { ok: out.every(x => x.ok), detail: out.map(x => x.d).join(' / ') };
+  },
+  '61. 吉祥物開:別的分頁換了吉祥物(storage 事件,mascot 那個鍵)就送 pet:change 讓畫面重畫,不寫;其他不相干的鍵不送': async () => {
+    const w = makeWorld(); cloudRow(w, 'hist', dayHist(TODAY, 3));
+    const pg = await openLoggedIn(w, { pelican: true });
+    const writes = recordPetWrites(w), n0 = w.events.length;
+    await pg.fire('win:storage', { key: PREFIX + 'mascot' });
+    const n1 = w.events.length;
+    await pg.fire('win:storage', { key: PREFIX + 'drill_p5' });
+    return { ok: n1 - n0 === 1 && w.events[n1 - 1] === 'pet:change' && w.events.length === n1 && writes.length === 0, detail: J({ a: n1 - n0, b: w.events.length - n1 }) };
+  },
+  /* 資料安全審查(low):store.set 的 setItem 失敗被吞掉後照樣 CLOUD.push,上傳讀本機現值(舊的或沒有)、帶新的 updated_at,蓋掉別台的選擇。
+     setMascot 先試寫讀回,寫不進去就回 blocked(畫面照 r.ok 不是 true 說「沒有存到」「再試一次」,tools/test_pet_ui_food.js 的「擋寫」那一項),不記帳、不上傳 */
+  '62. 吉祥物開:localStorage 滿了(setItem 丟 QuotaExceededError)時 setMascot 回 blocked;雲端那一列(值與時間)不動、帳本沒記、沒上傳、本機與畫面維持原本的;別台選過、從沒選過都一樣': async () => {
+    const full = () => { try { return new DOMException('The quota has been exceeded.', 'QuotaExceededError'); } catch (e) { return Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); } };
+    const out = [];
+    for (const other of [{ k: 'chick', at: 5 }, null]) {
+      const w = makeWorld(); cloudRow(w, 'hist', dayHist(TODAY, 3));
+      if (other) cloudRow(w, 'mascot', other, '2026-10-15T08:00:00.000Z');
+      const pg = await openLoggedIn(w, { pelican: true });
+      await pg.S.idle(); await pg.runTimers();
+      const row0 = J(w.db.find(x => x.user_id === USER.id && x.k === 'mascot') || null), local0 = w.local.getItem(PREFIX + 'mascot');
+      const view0 = pg.S.view().mascot, ups0 = w.upserts.length, ev0 = w.events.length;
+      const set0 = w.local.setItem;
+      w.local.setItem = (k, v) => { if (k === PREFIX + 'mascot') throw full(); return set0(k, v); };
+      w.clock.t += 1000;
+      const r = pg.S.setMascot(view0 === 'chick' ? 'pelican' : 'chick');
+      await pg.runTimers(); await pg.S.idle(); await pg.runTimers();
+      w.local.setItem = set0;
+      const row1 = J(w.db.find(x => x.user_id === USER.id && x.k === 'mascot') || null);
+      const ups = w.upserts.slice(ups0);
+      out.push({ ok: r.ok === false && r.reason === 'blocked' && row1 === row0 && !ups.includes('mascot') && !('mascot' in ledger(w)) &&
+        w.local.getItem(PREFIX + 'mascot') === local0 && pg.S.view().mascot === view0 && !w.events.slice(ev0).includes('pet:change'),
+        d: (other ? '別台選過' : '沒選過') + ' ' + J({ r, row0, row1, ups, led: ledger(w), local0, local1: w.local.getItem(PREFIX + 'mascot') }) });
+    }
+    return { ok: out.every(x => x.ok), detail: out.map(x => x.d).join(' / ') };
+  },
+  /* 資料安全審查(low,11/24):新的工作階段在雲端確認登入(CLOUD.ready)以前按吉祥物,以前回 ok、寫進本機,灌資料重載後悄悄變回雲端那一隻
+     (雲端沒有那一列時本機的還會留下來上傳)。現在 CLOUD.ready 之前、這一頁灌完資料要重載(CLOUD.reloading)時回 loading,什麼都不寫 */
+  '63. 吉祥物開:雲端還沒確認登入(CLOUD.ready 之前)與這一頁灌完資料要重載時 setMascot 回 loading,本機、帳本、雲端都不動;重載後的頁面才寫得進去;別台選過、從沒選過都一樣': async () => {
+    const out = [];
+    const rowOf = (w) => w.db.find(x => x.user_id === USER.id && x.k === 'mascot') || null;
+    for (const other of [{ k: 'pelican', at: 5 }, null]) {
+      const w = makeWorld(); cloudRow(w, 'hist', dayHist(TODAY, 3));
+      if (other) cloudRow(w, 'mascot', other, '2026-10-15T08:00:00.000Z');
+      w.local.setItem(SB_KEY, JSON.stringify({ access_token: 'a', expires_at: 1, user: USER }));
+      const row0 = J(rowOf(w));
+      const pg = loadPage(w, { pelican: true });
+      const r0 = pg.S.setMascot('chick');
+      await pg.ready;
+      const r1 = pg.S.setMascot('chick'); await pg.runTimers();
+      const mid = { local: w.local.getItem(PREFIX + 'mascot'), led: 'mascot' in ledger(w), row: J(rowOf(w)), up: w.upserts.includes('mascot'), reloads: w.reloads, reloading: pg.ctx.CLOUD.reloading };
+      const pg2 = loadPage(w, { pelican: true }); await pg2.ready; await pg2.runTimers();
+      const v0 = pg2.S.view().mascot;
+      w.clock.t += 1000;
+      const r2 = pg2.S.setMascot('chick'); await pg2.runTimers(); await pg2.S.idle(); await pg2.runTimers();
+      const row2 = rowOf(w);
+      out.push({ ok: r0.ok === false && r0.reason === 'loading' && r1.ok === false && r1.reason === 'loading' && mid.reloads === 1 && mid.reloading === true &&
+        mid.local === (other ? J(other) : null) && !mid.led && mid.row === row0 && !mid.up && v0 === 'pelican' &&
+        r2.ok === true && !!row2 && row2.v.k === 'chick' && JSON.parse(w.local.getItem(PREFIX + 'mascot')).k === 'chick' && pg2.S.view().mascot === 'chick',
+        d: (other ? '別台選過' : '沒選過') + ' ' + J({ r0, r1, mid, v0, r2, row2: row2 && row2.v }) });
+    }
+    return { ok: out.every(x => x.ok), detail: out.map(x => x.d).join(' / ') };
+  },
   '55. 食物打開:今天補寫給了這個來源的地瓜(y_tq:a1),重做同一份練習回 dup、不說拿到地瓜;一般券的對照也是 dup;券不變': async () => {
     const out = {};
     for (const kind of ['special', 'regular']) {

@@ -1,6 +1,8 @@
 /* 全站給人看的字不再出現「小雞」(2026-11-26 小雞改名「暴衝雞」,指這一類資料與功能的字改用「寵物」)。
    檢查範圍:repo 裡所有追蹤的 .html 與 .js(排除 tools/);
    不算:註解、console.* 與 throw new Error 那一行(給開發者看的,不會顯示給學生)、識別字與檔名(只看字串常值與 html 的文字、屬性)。
+   唯一放行的一處(2026-12-01 鵜鶘當寵物):「我的」吉祥物那一列兩個選項的名稱「鵜鶘」「小雞」,寫在 js/pet-mascot.js 的 WORD 那一行;
+   這個字串只能經 PET_MASCOT.word 用在 js/pet-ui-set.js 的吉祥物那一列(下面另外檢查),其他地方照擋。
    用法:node tools/test_no_chick_text.js */
 'use strict';
 const fs = require('fs');
@@ -8,6 +10,9 @@ const path = require('path');
 const cp = require('child_process');
 const REPO = path.join(__dirname, '..');
 const WORD = '小雞';
+/* 放行的那一處:檔名 + 那一行的原文(整行要一字不差,搬了或改了就不放行) */
+const ALLOW = [['js/pet-mascot.js', "  const WORD = Object.freeze({ pelican: '鵜鶘', chick: '小雞' });"]];
+const allowed = (f, lineText) => ALLOW.some(([af, al]) => af === f && lineText.replace(/\r$/, '').startsWith(al));
 
 const files = cp.execFileSync('git', ['-C', REPO, 'ls-files', '*.html', '*.js'], { encoding: 'utf8' })
   .split(/\r?\n/).filter(f => f && !f.startsWith('tools/'));
@@ -43,7 +48,7 @@ function jsStrings(src) {
   return out;
 }
 
-const hits = [];
+const hits = [], allowSeen = [];
 const lineOf = (src, ln) => src.split('\n')[ln - 1] || '';
 for (const f of files) {
   const src = fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -51,6 +56,7 @@ for (const f of files) {
     for (const s of jsStrings(src)) {
       if (!s.text.includes(WORD)) continue;
       if (/console\.\w+\(|throw new Error\(/.test(lineOf(src, s.line))) continue;
+      if (allowed(f, lineOf(src, s.line)) && s.text === WORD) { allowSeen.push(f + ':' + s.line); continue; }
       hits.push(f + ':' + s.line + '  ' + s.text.slice(0, 40));
     }
   } else {
@@ -66,8 +72,18 @@ T('全站(' + files.length + ' 個 .html、.js)給人看的字串裡沒有「' +
 /* 檢查器自己:認得出字串、略過註解與 console 行 */
 const probe = jsStrings("// 小雞\n/* 小雞 */ var a = '小雞'; var r = /'/; var b = \"x\";\nvar c = `暴衝雞`;");
 T('檢查器自測:只抓到字串常值,不抓註解,正規表示式裡的引號不會吃掉後面', probe.length === 3 && probe[0].text === '小雞' && probe[1].text === 'x' && probe[2].text === '暴衝雞', JSON.stringify(probe));
+/* 放行的那一處真的只有一個字串,而且 PET_MASCOT.word 只用在吉祥物那一列(選項名稱),沒拿去當名字或句子 */
+const pm = fs.readFileSync(path.join(REPO, 'js/pet-mascot.js'), 'utf8'), set = fs.readFileSync(path.join(REPO, 'js/pet-ui-set.js'), 'utf8');
+T('放行只有一處:js/pet-mascot.js 的 WORD 那一行;PET_MASCOT.word 只在 js/pet-ui-set.js 的吉祥物那一列用(選項名稱)',
+  eq1(allowSeen.map((x) => x.split(':')[0]), ['js/pet-mascot.js']) && (set.match(/M\.word\(/g) || []).length === 1 && /M\.KINDS\.map\(\(k\) =>[\s\S]{0,400}M\.word\(k\)/.test(set),
+  JSON.stringify({ allowSeen }));
+function eq1(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+/* 預設名(2026-11-26 站長定):小雞「暴衝雞」、鵜鶘當寵物「衝衝鵜鶘」。只顯示,不寫進資料。
+   js/pet-ui.js 的 DEFAULT_NAME 是沒載到 js/pet-mascot.js(或開關關)時的小雞預設名;有載時照「這次畫的那一隻」用 look().name */
 const ui = fs.readFileSync(path.join(REPO, 'js/pet-ui.js'), 'utf8');
-T('js/pet-ui.js:預設名只有一個來源(DEFAULT_NAME = 暴衝雞),nameOf 用它,輸入框提示也用它', /const DEFAULT_NAME = '暴衝雞'/.test(ui) && /\|\| DEFAULT_NAME; \}/.test(ui) && /placeholder: DEFAULT_NAME/.test(ui) && (ui.match(/'暴衝雞'/g) || []).length === 1);
+T('預設名:js/pet-ui.js 的 DEFAULT_NAME = 暴衝雞(只出現一次);nameOf、輸入框提示、PET_UI.defaultName 都是「這次畫的那隻的預設名,沒有才用 DEFAULT_NAME」;js/pet-mascot.js 的 NAME 是 衝衝鵜鶘、暴衝雞',
+  /const DEFAULT_NAME = '暴衝雞'/.test(ui) && /\|\| L\.name \|\| DEFAULT_NAME; \}/.test(ui) && /placeholder: L\.name \|\| DEFAULT_NAME/.test(ui) && /get defaultName\(\) \{ return L\.name \|\| DEFAULT_NAME; \}/.test(ui)
+  && (ui.match(/'暴衝雞'/g) || []).length === 1 && /const NAME = Object\.freeze\(\{ pelican: '衝衝鵜鶘', chick: '暴衝雞' \}\)/.test(pm));
 const mm = fs.readFileSync(path.join(REPO, 'js/move-merge.js'), 'utf8');
 T('搬家頁項目名稱:pet「寵物」、pet_hint「寵物提示次數」', /pet: '寵物'/.test(mm) && /pet_hint: '寵物提示次數'/.test(mm));
 

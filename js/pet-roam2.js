@@ -8,134 +8,27 @@
    - 有小雞的卡片(.pet-card)在畫面上時,走動那隻原地淡出,畫面上只有一隻;電腦版到處走時改成卡片裡的小雞藏起來(html.pet-roam2-wide,css 畫空的窩),走動那隻不淡出。
    - 減少動態、或學生關掉「小雞在頁面上走動」(view().roam === false):停在地面畫靜止格,不抖,一樣可以點。大小每種模式一個數字(CFG.sizes)。
    - 電腦版到處走:網站模式、寬 1024 以上、有 js/pet-roam-zones.js 時不飛站點,在空地之間一直換地方;走、跳、飛時點擊穿過(is-move),
-     停著才點得到;空地只在捲動停下、視窗大小改變、內容變動時量(最多每秒一次)。App 模式和 1023 以下照上面不變。 */
+     停著才點得到;空地只在捲動停下、視窗大小改變、內容變動時量(最多每秒一次)。App 模式和 1023 以下照上面不變。
+   - 吉祥物(js/pet-mascot.js,PET_PELICAN 開時):走動那隻照學生的選擇畫鵜鶘或小雞(PET_MASCOT.look,鵜鶘缺姿勢時是小雞)。能不能走看 canRoam、能不能飛看 canFly
+     (不會飛:不飛站點、不試飛,電腦版也照 1023 以下在地面走);鵜鶘寬 1.25 倍、一樣高(電腦版到處走另一張表 CFG.pelWide);原圖朝左,往右走才翻;
+     換主角時停掉動作、落回地面、換圖重開引擎。寵物是鵜鶘時,品牌鵜鶘(UI.mascot 畫的 canvas.is-pelican:結算卡、空狀態、首頁大圖、每日完成)在畫面上也原地淡出;
+     電腦版到處走時這樣淡出的話,卡片裡那隻不藏(nest(),不然首頁一直有大圖、整隻寵物看不到)。
+     沒載 pet-mascot.js 或開關關著:一律小雞,行為跟以前逐位元組一樣(tools/test_pet_roam_pelican.js 對 tools/fixtures/pet_roam2_step3.js 比)。 */
 (function (root) {
   'use strict';
-  /* 數字都在這裡(時間是毫秒,flyMax、fallMax、hopDur 是秒) */
-  const CFG = Object.freeze({
-    sizes: Object.freeze({ app: 96, appLand: 64, web: 96, wide: Object.freeze([[1440, 110], [1344, 94], [1328, 86], [1312, 78], [1296, 70], [0, 62]].map(Object.freeze)) }), landH: 500, resizeEnd: 300, tap: Object.freeze({ w: 0.72, h: 0.7, min: 44 }), padI: 8, padO: 4, step: 12, maxPts: 240, turnTicks: 8, gap: 16, webLift: 4,   // sizes:走動那隻的寬,App 分頁列上(手機橫放、視窗高 landH 以下用 appLand)、網站模式 1023 以下、電腦版到處走(以前都是 48;照視窗寬 innerWidth 分段 [下限, 寬]:1440 以上 110、1344 以上 94、1328 以上 86、1312 以上 78、1296 以上 70、其他 62,挑學習、刷題頁兩側還站得下的最大值,最小 62;理由和實測在 tools/test_pet_roam_size.js);resizeEnd:拖動視窗停下多久才換大小;框高照引擎的比例;tap:可以點的範圍佔寬、框高的比例(只有畫出來的小雞那麼大,最小 44)
-    flyChance: 0.3, flyAfter: 4000, perchMin: 8000, perchMax: 20000, perchRetry: 3000, hopMax: 80, hopDur: 0.4,
-    failChance: 0.05, failEvery: 180000, scrollIdle: 150, mutThrottle: 250, fade: 200,
-    flyMax: 2.5, fallMax: 1.2, leanMax: 11, leanFull: 60,
-    maxRise: 880,          // 2.5 秒內飛得到的最大高度:每次下拍最多抬升 flyPlan 的 4 倍
-  });
-  const KEY = 'pet_roam_x';
-  const CLICK_TAGS = new Set(['a', 'button', 'input', 'select', 'textarea', 'label', 'summary', 'details', 'video', 'audio', 'iframe', 'canvas']);
-  const ROLES = new Set(['button', 'link', 'tab', 'checkbox', 'radio', 'switch']);
-  const MEDIA = new Set(['img', 'svg', 'picture', 'video', 'audio', 'iframe', 'canvas', 'progress', 'meter']);
-  const CLICK_UP = 'a[href],button,[role=button],[role=link]';
-  const GAME = '.game-field,.mem-grid,.toast-grid';
-  const WEB_PAGES = ['index.html', 'learn.html', 'warmup.html', 'drill.html', 'review.html', 'me.html'];
-  /* 站點設定表:找不到錨點就當這頁沒有站點 */
-  const STATIONS = {
-    'index.html': [{ sel: '#daily-home', edge: 'top' }],
-    'learn.html': [{ sel: 'main h1', edge: 'right' }], 'warmup.html': [{ sel: 'main h1', edge: 'right' }],
-    'drill.html': [{ sel: 'main h1', edge: 'right' }],
-    'review.html': [{ sel: 'main h1', edge: 'right' }, { sel: '.part-card', edge: 'top' }],
-    'me.html': [{ sel: 'main h1', edge: 'right' }],
-  };
-
-  /* ---------- 純計算(node 測試用 module.exports 拿) ---------- */
-  function alpha(c) { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return 0; const p = m[1].split(',').map(Number); return p.length > 3 ? p[3] : 1; }
-  function shown(s) { return !!s && s.display !== 'none' && s.visibility !== 'hidden' && !(Number(s.opacity) <= 0.05); }
-  /* 可以點的東西,另外看計算後的 cursor: pointer(本站的點擊大多用 addEventListener 綁) */
-  function isClickable(e, s) {
-    if (CLICK_TAGS.has(e.tagName.toLowerCase())) return true;
-    if (e.getAttribute('draggable') === 'true' || ROLES.has(e.getAttribute('role'))) return true;
-    const ce = e.getAttribute('contenteditable'), ti = e.getAttribute('tabindex');
-    if ((ce !== null && ce !== 'false') || (ti !== null && ti.trim() !== '-1')) return true;
-    return !!(e.classList && e.classList.contains('game-field')) || (!!s && s.cursor === 'pointer');
+  const NODE = typeof module === 'object' && module && module.exports, UT = root.PET_ROAM2_UTIL || (NODE ? require('./pet-roam2-util.js') : null);   // 數字和純計算在 js/pet-roam2-util.js
+  if (!UT) { if (!NODE) again(root.document); return; }
+  /* 快取混版(舊的 app-shell.js 沒載 pet-roam2-util.js):同資料夾的 util 和這支檔各補載一次(async=false 照順序跑,第二次帶 data-again 不再補);
+     util 載不到就不動作,跟以前一樣 */
+  function again(doc) {
+    const me = doc && doc.currentScript;
+    if (!me || !me.src || (me.hasAttribute && me.hasAttribute('data-again'))) return;
+    try {
+      [me.src.replace(/[^/]*$/, '') + 'pet-roam2-util.js', me.src].forEach((src, i) => { const s = doc.createElement('script'); s.src = src; s.async = false; if (i) s.setAttribute('data-again', ''); (doc.head || doc.body).appendChild(s); });
+    } catch (e) { /* 不動作 */ }
   }
-  /* 卡片:有自己的底色(跟外層不同)、框線、陰影或背景圖 */
-  function isSurface(s, ps) {
-    const bg = alpha(s.backgroundColor) > 0.05 && (!ps || s.backgroundColor !== ps.backgroundColor);
-    const bd = ['Top', 'Right', 'Bottom', 'Left'].some((k) => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && alpha(s['border' + k + 'Color']) > 0.05);
-    return bg || bd || (!!s.boxShadow && s.boxShadow !== 'none') || (!!s.backgroundImage && s.backgroundImage !== 'none');
-  }
-  /* 取樣點的元素 → 障礙外框 { l, t, r, b, p 間隔, k 種類 i 可以點 / m 圖片 / t 文字 / c 卡片 }。o:{ text, media, cards, anchor 站的那個元素(只算它的文字,包著它的卡片不算) };env 由呼叫的人給(瀏覽器或測試的假 DOM) */
-  function obstaclesOf(elems, o, env) {
-    const out = [];
-    const push = (r, p, k) => { if (r && r.width > 0.5 && r.height > 0.5) out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, p, k }); };
-    const texts = (e) => env.textRects(e).concat(env.deco ? env.deco(e) : []).forEach((r) => push(r, CFG.padO, 't'));   // deco:標題的 ::before、::after(螢光筆)
-    for (const e of elems) {
-      if (env.skip(e)) continue;
-      const s = env.style(e);
-      if (!shown(s)) continue;
-      if (o.anchor && e === o.anchor) { if (o.text) texts(e); continue; }
-      if (isClickable(e, s)) { push(env.rect(e), CFG.padI, 'i'); continue; }
-      if (MEDIA.has(e.tagName.toLowerCase())) { if (o.media) push(env.rect(e), CFG.padO, 'm'); continue; }
-      if (o.text) texts(e);
-      if (o.cards && !(o.anchor && e.contains(o.anchor)) && isSurface(s, e.parentElement ? env.style(e.parentElement) : null)) push(env.rect(e), CFG.padO, 'c');
-    }
-    return out;
-  }
-  /* 小雞框 [v, v+size]×[top, bot] 不碰到任何障礙(含間隔)的 v 範圍。框的上緣本來就留了頭頂的空,所以框上方的文字、圖片、卡片不再另加間隔;可以點的東西四邊都加 */
-  const hits = (o, top, bot) => o.t - o.p < bot && o.b + (o.k === 'i' ? o.p : 0) > top;
-  function freeSpans(obs, lo, hi, top, bot, size) {
-    const S = size || CFG.sizes.web, bl = [];
-    for (const o of obs) if (hits(o, top, bot)) bl.push([o.l - o.p - S, o.r + o.p]);
-    bl.sort((a, b) => a[0] - b[0]);
-    const out = [];
-    let cur = lo;
-    for (const [a, b] of bl) {
-      if (b <= cur) continue;
-      if (a > cur) out.push([cur, Math.min(a, hi)]);
-      cur = Math.max(cur, b);
-      if (cur > hi) break;
-    }
-    if (cur <= hi) out.push([cur, hi]);
-    return out.map(([a, b]) => [Math.ceil(a), Math.floor(b)]).filter(([a, b]) => b >= a);
-  }
-  function clearAt(obs, v, top, bot, size) {
-    const S = size || CFG.sizes.web;
-    return !obs.some((o) => hits(o, top, bot) && o.l - o.p - S < v && o.r + o.p > v);
-  }
-  /* 主要內容外左右的空白放得下小雞加兩邊各 16 px(48 px 時是 80,96 是 128,110 是 142):那一欄也是站點 */
-  const sizeFor = (app, wide, land, iw) => (app ? CFG.sizes[land ? 'appLand' : 'app'] : !wide ? CFG.sizes.web : CFG.sizes.wide.find(([w]) => !(iw < w))[1]);   // land:App 手機橫放(102 高的框會吃掉兩條分頁列中間三分之一);iw:視窗寬,沒給時當最寬那段
-  function sideColumns(mainL, mainR, vw, size) {
-    const out = [], S = size || CFG.sizes.web, g = CFG.gap, min = S + 2 * g;
-    if (mainL >= min) out.push({ side: 'left', lo: g, hi: Math.floor(mainL - g - S) });
-    if (vw - mainR >= min) out.push({ side: 'right', lo: Math.ceil(mainR + g), hi: vw - g - S });
-    return out;
-  }
-  /* 往旁邊飛時往前進的方向斜:最多 11 度,中段最斜、頭尾回正,橫移不到 60 px 照比例 */
-  function leanFor(dx, p) {
-    const q = Math.min(1, Math.max(0, p));
-    return Math.sign(dx) * CFG.leanMax * Math.min(1, Math.abs(dx) / CFG.leanFull) * Math.sin(Math.PI * q);
-  }
-  /* 往上飛 dist px:照 flyPlan 的拍子(每秒 12 拍),下拍的抬升等比放大到剛好飛到;飛不到(超過 2.5 秒的高度)回 null。minDur:至少飛幾秒(電腦版到處走橫移遠時,每秒約 400 px)。cum[i] 是第 i 拍開始時的位移(負 = 往上),frames[i] 是 [格, 抖動組] */
-  function flyFrames(dist, plan, minDur) {
-    plan = plan || (root.ChickArt && root.ChickArt.flyPlan);
-    if (!(dist > 0) || dist > CFG.maxRise || !plan || !plan.length) return null;
-    const n = Math.max(8, Math.round(Math.min(CFG.flyMax, Math.max(1, dist / 160, minDur || 0)) * 12));
-    const at = (i) => plan[i % plan.length];
-    let ups = 0, downs = 0;
-    for (let i = 0; i < n; i++) { const v = at(i)[2]; if (v < 0) ups -= v; else downs += v; }
-    const k = (dist + downs) / ups, cum = [0], frames = [];
-    for (let i = 0; i < n; i++) {
-      const p = at(i);
-      cum.push(cum[i] + (p[2] < 0 ? p[2] * k : p[2]));
-      frames.push([p[0], (p[1] + Math.floor(i / plan.length)) % 2]);
-    }
-    return { n, dur: n / 12, k, cum, frames };
-  }
-  /* 在 [x0,x1]×[y0,y1] 取樣(視窗座標,夾在視窗裡):格點加四角和中心;點太多就放大間距 */
-  function samplePoints(x0, x1, y0, y1, step, W, H) {
-    const cx = (v) => Math.min(W - 0.5, Math.max(0.5, v)), cy = (v) => Math.min(H - 0.5, Math.max(0.5, v));
-    const a = cx(x0 + 0.5), b = cx(x1 - 0.5), c = cy(y0 + 0.5), d = cy(y1 - 0.5);
-    let st = step;
-    while (((b - a) / st + 2) * ((d - c) / st + 2) > CFG.maxPts) st *= 1.5;
-    const xs = [], ys = [], out = [];
-    for (let v = a; v < b; v += st) xs.push(v);
-    xs.push(b);
-    for (let v = c; v < d; v += st) ys.push(v);
-    ys.push(d);
-    for (const y of ys) for (const x of xs) out.push([x, y]);
-    out.push([(a + b) / 2, (c + d) / 2]);
-    return out;
-  }
-  const util = Object.freeze({ freeSpans, clearAt, sideColumns, sizeFor, leanFor, flyFrames, obstaclesOf, samplePoints, isClickable, isSurface, shown });
-  if (typeof module === 'object' && module && module.exports) { module.exports = { util, CFG }; return; }
+  const { util, CFG, KEY, CLICK_UP, GAME, WEB_PAGES, STATIONS } = UT, { shown, isClickable, isSurface, obstaclesOf, freeSpans, clearAt, sizeFor, sideColumns, leanFor, flyFrames, samplePoints } = util;
+  if (NODE) { module.exports = { util, CFG }; return; }
 
   const doc = root.document;
   if (!doc || root.PET_ROAM2) return;
@@ -153,24 +46,37 @@
     return p;
   }
 
+  /* 走動那隻畫哪一隻:有 pet-mascot.js 而且 PET_PELICAN 開著時照學生的選擇(look:鵜鶘缺姿勢時是小雞);不然一律小雞 */
+  function artFor(PM, view) { try { return PM && PM.on ? PM.look(view()).art : root.ChickArt; } catch (e) { return root.ChickArt; } }
+  /* 能不能走、能不能飛:看姿勢與欄位(PET_MASCOT.canRoam、canFly);沒載 pet-mascot.js 時照舊看引擎第五版以上(會飛) */
+  const roams = (PM, A) => !!A && (PM && typeof PM.canRoam === 'function' ? PM.canRoam(A) : A.version >= 5) && typeof A.animate === 'function';
+  const flies = (PM, A) => !(PM && typeof PM.canFly === 'function') || PM.canFly(A);
+  const BRAND = 'canvas.is-pelican';   // 品牌鵜鶘(js/ui.js 的 UI.mascot 畫的);走動那隻自己用 pet-pelican,抓不到自己
+
   function boot() {
-    const U = root.PET_UI, A = root.ChickArt;
-    if (root.PET_ROAM2 || !U || typeof U.onChange !== 'function' || !A || !(A.version >= 5) || typeof A.animate !== 'function') return;
+    const U = root.PET_UI, PM = root.PET_MASCOT;
+    if (root.PET_ROAM2 || !U || typeof U.onChange !== 'function') return;
+    const A = artFor(PM, () => U.view());
+    if (!roams(PM, A)) return;
     if (doc.querySelector('.pet-roam') || doc.querySelector('div.pet-roam2')) return;   // <html> 也有 pet-roam2,一律寫 div.pet-roam2
     const html = doc.documentElement, tabbar = doc.querySelector('.app-tabbar'), page = pageName();
     const shell = html.classList.contains('app-shell'), APP = shell && !!tabbar;
     if (!APP && (shell || WEB_PAGES.indexOf(page) < 0)) return;
-    start(U, A, html, tabbar, APP, page, APP ? html.classList.contains('is-tab-root') : true);
+    start(U, A, html, tabbar, APP, page, APP ? html.classList.contains('is-tab-root') : true, PM);
   }
 
-  function start(U, A, html, tabbar, APP, PAGE, MAIN) {
-    const M = A.metrics;
+  function start(U, A, html, tabbar, APP, PAGE, MAIN, PM) {
+    let M = A.metrics, FLY = false, PEL = false, K = 1, FL = false;   // 換主角時跟著換(look()):會不會飛、是不是鵜鶘、寬度倍數、原圖朝左
+    function look() { FLY = flies(PM, A); FL = A.facing === 'left'; try { PEL = !!PM && PM.on === true && PM.isPelican(A); K = PEL ? PM.scale(A) : 1; } catch (e) { PEL = false; K = 1; } }
+    look();
     let S = 0, BOXH = 0, TW = 0, TH = 0, anim = null;   // 小雞的寬、框高、可以點的寬高、引擎:照模式(sized())
     const layer = doc.createElement('div');
     layer.className = 'pet-roam2 is-ground is-init';   // 第一次排好位置之前看不到(css),免得在左緣或卡片旁邊閃一下
     const btn = doc.createElement('button'), cv = doc.createElement('canvas');   // 按鈕只有畫出來的小雞那麼大(腳底對齊框底),畫布照舊整個框、超出按鈕
     btn.className = 'pet-roam2-btn'; btn.setAttribute('type', 'button'); btn.setAttribute('aria-haspopup', 'dialog');
     cv.className = 'pet-roam2-cv'; cv.setAttribute('aria-hidden', 'true');
+    const mark = () => { if (PEL || cv.classList.contains('pet-pelican')) cv.classList.toggle('pet-pelican', PEL); };   // 鵜鶘的畫布(不用 is-pelican,twin 才不會抓到自己);小雞不碰 class
+    mark();
     btn.append(cv); layer.append(btn);
     const mainEl = doc.querySelector('main');
     if (APP) tabbar.before(layer);
@@ -187,14 +93,16 @@
     let act = null, turning = 0, held = false, flown = false, script = null, raf = 0, perchTimer = 0, lastFrame = '', lastMood = null, mine = false, failAt = 0; const enteredAt = performance.now();
     /* 照模式定大小(CFG.sizes):換了就重開引擎(畫布照裝置像素比重配,最多 2 倍),css 的 --pet2-w、--pet2-h 跟著改;靜止的小雞新的引擎馬上停在靜止格;寬不寬先算好再開第一次 */
     function sized() {
-      const so = root.screen && root.screen.orientation, s = sizeFor(APP, wide, APP && innerHeight <= CFG.landH && html.clientWidth > innerHeight && !/^portrait/.test((so && so.type) || ''), root.innerWidth), st = html.style;   // 橫放看方向不只看高:直放的視窗變矮(鍵盤、分割畫面)不換
+      const so = root.screen && root.screen.orientation, s = sizeFor(APP, wide, APP && innerHeight <= CFG.landH && html.clientWidth > innerHeight && !/^portrait/.test((so && so.type) || ''), root.innerWidth, K), st = html.style;   // 橫放看方向不只看高:直放的視窗變矮(鍵盤、分割畫面)不換;K:鵜鶘寬 1.25 倍
       if (s === S || (S && html.classList.contains('app-kb'))) return false;   // 鍵盤開著不換,收起來再換
       S = s; BOXH = Math.round(S * M.ground / M.width); TW = Math.max(CFG.tap.min, Math.round(S * CFG.tap.w)); TH = Math.max(CFG.tap.min, Math.round(BOXH * CFG.tap.h)); lastFrame = ''; const old = anim; anim = null; if (old) old.stop();
-      anim = A.animate(cv, { size: S, fps: 8, maxDpr: 2, pose: curPose, onTick: (t) => { if (anim) onTick(t); } }); if (off || faded) anim.stop(); else if (still()) showStill();   // 新引擎的第一拍在 animate() 裡同步跑、anim 還沒換好:這一拍不走 onTick,不然換姿勢會叫醒剛停掉的舊引擎、之後沒人停得掉
+      const ao = { size: S, fps: 8, maxDpr: 2, pose: curPose, onTick: (t) => { if (anim) onTick(t); } }; if (PEL) ao.pad = 3;   // 鵜鶘畫布上、左、右多留 3 px(75~98 px 時呆毛、尾巴碰到最外一排像素;style 用負邊距抵掉,位置不變);小雞不傳
+      anim = A.animate(cv, ao); if (off || faded) anim.stop(); else if (still()) showStill();   // 新引擎的第一拍在 animate() 裡同步跑、anim 還沒換好:這一拍不走 onTick,不然換姿勢會叫醒剛停掉的舊引擎、之後沒人停得掉
       if (st && typeof st.setProperty === 'function') { st.setProperty('--pet2-w', S + 'px'); st.setProperty('--pet2-h', BOXH + 'px'); st.setProperty('--pet2-tw', TW + 'px'); st.setProperty('--pet2-th', TH + 'px'); } return true;
     }
     const Z = !APP && MAIN && root.PET_ROAM_ZONES && root.PET_ROAM_ZONES.version === 1 ? root.PET_ROAM_ZONES : null, ZST = Object.freeze({ sel: 'zone', edge: 'zone' });
-    wide = !!Z && html.clientWidth >= Z.CFG.minW; sized();
+    const wideNow = () => !!Z && FLY && html.clientWidth >= Z.CFG.minW;   // 不會飛的那隻(canFly 假)電腦版不到處走,照 1023 以下在地面走
+    wide = wideNow(); sized();
 
     /* ---------- 儲存:只有上一頁的 x(和上次試飛失敗的時間,最多每 3 分鐘一次) ---------- */
     function readKey() {
@@ -265,7 +173,7 @@
     const inView = (feet) => feet - BOXH >= topLimit() + 4 && feet <= groundLine() - BOXH - 8;
     function addCand(out, st, a) {
       const g = geom(st, a);
-      if (!g || g.hi < g.lo || !inView(g.feet) || !flyFrames(groundLine() - g.feet)) return;
+      if (!g || g.hi < g.lo || !inView(g.feet) || !flyFrames(groundLine() - g.feet, A.flyPlan)) return;
       const sp = spansOf(st, a, g);
       if (sp.length) out.push({ st, a, g, sp });
     }
@@ -304,8 +212,8 @@
     function place() {
       const y = (mode === 'air' ? feetDoc - BOXH - origin : 0) + gy;
       btn.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
-      cv.classList.toggle('is-left', dir < 0);
-      cv.style.transform = (lean ? 'rotate(' + lean.toFixed(1) + 'deg)' : '') + (dir < 0 ? ' scaleX(-1)' : '');
+      cv.classList.toggle('is-left', dir < 0);   // 往左走(不是翻不翻)
+      cv.style.transform = (lean ? 'rotate(' + lean.toFixed(1) + 'deg)' : '') + ((FL ? dir > 0 : dir < 0) ? ' scaleX(-1)' : '');   // 原圖朝右(小雞)往左走時翻;朝左(鵜鶘)往右走時翻
     }
     function toAir() {
       if (mode === 'air') return;
@@ -342,20 +250,19 @@
 
     /* ---------- 畫面上只有一隻:有小雞的卡片在畫面上時原地淡出 ---------- */
     function twin() {
-      if (wide) return false;   // 電腦版到處走:卡片裡的小雞藏起來(css),走動那隻不淡出
+      if (wide && !PEL) return false;   // 電腦版到處走:卡片裡的小雞藏起來(css),走動那隻不淡出
       const top = topLimit(), bot = groundLine();
-      for (const c of doc.querySelectorAll('.pet-card')) {
-        if (c.hidden) continue;
-        const r = c.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && r.bottom > top && r.top < bot) return true;
-      }
+      const seen = (c) => { if (c.hidden) return false; const r = c.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > top && r.top < bot; };
+      if (!wide) for (const c of doc.querySelectorAll('.pet-card')) if (seen(c)) return true;
+      if (PEL) for (const c of doc.querySelectorAll(BRAND)) if (!layer.contains(c) && seen(c)) return true;   // 寵物是鵜鶘:品牌鵜鶘在畫面上也淡出(所有模式);小雞不算(不同的兩隻可以同框)
       return false;
     }
     function setFaded(want) {
-      if (want === faded || (want && focused())) return;
+      if (want === faded || (want && focused())) { nest(); return; }
       faded = want;
       layer.classList.toggle('is-faded', faded);
       btn.inert = faded || covered;
+      nest();
       if (faded) {
         stopScript();
         anim.stop();
@@ -515,7 +422,7 @@
 
     /* ---------- 飛上站點 ---------- */
     function maybeFly() {
-      if (wide || flown || !MAIN || still() || mode !== 'ground' || script || off || faded || scrolling || held || sheetOpen || focused()) return false;
+      if (!FLY || wide || flown || !MAIN || still() || mode !== 'ground' || script || off || faded || scrolling || held || sheetOpen || focused()) return false;
       if (performance.now() - enteredAt < CFG.flyAfter) return false;
       const v = U.view(), st = v && v.status;
       if (!st || st.hungry || U.mood() !== 'idle') return false;
@@ -529,7 +436,7 @@
       const pick = c[Math.floor(Math.random() * c.length)];
       const sp = pick.sp.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
       const tx = sp[0] + Math.random() * (sp[1] - sp[0]);
-      const gl = groundLine(), F = flyFrames(gl - pick.g.feet);
+      const gl = groundLine(), F = flyFrames(gl - pick.g.feet, A.flyPlan);
       if (!F) return false;
       const sy = scrollY, x0 = x;
       toAir();
@@ -593,7 +500,7 @@
       play([jump, { dur: 0.25, apply(t) { frame('land', t < 0.125 ? 0 : 1, 0); } }], () => next());
     }
     function maybeFail() {
-      if (!MAIN || still() || mode !== 'ground' || held || faded || Math.random() >= CFG.failChance) return false;
+      if (!FLY || !MAIN || still() || mode !== 'ground' || held || faded || Math.random() >= CFG.failChance) return false;   // 不會飛的那隻不試飛
       if (Date.now() - failAt < CFG.failEvery) return false;
       failAt = Date.now();
       writeKey();
@@ -609,7 +516,10 @@
     }
 
     /* ---------- 電腦版到處走(空地、路線、權重、途中位置在 js/pet-roam-zones.js) ---------- */
-    function wzReset() { wide = !!Z && html.clientWidth >= Z.CFG.minW; wz = wide ? Z.memory(performance.now(), Math.random) : null; if (Z) html.classList.toggle('pet-roam2-wide', wide); }   // 大小在載入時、拖完視窗時換(resizeEnd)
+    function wzReset() { wide = wideNow(); wz = wide ? Z.memory(performance.now(), Math.random) : null; nest(); }   // 大小在載入時、拖完視窗時換(resizeEnd)
+    /* 電腦版到處走時卡片裡那隻藏起來(html.pet-roam2-wide,css 畫空的窩)。寵物是鵜鶘、走動那隻因為品牌鵜鶘淡出時不藏,卡片裡那隻照常畫:
+       審查(11/24,high):電腦版首頁大圖一直在畫面上、頁面不能捲,走動那隻一直淡出、卡片只剩空窩,整隻寵物看不到。小雞照舊只看 wide */
+    function nest() { if (Z) html.classList.toggle('pet-roam2-wide', wide && !(PEL && faded)); }
     /* 量空地:捲動停下、視窗大小改變、內容變動時,最多每秒一次。腳下那塊還在就留著,不在就小跳到 80 px 內的空地,再不行落回地面 */
     function remeasure() {
       if (!wide || off || faded || script || scrolling || still() || U.mood() !== 'idle') { if (wz) wz.dirty = true; return; }   // 不能走的時候不量,能走了 wanderTick 再量
@@ -636,7 +546,7 @@
       Z.arrived(wz, z.key, now, Math.random, d.dur);
       if (z.ground) { wz.lane = d.span || null; wz.arrive = true; descend(); return; }   // 回到地面也先站 1 到 2 秒
       const f0 = mode === 'air' ? feetDoc : groundLine() + scrollY, x0 = x, dx = d.tx - x0;
-      const F = how === 'fly' && f0 - z.feetDoc > 2 ? flyFrames(f0 - z.feetDoc, null, Math.abs(dx) / Z.CFG.flySpeed) : null;
+      const F = how === 'fly' && f0 - z.feetDoc > 2 ? flyFrames(f0 - z.feetDoc, A.flyPlan, Math.abs(dx) / Z.CFG.flySpeed) : null;
       const g = { how, F, f0, f1: z.feetDoc, D: F ? F.dur : d.dur, plan: A.flyPlan };
       if (how === 'fly') wz.lastFly = now;
       toAir(); perch = null; feetDoc = f0; dir = dx >= 0 ? 1 : -1; place();
@@ -661,7 +571,7 @@
       if (mode === 'air' && perch && perch.zone && U.mood() !== 'idle') { descend(); return true; }
       const ms = wz.arrive ? rand(Z.CFG.arriveMin, Z.CFG.arriveMax) : wz.rest - performance.now();
       if (ms < 250) return false;
-      wz.arrive = false; act = { pose: 'idle', left: Math.ceil(ms / 125) }; turning = 0; setPose('idle'); place();
+      wz.arrive = false; act = { pose: 'idle', left: Math.ceil(ms / (1000 / (A.fps.idle || 8))) }; turning = 0; setPose('idle'); place();
       return true;
     }
     /* 每秒看一次:待夠了(Z.arrived 排的:空地 6 到 15 秒、地面 2 到 5 秒、長休息 20 到 30 秒)就挑下一塊。餓、睡、忙(只在同一側空白裡換)、淡出、看不到、滑鼠或焦點在牠身上時不換 */
@@ -672,7 +582,7 @@
       if (!st || st.hungry || U.mood() !== 'idle' || now < wz.until) return;
       const here = mode === 'air' && perch && perch.zone ? Object.assign({}, perch.zone, { x, feet: perch.feetDoc - scrollY }) : groundZone();
       const d = Z.choose({ zones: wz.zones, here, ground: groundZone(), now, busy: tr.busy(now), calm: tr.calm(now), near: tr.near(now), mouse: tr.pointer(now), mouseY: tr.pointerY(now), lastFly: wz.lastFly,
-        recent: wz.recent, order: wz.order, main: wz.main, scrolled: tr.scrolled(now), sc: tr.scrollInfo(), H: innerHeight, top: topLimit(), bottom: groundLine() - BOXH - 8, scrollY, S, BOXH, flyFrames: (a, m) => flyFrames(a, null, m), rnd: Math.random });
+        recent: wz.recent, order: wz.order, main: wz.main, scrolled: tr.scrolled(now), sc: tr.scrollInfo(), H: innerHeight, top: topLimit(), bottom: groundLine() - BOXH - 8, scrollY, S, BOXH, flyFrames: (a, m) => flyFrames(a, A.flyPlan, m), rnd: Math.random });
       if (!d) { wz.until = now + Z.CFG.retry; return; }
       if (d.how === 'walk') { const p = d.pose || 'walk'; wz.until = now + d.dur * 1000; dir = d.tx >= x ? 1 : -1; act = { pose: p, left: Math.ceil(d.dur * (A.fps[p] || 8)) }; turning = 0; setPose(p); place(); return; }   // 忙著、飛不上去:沿著地面走(在地面用跑的)到一側空白
       if (!d.z.ground && !landOk(d.z, d.tx)) { wz.zones = wz.zones.filter((q) => q !== d.z); wz.until = now + Z.CFG.retryLand; return; }
@@ -703,7 +613,17 @@
       mutTimer = setTimeout(() => { mutTimer = 0; settle(); }, CFG.mutThrottle);
     }).observe(doc.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
     function resizeEnd() { sizeT = 0; if (!sized()) return; if (wide) { if (mode === 'air') snapGround(); Object.assign(wz, { zones: [], measuredAt: -1e9, dirty: true }); } measure(); if (mode === 'ground') { x = clampLane(x); place(); } }   // 拖完視窗才換大小(網站模式;拖的途中跨過幾段都不換,一次拖動最多重開一次引擎):到處走的時候回地面、用新的大小重量空地
-    const relayout = () => { offCheck(); if (APP) sized(); else { clearTimeout(sizeT); sizeT = setTimeout(resizeEnd, CFG.resizeEnd); } measure(); if (Z && (html.clientWidth >= Z.CFG.minW) !== wide) { if (mode === 'air') snapGround(); wzReset(); syncMove(); } else if (wide && mode === 'air' && x > lane[1]) snapGround(); if (perch) checkPerch(true); else settle(); };   // 分頁列藏起來時停住;寬度跨過 1024 時回地面換規則;變窄後小雞在視窗外(右側空白不見了)直接回地面,不從視窗外飛回來、頁面不變寬
+    /* 換主角(「我的」選了另一隻、鵜鶘的圖晚一點才載到):停掉正在播的動作,飛到一半、站在站點或空地上的直接落回地面(不卡在空中),
+       換圖、照新的寬重開引擎(S = 0 再 sized())、重量;電腦版到處走用新的大小重量空地,會不會飛不一樣時換規則;畫面上只有一隻那條重看一次 */
+    function swap(nA) {
+      abortScript(); if (mode === 'air') toGround();
+      A = nA; M = A.metrics; look(); mark(); S = 0; act = null; turning = 0; lastFrame = '';
+      if (Z && wideNow() !== wide) wzReset(); else if (wz) Object.assign(wz, { zones: [], measuredAt: -1e9, dirty: true });
+      sized(); syncMove(); measure(); x = clampLane(x); place();
+      if (!off && !scrolling) setFaded(twin());
+      next();
+    }
+    const relayout = () => { offCheck(); if (APP) sized(); else { clearTimeout(sizeT); sizeT = setTimeout(resizeEnd, CFG.resizeEnd); } measure(); if (Z && wideNow() !== wide) { if (mode === 'air') snapGround(); wzReset(); syncMove(); } else if (wide && mode === 'air' && x > lane[1]) snapGround(); if (perch) checkPerch(true); else settle(); };   // 分頁列藏起來時停住;寬度跨過 1024 時回地面換規則;變窄後小雞在視窗外(右側空白不見了)直接回地面,不從視窗外飛回來、頁面不變寬
     root.addEventListener('resize', relayout);
     root.addEventListener('orientationchange', relayout);
     new MutationObserver(() => { offCheck(); if (APP) sized(); }).observe(html, { attributes: true, attributeFilter: ['class'] });   // app-kb:鍵盤收起來時補換大小(網站模式只在拖完視窗時換)
@@ -737,6 +657,8 @@
       layer.hidden = false;
       offCheck();
       html.classList.add('has-pet');
+      const nA = artFor(PM, () => v);   // 開關關著一律小雞,不會換
+      if (nA !== A && roams(PM, nA)) swap(nA);
       btn.setAttribute('aria-label', U.label(v) + ' · 打開餵食');
       const ro = v.roam === false, roamChanged = ro !== roamOff;
       if (roamChanged) { roamOff = ro; if (roamOff && mode === 'air') snapGround(); }
@@ -765,6 +687,17 @@
     if ('IntersectionObserver' in root) {
       const io = new IntersectionObserver(() => { if (!scrolling) setFaded(twin()); });
       doc.querySelectorAll('.pet-card').forEach((c) => io.observe(c));
+      /* 品牌鵜鶘:頁面上已經有的,加上之後在 main 底下出現的(結算卡做完才放進頁面)交給同一個 io。開關關著時不看 */
+      if (PM && PM.on === true) {
+        const one = (n) => { if (n && n.nodeType === 1 && typeof n.matches === 'function' && n.matches(BRAND)) io.observe(n); };
+        const tree = (n) => { one(n); if (n && n.nodeType === 1 && n.querySelectorAll) n.querySelectorAll(BRAND).forEach((c) => io.observe(c)); };
+        /* 拿掉的(練習頁做下一輪、結算卡換掉)不再看,舊的畫布才放得掉;移到別處還在頁面上的不算(isConnected),twin 照樣每次查整頁 */
+        const off1 = (c) => { if (typeof io.unobserve === 'function') io.unobserve(c); };
+        const drop = (n) => { if (!n || n.nodeType !== 1 || n.isConnected) return; if (typeof n.matches === 'function' && n.matches(BRAND)) off1(n); if (n.querySelectorAll) n.querySelectorAll(BRAND).forEach(off1); };
+        doc.querySelectorAll(BRAND).forEach((c) => io.observe(c));
+        if (mainEl) new MutationObserver((recs) => recs.forEach((r) => (r.type === 'childList' ? (Array.from(r.removedNodes || []).forEach(drop), Array.from(r.addedNodes || []).forEach(tree)) : one(r.target))))
+          .observe(mainEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      }
     }
     /* 每秒看一次要不要飛(在地面上、沒在播動作時) */
     setInterval(() => { if (wide) wanderTick(); else if (mode === 'ground' && !script && !off && !faded) maybeFly(); }, 1000);

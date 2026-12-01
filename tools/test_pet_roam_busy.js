@@ -5,6 +5,7 @@
    - 忙的時候在同一側空白裡只往上一層、下一層換,不跳過中間那層,不飛過主要內容。
    - 一直來回捲動:剛捲過時少去靠近可見範圍上下緣 200 px 的空地,不會剛落下就被捲出去掉回地面。
    - 進頁馬上被捲動(捲回上次的位置):一樣 5 秒內離開地面;挑不到地方時 1 秒後再挑。
+   - 鵜鶘(寵物換鵜鶘第 4 步):忙的時候一樣(寬 1.25 倍:這些模擬照 48 px 調的,鵜鶘用 60 px,一樣高)。
    假瀏覽器在 tools/pet_roam_sim.js。 */
 const { Z, S, BOXH, mulberry, ART, nodeLoad, ROAM, wanderRun } = require('./pet_roam_sim.js');
 let pass = 0, fail = 0;
@@ -95,16 +96,18 @@ run('choose:剛捲動過,少去靠近可見範圍上下緣 200 px 的空地', ()
 
 /* ---------- 模擬:假瀏覽器跑真的 js/pet-roam2.js ---------- */
 const key3 = (o) => { let last = -1e9; return (Q) => { if (Q.st.t - last >= 3000) { last = Q.st.t; Q.fireDoc('keydown', { key: 'Shift' }); } if (o) o(Q); }; };
-run('電腦版:一直在按鍵(忙),小雞從主要內容底下的地面出發,任一段 60 秒去 3 個地方以上,不一直待在地面', () => {
-  for (const name of ['drill', 'learn']) for (const startX of [800, 973, 400]) for (const seed of [1, 2, 3]) {
-    const tag = name + ' 1280 x ' + startX + ' #' + seed + ':';
+const PELICAN = { mascot: { flag: true, kind: 'pelican' }, pelSize: 60 };   // 鵜鶘:寬 1.25 倍、一樣高(48 px 的小雞對 60 px 的鵜鶘)
+run('電腦版:一直在按鍵(忙),小雞(和鵜鶘)從主要內容底下的地面出發,任一段 60 秒去 3 個地方以上,不一直待在地面', () => {
+  for (const [who, pel] of [['', {}], ['鵜鶘 ', PELICAN]]) for (const name of ['drill', 'learn']) for (const startX of [800, 973, 400]) for (const seed of [1, 2, 3]) {
+    const tag = who + name + ' 1280 x ' + startX + ' #' + seed + ':';
     let cross = 0, runAt = -1, runX = 0, upX = null;
-    const r = wanderRun({ name, W: 1280, H: 800, seed, startX, ms: 200000, mark: key3((Q) => {
+    const r = wanderRun(Object.assign({ name, W: 1280, H: 800, seed, startX, ms: 200000 }, pel, { mark: key3((Q) => {
       const s = Q.R(), b = Q.box();
       if (runAt < 0 && s.ground && s.pose === 'run') { runAt = Q.st.t; runX = s.x; }
       if (upX === null && (s.move || s.flying || !s.ground)) upX = s.x;
       if ((s.move === 'fly' || s.move === 'fall') && b.r > 120 && b.l < 1160) cross++;   // 飛、落下時小雞框碰到主要內容那一欄
-    }) });
+    }) }));
+    if (pel.mascot) ok(r.P.anim.art === 'PelicanArt' && r.P.R().size === 60, tag + '跑的是鵜鶘、60 px', r.P.R());
     ok(r.minZones >= 3, tag + '任一段 60 秒裡去過 3 個以上的地方', r.minZones);
     const go = runAt >= 0 ? runAt : r.first, need = runAt >= 0 ? Math.abs(upX - runX) / Z.CFG.runSpeed * 1000 + 2500 : 0;
     ok(r.ground <= 0.3 && go >= 0 && go <= 5000 && r.first - go <= need + 1, tag + '在地面不到 3 成,5 秒內開始離開(跑向一側或起飛),跑到一側就往上飛', { ground: r.ground, first: r.first, runAt, need });

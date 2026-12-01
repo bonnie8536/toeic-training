@@ -52,7 +52,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 2484,
+  "bodyH": 2485,
   "shell": 0
  },
  "375 daily.html": {
@@ -164,7 +164,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1241,
+  "bodyH": 1242,
   "shell": 0
  },
  "375 warmup.html": {
@@ -220,7 +220,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1241,
+  "bodyH": 1242,
   "shell": 0
  },
  "375 drill.html": {
@@ -276,7 +276,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1241,
+  "bodyH": 1242,
   "shell": 0
  },
  "375 me.html": {
@@ -332,7 +332,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1241,
+  "bodyH": 1242,
   "shell": 0
  },
  "375 grammar.html": {
@@ -846,7 +846,7 @@
    556
   ],
   "aria": "true",
-  "bodyH": 1241,
+  "bodyH": 1242,
   "shell": 0
  },
  "375 history.html": {
@@ -1641,7 +1641,7 @@
   "shell": 0
  },
  "1280 index.html": {
-  "cls": "doodle-ready pet-roam2 has-pet pet-roam2-wide",
+  "cls": "doodle-ready pet-roam2 has-pet",
   "topbar": [
    0,
    0,
@@ -1693,7 +1693,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1516,
+  "bodyH": 1517,
   "shell": 0
  },
  "1280 daily.html": {
@@ -1805,7 +1805,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1153,
+  "bodyH": 1154,
   "shell": 0
  },
  "1280 warmup.html": {
@@ -1861,7 +1861,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1153,
+  "bodyH": 1154,
   "shell": 0
  },
  "1280 drill.html": {
@@ -1917,7 +1917,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1153,
+  "bodyH": 1154,
   "shell": 0
  },
  "1280 me.html": {
@@ -1973,7 +1973,7 @@
   "mask": null,
   "modal": null,
   "aria": null,
-  "bodyH": 1153,
+  "bodyH": 1154,
   "shell": 0
  },
  "1280 grammar.html": {
@@ -2425,7 +2425,7 @@
   "shell": 0
  },
  "1280 review.html": {
-  "cls": "pet-roam2 has-pet pet-roam2-wide doodle-ready",
+  "cls": "pet-roam2 has-pet doodle-ready",
   "topbar": [
    0,
    0,
@@ -2487,7 +2487,7 @@
    568
   ],
   "aria": "true",
-  "bodyH": 1153,
+  "bodyH": 1154,
   "shell": 0
  },
  "1280 history.html": {

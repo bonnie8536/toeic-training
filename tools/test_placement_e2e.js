@@ -115,7 +115,11 @@ T['a 新用戶:設定流程選檢測 → 24 題 → 結果頁有兩科、總分�
   assert.deepStrictEqual([lv.listening, lv.reading, lv.source], [pv.L[4], pv.R[4], { listening: 'est', reading: 'est' }], '設定流程用預估的級別');
   await shot(p, '14_設定流程_結果頁');
   await p.go('index.html');
-  await p.wait("!!document.querySelector('#onboard-home h2')", '首頁卡');
+  /* 課程開給所有學生時(PACKS_UI 是 'on')首頁是本日課程卡,起始程度卡讓位 */
+  if (await p.eval("window.PACKS_UI === 'on'")) {
+    await p.wait("!!document.querySelector('.lsn-home .lsn-kicker')", '本日課程卡');
+    assert.strictEqual(await p.text('.lsn-home .lsn-kicker'), '本日課程 · 第 1 堂');
+  } else await p.wait("!!document.querySelector('#onboard-home h2')", '首頁卡');
   await shot(p, '15_首頁卡');
   await p.go('me.html');
   const me = await cardText(p, 'main');
@@ -375,12 +379,18 @@ T['j 不在新用戶設定裡做檢測:沒有設定、按過「不用了」的�
     await K.walk(p, 'right');
     await sleep(1200);
     const lv = await p.store('levels');
+    await p.go('index.html');
+    /* 課程開給所有學生時(PACKS_UI 是 'on'):有了級別就排得出課,首頁多一張本日課程卡、「找出你的起始程度」讓位;其他卡不變 */
+    const courseOn = await p.eval("window.PACKS_UI === 'on'");
+    if (courseOn) await p.wait("!!document.querySelector('.lsn-home .lsn-kicker')", '本日課程卡');
+    const lesson = courseOn ? await p.text('.lsn-home #lsn-home-h') : null;
     const after = await home();
     const obAfter = await p.store('onboard');
     K.noErrors(p, 'j' + n);
     await p.close();
     assert.ok(lv && lv.reading, '級別照寫');
-    assert.deepStrictEqual(after, before, '首頁卡不變:' + J(before) + ' → ' + J(after));
+    const want = courseOn ? [lesson].concat(before.filter((t) => t !== '找出你的起始程度')) : before;
+    assert.deepStrictEqual(after, want, '首頁卡:' + J(before) + ' → ' + J(after));
     assert.ok(!after.some((t) => /繼續設定起始程度/.test(t)));
     assert.deepStrictEqual(obAfter, ob, 'onboard 不新建、不復活');
     out.push(J(after));

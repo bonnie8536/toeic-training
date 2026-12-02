@@ -46,8 +46,9 @@ async function advance(ms) {
 }
 
 /* ---------- 伺服器 ---------- */
-const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null, bankMeta: null, bankConfig: null, bankDelay: 0, htmlCache: false, packsAdvanced: null, packAdvanced: null };
-/* 進階課程:packsAdvanced(true／false)換掉 js/packs-config.js 的 PACKS_ADVANCED(null 照 repo 的檔);packAdvanced(學習包 JSON)換掉 /data/packs/pack_advanced.json */   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
+const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null, bankMeta: null, bankConfig: null, bankDelay: 0, htmlCache: false, packsAdvanced: null, packAdvanced: null, packsUi: null };
+/* 課程開關:packsUi('off'／'pilot'／'on')換掉 js/packs-config.js 的 PACKS_UI(null 照 repo 的檔)。
+   進階課程:packsAdvanced(true／false)換掉 js/packs-config.js 的 PACKS_ADVANCED(null 照 repo 的檔);packAdvanced(學習包 JSON)換掉 /data/packs/pack_advanced.json */   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
 /* 課程題:bankMeta、bankConfig 換掉 /data/bank-meta-db.js、/js/bank-config.js 的內容(null 用 repo 的檔);bankDelay:bank_get 慢幾毫秒才回;
    /media/ 底下的 .mp3、.jpg 回 repo 裡第一個音檔、照片(假的媒體位置);htmlCache:網頁送 no-cache(不是 no-store,進得了上一頁快取) */
 const MEDIA_DIR = { '.mp3': 'audio', '.jpg': 'img/listening' };
@@ -73,7 +74,8 @@ function serve(root, port) {
       fs.readFile(file, (err, buf) => {
         if (err) { res.writeHead(404); return res.end(); }
         if (p === '/js/packs-config.js') {
-          const cfg = String(buf).replace(/window\.PACKS_PILOT_CLASSES = \[[^\]]*\];/,'window.PACKS_PILOT_CLASSES = ' + J([PILOT]) + ';');
+          const pilot = String(buf).replace(/window\.PACKS_PILOT_CLASSES = \[[^\]]*\];/,'window.PACKS_PILOT_CLASSES = ' + J([PILOT]) + ';');
+          const cfg = SV.packsUi === null ? pilot : pilot.replace(/window\.PACKS_UI = '[a-z]*';/, 'window.PACKS_UI = ' + J(SV.packsUi) + ';');
           return send(SV.packsAdvanced === null ? cfg : cfg.replace(/window\.PACKS_ADVANCED = (true|false);/, 'window.PACKS_ADVANCED = ' + !!SV.packsAdvanced + ';'));
         }
         if (p === '/js/plans-config.js' && SV.paid) return send(String(buf).replace('window.PAID_UI = false;', 'window.PAID_UI = true;'));

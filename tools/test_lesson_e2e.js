@@ -29,7 +29,11 @@ const { REPO, J, sleep, DAY_MS, PILOT, OTHER, ONBOARD, SV, NAMES, pages, user, L
 const { EE, TT, TE } = K;
 
 const T = {};
-T['1 非試行學生:首頁、程度結果頁、我的、學習、刷題跟上一版一樣;結果頁主按鈕不等名單;名單一個分頁只查一次;課程兩頁「課程尚未開放」'] = async () => {
+T['1 只開試行班時的非試行學生:首頁、程度結果頁、我的、學習、刷題跟上一版一樣;結果頁主按鈕不等名單;名單一個分頁只查一次;課程兩頁「課程尚未開放」'] = async () => {
+  SV.packsUi = 'pilot';
+  try { return await notPilot(); } finally { SV.packsUi = null; SV.classDelay = 0; }
+};
+async function notPilot() {
   const c = freshCloud();
   const u = user(11, '非試行');
   c.members[u.id] = [{ id: OTHER, name: '別班' }];
@@ -71,6 +75,29 @@ T['1 非試行學生:首頁、程度結果頁、我的、學習、刷題跟上�
   SV.classDelay = 0;
   await q.close(); await p.close();
   return '班級名單查詢 ' + (BASE ? '比上一版多 1 次' : n + ' 次(沒給 --base,沒比上一版)') + ';名單慢 3 秒時 ' + ms + ' 毫秒畫出「開始練習」';
+}
+
+T['1 開給所有學生時的非試行學生:結果頁「開始第 1 堂」、首頁本日課程卡、課程總覽第 1 列可上'] = async () => {
+  SV.packsUi = 'on';
+  try {
+    const c = freshCloud();
+    const u = user(12, '全開');
+    c.members[u.id] = [{ id: OTHER, name: '別班' }];
+    seedUser(c, u, { onboard: ONBOARD, levels: LV(EE) });
+    const p = await tab(u, { url: 'start.html?step=result' });
+    await p.wait("(() => { const a = document.querySelector('.result-card .result-go'); return a && a.textContent.trim() === '開始第 1 堂'; })()", '開始第 1 堂');
+    const h = await X.homeCard(p);
+    const kicker = await p.text('.lsn-home .lsn-kicker');
+    assert.strictEqual(kicker, '本日課程 · 第 1 堂');
+    assert.deepStrictEqual([h.go, h.solid], ['開始第 1 堂', 1]);
+    await shot(p, '06b_首頁_本日課程卡_全開');
+    await p.go('lessons.html');
+    await p.wait("document.querySelector('.lsn-list')", '課程總覽');
+    assert.strictEqual(await p.eval("!!document.querySelector('.lsn-list li a[href=\"lesson.html?no=1\"]')"), true, '課程總覽第 1 列可上');
+    noErrors(p, '全開');
+    await p.close();
+    return '首頁卡「' + kicker + '」、按鈕「' + h.go + '」';
+  } finally { SV.packsUi = null; }
 };
 
 T['2 試行甲(入門):結果頁「開始第 1 堂」→ 前測(快轉)→ 第 2 堂 → 同一天第 3 堂明天開放 → 隔天第 3、4 堂 → 第 5 堂尚未開放'] = async () => {

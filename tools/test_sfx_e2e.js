@@ -30,7 +30,7 @@ const HELP = `(() => {
   if (window.__sfxHelp) return true;
   window.__sfxHelp = true;
   const vis = (e) => !!e && !e.disabled && e.offsetParent !== null;
-  window.__log = () => (window.SFX && SFX.log ? SFX.log().counts : { ok: 0, no: 0, done: 0 });
+  window.__log = () => { const c = window.SFX && SFX.log ? SFX.log().counts : { ok: 0, no: 0, done: 0 }; return { ok: c.ok, no: c.no, done: c.done }; };   // 只數作答三種(結算卡上開心的鵜鶘會多一聲 peliHappy,不在這裡比)
   /* 畫面上的對錯:底部回饋條(專心模式)、.verdict(文法、自然發音、閱讀)、點的那一顆標了 correct 或 wrong(遊戲) */
   window.__state = () => {
     const foot = document.querySelector('.quiz-foot.is-fb');

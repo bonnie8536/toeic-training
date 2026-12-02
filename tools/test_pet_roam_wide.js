@@ -667,7 +667,7 @@ run('電腦版:卡片裡的小雞在畫面上時,走動那隻不淡出,改藏卡
     'css:電腦版到處走時卡片裡的小雞藏起來(位置留著),按鈕上畫空的窩');
 });
 /* 鵜鶘(寵物換鵜鶘第 4 步):寬 1.25 倍、一樣高。這裡的模擬照 48 px 的小雞調,鵜鶘用 60 px;真的大小在 tools/test_pet_roam_size.js,其他在 tools/test_pet_roam_pelican.js */
-run('鵜鶘:電腦版五個主分頁(1280、1440、1920,60 px)一樣照 10/20 的要求;寵物卡在畫面上照樣不淡出(只有品牌鵜鶘會讓牠淡出)', () => {
+run('鵜鶘:電腦版五個主分頁(1280、1440、1920,60 px)一樣照 10/20 的要求;寵物卡在畫面上照樣不淡出', () => {
   const PEL = { mascot: { flag: true, kind: 'pelican' }, pelSize: 60 };
   for (const [W, H] of [[1280, 800], [1440, 900], [1920, 1080]]) for (const name of ['learn', 'drill', 'review', 'index', 'me']) {
     const a = { minZones: Infinity, maxGround: 0, first: 0, stays: [], badRest: [], art: new Set() };

@@ -6,7 +6,8 @@
    - UI.focus.enter(opt)  專心模式;UI.sheet(opt) 從作答列點開的面板(題號面板)
    - UI.result(opt) 結算卡、UI.rewardRow(opt) 只有點心列、UI.detail(title, nodes, opt) 逐題收合、UI.empty(opt) 空狀態
    - UI.confirm(opt)、UI.prompt(opt)、UI.alert(opt)  確認、輸入、通知視窗(Promise);opt.body 是字串或節點(要分行時給節點)
-   - UI.sfx(name)  作答音效(js/sfx.js):即時回饋 feedback() 自動播 ok、no,結算卡 result() 自動播 done(opt.sfx false 不播)
+   - UI.sfx(name, opt)  音效(js/sfx.js):即時回饋 feedback() 自動播 ok、no,結算卡 result() 自動播 done(opt.sfx false 不播;
+     卡上是開心的鵜鶘時接著播 peliHappy);opt.after 排在目前這一聲之後
    - UI.mount(root)  root 底下的 canvas[data-doodle]、[data-mascot]、[data-chick] 都掛上(掛過的不重掛),頁面載入時對整頁做一次;UI.doodle(root) 只畫圖示
    不依賴小雞存檔與登入,不讀寫任何瀏覽器端儲存,不用 innerHTML(文字一律 textContent)。圖沒載到時元件照常顯示,只是少了圖。 */
 (function () {
@@ -155,22 +156,23 @@
       .then(function (r) { const out = {}; list.forEach(function (n, i) { out[n] = r[i]; }); return out; });
   }
   /* 作答音效:'ok' 答對、'no' 答錯、'done' 做完一回合。js/sfx.js 沒載到就安靜地沒有聲音,不影響作答。
-     載入不排逾時計時器(沒載到就是沒聲音,不必等);載入失敗下次要出聲時再試。載入中又要出聲時只留最後一個 */
-  let sfxLoad = null, sfxWant = null;
-  function sfxPlay(name) { if (window.SFX && typeof window.SFX.play === 'function') safe(function () { window.SFX.play(name); }); }
+     載入不排逾時計時器(沒載到就是沒聲音,不必等);載入失敗下次要出聲時再試。載入中又要出聲時只留最後一個(opt.after 的接在後面)。
+     寵物鵜鶘的叫聲也走這裡(js/pet-ui.js),opt 原樣交給 SFX.play(name, opt) */
+  let sfxLoad = null, sfxWant = [];
+  function sfxPlay(name, opt) { if (window.SFX && typeof window.SFX.play === 'function') safe(function () { window.SFX.play(name, opt); }); }
   function sfxEnsure() {
     if (window.SFX || sfxLoad) return;
     safe(function () {
       let s = findScript(SFX_FILE);
       if (!s) { s = el('script'); s.src = UI.art.base + SFX_FILE; s.async = false; (doc.head || doc.body).append(s); }
       sfxLoad = s;
-      s.addEventListener('load', function () { const n = sfxWant; sfxWant = null; if (n) sfxPlay(n); });
-      s.addEventListener('error', function () { sfxWant = null; if (sfxLoad === s) { sfxLoad = null; s.remove(); } });
+      s.addEventListener('load', function () { const list = sfxWant; sfxWant = []; list.forEach(function (w) { sfxPlay(w[0], w[1]); }); });
+      s.addEventListener('error', function () { sfxWant = []; if (sfxLoad === s) { sfxLoad = null; s.remove(); } });
     });
   }
-  function sfx(name) {
-    if (window.SFX) { sfxPlay(name); return; }
-    sfxWant = name;
+  function sfx(name, opt) {
+    if (window.SFX) { sfxPlay(name, opt); return; }
+    sfxWant = opt && opt.after === true ? sfxWant.concat([[name, opt]]) : [[name, opt]];
     sfxEnsure();
   }
 
@@ -757,6 +759,12 @@
   }
 
   /* ---------- 結算卡 ---------- */
+  /* 卡上畫的是開心的鵜鶘(品牌鵜鶘,不看寵物選哪隻)時,done 響完接一聲 peliHappy;退回小雞、減少動態(鵜鶘不動)時不播 */
+  function cheer(pose) {
+    if (pose !== 'happy' || reduced()) return;
+    const go = function () { if (window.PelicanArt && poseOk('PelicanArt', 'happy') === 'happy') sfx('peliHappy', { after: true }); };
+    if (window.PelicanArt) go(); else ensure(['PelicanArt']).then(function (got) { if (got.PelicanArt) go(); });
+  }
   function result(opt) {
     const o = opt || {};
     const compact = !!o.compact, inline = !o.compact && !!o.inline, small = compact || inline;
@@ -792,7 +800,7 @@
     /* happy:鵜鶘循環播 10 格(loopHappy),不疊 CSS 跳;退回小雞時進場整張跳一次(只畫正常比例的靜止格) */
     const c = mascot(cv, { size: small ? 120 : wide ? 200 : 180, chickSize: small ? 96 : wide ? 160 : 140, pose: pose, hop: true, loopHappy: true });
     const s = snackSlot(card, reward, o.earnId, c);
-    if (o.sfx !== false) sfx('done');   // opt.sfx false:重畫舊成績的卡(呼叫端自己決定什麼時候播)
+    if (o.sfx !== false) { sfx('done'); cheer(pose); }   // opt.sfx false:重畫舊成績的卡(呼叫端自己決定什麼時候播)
     return {
       el: card,
       reward: reward,

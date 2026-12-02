@@ -8,7 +8,7 @@
    3. 翻轉看 facing:鵜鶘原圖朝左,往右走才翻;小雞往左走才翻。走跑每一拍畫面位移 = onTick 回的 travel(腳不滑)。
    4. 不會飛的鵜鶘(canFly 假):不播起飛、飛、落地、試飛失敗,電腦版不到處走;會飛的鵜鶘(第九版)飛行成功率、停在空地的平均高度跟小雞接近(印數字)。
    5. 換主角中途不卡:走到一半、飛到一半、站在空地上、試飛失敗跳到一半、淡出中、連換 40 次,都落回地面、只留一個引擎、之後照常走。
-   6. 畫面上只有一隻:寵物是鵜鶘時,品牌鵜鶘(canvas.is-pelican:首頁大圖、之後放進 main 的結算卡)在畫面上就淡出(電腦版到處走也是);
+   6. 品牌鵜鶘(canvas.is-pelican:首頁大圖、之後放進 main 的結算卡)在畫面上時走動的鵜鶘照樣走、不淡出(2026-12-02 站長:鵜鶘是代替走動的小雞,不是當圖片);
       小雞不算;開關關著不多看任何元素;從頁面拿掉的不再看(unobserve,審查 11/24)。
       電腦版到處走時這樣淡出,卡片裡那隻不藏(html 拿掉 pet-roam2-wide):首頁大圖一直在畫面上也看得到寵物(審查第 2 輪 11/24)。
    7. js/pet-roam.js(PET_ROAM_V2 關著時的舊走法):開關關照舊 48、往左翻;鵜鶘 60、往右翻、換主角重開。
@@ -246,103 +246,42 @@ run('換主角:淡出中換(卡片在畫面上)照樣淡出、引擎停著;連�
   }
 });
 
-/* ---------- 6. 畫面上只有一隻:品牌鵜鶘 ---------- */
-/* 首頁大圖(main 外面,載入時就在);寵物卡移到下面,這裡只看大圖 */
+/* ---------- 6. 品牌鵜鶘在畫面上:走動的鵜鶘照樣走 ---------- */
+/* 2026-12-02 站長:「鵜鶘我的意思是要代替走動的小雞,你為什麼現在把它當作圖片而已」。原本大圖在畫面上時走動的鵜鶘會淡出、電腦版卡片裡留一張不動的圖,這條拿掉;
+   淡出與藏卡片的規則跟小雞一樣(只有手機與 App 的寵物卡在畫面上時淡出)。首頁大圖在 main 外面,載入時就在;寵物卡移到下面,這裡只看大圖 */
 const hero = (W) => (add, pg) => { if (pg.card) pg.card.box = [pg.L, 2400, pg.R, 2504]; add(null, 'canvas', { cls: 'hero-chick is-pelican', box: [Math.round(W / 2), 70, Math.round(W / 2) + 220, 276] }); };
-run('品牌鵜鶘:首頁大圖在畫面上時走動的鵜鶘淡出(電腦版到處走也是),捲走以後出來;小雞不淡出;開關關著不看大圖', () => {
+run('品牌鵜鶘:首頁大圖在畫面上,走動的鵜鶘不淡出(電腦版、網站 375、App 375);電腦版卡片裡那隻照小雞的規則藏起來;不看大圖、不看 main', () => {
   for (const [tag, o] of [['電腦版 1440 首頁', { name: 'index', W: 1440, H: 900 }], ['網站 375 首頁', { name: 'index', W: 375, H: 812 }], ['App 375 首頁', { name: 'index', W: 375, H: 812, app: true }]]) {
     const P = page(Object.assign({ mascot: PELICAN, extra: hero(o.W) }, o));
     P.step(1500);
     const h = P.html.all().find((e) => e.classList.contains('hero-chick'));
-    ok(P.ioSeen.includes(h), tag + ':大圖交給 IntersectionObserver 看');
     const nest = () => P.html.classList.contains('pet-roam2-wide'), big = o.W >= 1024;   // 電腦版到處走:有這個 class 時卡片裡那隻藏起來(空窩)
-    ok(P.R().faded === true && P.layer.classList.contains('is-faded'), tag + ':大圖在畫面上,走動的鵜鶘淡出', P.R());
-    ok(!nest(), tag + ':走動那隻因為大圖淡出:卡片裡那隻不藏(html 沒有 pet-roam2-wide)', P.html.className);
-    P.scroll(700); P.step(1000);
-    ok(P.R().faded === false && nest() === big, tag + ':捲到大圖看不到,鵜鶘出來' + (big ? '、卡片裡那隻又藏起來' : ''), [P.R(), P.html.className]);
-    P.scroll(0); P.step(1000);
-    ok(P.R().faded === true && !nest(), tag + ':捲回來又淡出、卡片裡那隻不藏', P.R());
+    ok(!P.ioSeen.includes(h) && !P.muts.some((m) => m.t === P.page.main), tag + ':大圖不交給 IntersectionObserver、沒有 MutationObserver 看 main');
+    ok(P.R().faded === false && !P.layer.classList.contains('is-faded') && P.anim.art === 'PelicanArt', tag + ':大圖在畫面上,走動的鵜鶘不淡出', P.R());
+    ok(nest() === big, tag + (big ? ':卡片裡那隻藏起來(只留走動那隻)' : ':不是電腦版到處走,html 沒有 pet-roam2-wide'), P.html.className);
+    let hid = 0; for (let i = 0; i < 300; i++) { P.step(100); if (P.R().faded) hid++; }
+    ok(hid === 0, tag + ':30 秒內每 100 毫秒都沒有淡出', hid);
     P.setMascot('chick'); P.step(1000);
-    ok(P.R().faded === false && nest() === big, tag + ':換成小雞(不同的兩隻可以同框):不淡出' + (big ? '、照舊只留走動那隻' : ''), [P.R(), P.html.className]);
+    ok(P.R().faded === false && nest() === big, tag + ':換成小雞一樣', [P.R(), P.html.className]);
     P.setMascot('pelican'); P.step(1000);
-    ok(P.R().faded === true && !nest(), tag + ':換回鵜鶘:淡出、卡片裡那隻不藏', P.R());
-    const off = page(Object.assign({ mascot: { flag: false, kind: 'pelican' }, extra: hero(o.W) }, o));
-    off.step(1500);
-    ok(off.R().faded === false && !off.ioSeen.includes(off.html.all().find((e) => e.classList.contains('hero-chick'))), tag + ':開關關(小雞):不淡出、不看大圖', off.R());
+    ok(P.R().faded === false && nest() === big && P.anim.art === 'PelicanArt', tag + ':換回鵜鶘一樣不淡出', [P.R(), P.html.className]);
   }
 });
-/* 審查(11/24,high):電腦版首頁大圖一直在畫面上、頁面不能捲,走動的鵜鶘一直淡出、卡片裡那隻又藏成空窩,整隻寵物看不到 */
-run('品牌鵜鶘:電腦版首頁(1280×900、1440×900)大圖和寵物卡都在畫面上、不捲:45 秒內每 100 毫秒都看得到一隻寵物(走動那隻淡出時卡片裡那隻不藏);小雞照舊只留走動那隻', () => {
-  const heroOnly = (W) => (add) => { add(null, 'canvas', { cls: 'hero-chick is-pelican', box: [Math.round(W / 2), 70, Math.round(W / 2) + 220, 276] }); };
-  for (const W of [1280, 1440]) for (const seed of [1, 2]) {
-    const tag = '電腦版 ' + W + ' 首頁 #' + seed;
-    const P = page({ name: 'index', W, H: 900, seed, mascot: PELICAN, extra: heroOnly(W) });
-    const nest = () => P.html.classList.contains('pet-roam2-wide');
-    let lost = 0, cardShown = 0;
-    for (let i = 0; i < 450; i++) { P.step(100); if (P.R().faded && nest()) lost++; if (!nest()) cardShown++; }
-    ok(P.page.card && P.R().wide === true && lost === 0, tag + ':沒有一刻兩隻都看不到(走動那隻淡出、卡片又是空窩)', { lost, R: P.R() });
-    ok(P.R().faded === true && cardShown >= 440, tag + ':走動那隻淡出,卡片裡的鵜鶘一直畫著', { cardShown, R: P.R() });
-    P.setMascot('chick'); P.step(1500);
-    ok(P.R().faded === false && nest(), tag + ':換成小雞:走動那隻出來、卡片裡那隻照舊藏起來', [P.R(), P.html.className]);
-    P.setMascot('pelican'); P.step(1500);
-    ok(P.R().faded === true && !nest(), tag + ':換回鵜鶘:走動那隻淡出、卡片裡那隻出來', [P.R(), P.html.className]);
-  }
-});
-run('品牌鵜鶘:之後放進 main 的結算卡(MutationObserver 看 main)交給同一個 IntersectionObserver,在畫面上就淡出;練習頁靜止的鵜鶘也是', () => {
+run('品牌鵜鶘:之後放進 main 的結算卡在畫面上,走動的鵜鶘不淡出;看的東西跟開關關著時一樣多', () => {
   for (const [tag, o] of [['App 375 練習頁', { name: 'grammar', siteName: 'learn', W: 375, H: 812, app: true, root: false }], ['App 375 學習', { name: 'learn', W: 375, H: 812, app: true }], ['網站 1000 複習', { name: 'review', W: 1000, H: 800 }], ['電腦版 1440 學習', { name: 'learn', W: 1440, H: 900 }]]) {
     const P = page(Object.assign({ mascot: PELICAN }, o));
     P.step(1500);
-    const main = P.page.main, mo = P.muts.filter((m) => m.t === main);
-    ok(mo.length === 1, tag + ':有一個 MutationObserver 看 main', mo.length);
-    ok(P.R().faded === false, tag + ':還沒有結算卡,不淡出', P.R());
+    const main = P.page.main;
     const card = P.add(main, 'section', { cls: 'result-card', box: [20, 120, o.W - 20, 500], style: WHITE });
     const cv = P.add(card, 'canvas', { cls: 'result-chick is-pelican', box: [100, 140, 280, 308] });
-    mo.forEach((m) => m.cb([{ type: 'childList', target: main, addedNodes: [card] }]));
-    ok(P.ioSeen.includes(cv), tag + ':結算卡裡的鵜鶘交給 IntersectionObserver');
     P.ios.forEach((f) => f([])); P.step(300);
-    ok(P.R().faded === true, tag + ':結算卡在畫面上:淡出', P.R());
-    cv.box = [100, 3000, 280, 3168]; P.ios.forEach((f) => f([])); P.step(300);
-    ok(P.R().faded === false, tag + ':結算卡捲出去:出來', P.R());
-    const late = P.add(main, 'canvas', { cls: 'ui-empty-art', box: [100, 200, 220, 312] });
-    mo.forEach((m) => m.cb([{ type: 'childList', target: main, addedNodes: [late] }]));
-    ok(!P.ioSeen.includes(late), tag + ':還不是鵜鶘的畫布不看');
-    late.classList.add('is-pelican');
-    mo.forEach((m) => m.cb([{ type: 'attributes', target: late }]));
-    P.ios.forEach((f) => f([])); P.step(300);
-    ok(P.ioSeen.includes(late) && P.R().faded === true, tag + ':之後才加上 is-pelican(圖載到了):也看、淡出', P.R());
+    ok(!P.ioSeen.includes(cv) && P.R().faded === false, tag + ':結算卡的鵜鶘在畫面上,走動的鵜鶘不淡出', P.R());
   }
+  const on = page({ name: 'learn', W: 375, H: 812, app: true, mascot: PELICAN });
   const off = page({ name: 'learn', W: 375, H: 812, app: true, mascot: { flag: false, kind: 'pelican' } });
   const old = page({ name: 'learn', W: 375, H: 812, app: true, src: OLD });
-  ok(off.muts.length === old.muts.length && off.ioSeen.length === old.ioSeen.length && !off.muts.some((m) => m.t === off.page.main), '開關關:MutationObserver、IntersectionObserver 看的東西跟改之前一樣多,不看 main', { off: [off.muts.length, off.ioSeen.length], old: [old.muts.length, old.ioSeen.length] });
-});
-/* 審查(11/24,low):結算卡的畫布從頁面拿掉時沒有 unobserve,App 練習頁同一頁做很多輪時舊的畫布一直留在記憶體(2 倍像素 200 px 一張約 0.6 MB) */
-run('品牌鵜鶘:從頁面拿掉的(結算卡、直接拿掉的畫布)不再看(unobserve);移到別處、還在頁面上的照樣看;之後再放進來又看;拿掉以後不影響淡出', () => {
-  const P = page({ name: 'grammar', siteName: 'learn', W: 375, H: 812, app: true, root: false, mascot: PELICAN });
-  P.step(1500);
-  const main = P.page.main, mo = P.muts.filter((m) => m.t === main), rec = (o) => mo.forEach((m) => m.cb([Object.assign({ type: 'childList', target: main, addedNodes: [], removedNodes: [] }, o)]));
-  const pull = (n) => { main.kids.splice(main.kids.indexOf(n), 1); n.parentElement = null; n.isConnected = false; };
-  const card = P.add(main, 'section', { cls: 'result-card', box: [20, 120, 355, 500], style: WHITE });
-  const cv = P.add(card, 'canvas', { cls: 'result-chick is-pelican', box: [100, 140, 280, 308] });
-  rec({ addedNodes: [card] });
-  P.ios.forEach((f) => f([])); P.step(300);
-  ok(P.ioSeen.includes(cv) && P.R().faded === true, '結算卡放進來:看、淡出', P.R());
-  rec({ removedNodes: [card], addedNodes: [card] });
-  ok(!P.ioOff.includes(cv), '同一筆裡拿掉又放回(移動):還在頁面上,照樣看');
-  pull(card); rec({ removedNodes: [card] });
-  ok(P.ioOff.includes(cv), '結算卡拿掉:裡面的鵜鶘不再看', P.ioOff.length);
-  P.ios.forEach((f) => f([])); P.step(300);
-  ok(P.R().faded === false, '結算卡拿掉:走動的鵜鶘出來', P.R());
-  const bare = P.add(main, 'canvas', { cls: 'ui-empty-art is-pelican', box: [100, 3000, 220, 3112] });
-  rec({ addedNodes: [bare] });
-  pull(bare); rec({ removedNodes: [bare] });
-  ok(P.ioOff.includes(bare), '直接拿掉的鵜鶘畫布也不再看');
-  const seen0 = P.ioSeen.filter((x) => x === cv).length;
-  card.isConnected = true; main.append(card); rec({ addedNodes: [card] });
-  P.ios.forEach((f) => f([])); P.step(300);
-  ok(P.ioSeen.filter((x) => x === cv).length === seen0 + 1 && P.R().faded === true, '再放進來:又看、淡出', P.R());
-  const off = page({ name: 'grammar', siteName: 'learn', W: 375, H: 812, app: true, root: false, mascot: { flag: false, kind: 'pelican' } });
-  off.step(500);
-  ok(off.ioOff.length === 0 && !off.muts.some((m) => m.t === off.page.main), '開關關:不看 main,也不會 unobserve 任何東西');
+  ok(on.muts.length === old.muts.length && on.ioSeen.length === old.ioSeen.length && off.muts.length === old.muts.length && off.ioSeen.length === old.ioSeen.length,
+    '開關開或關:MutationObserver、IntersectionObserver 看的東西跟改之前一樣多', { on: [on.muts.length, on.ioSeen.length], off: [off.muts.length, off.ioSeen.length], old: [old.muts.length, old.ioSeen.length] });
 });
 
 /* ---------- 7. js/pet-roam.js(舊的分頁列走法) ---------- */
@@ -411,14 +350,14 @@ run('快取混版:沒有 pet-roam2-util.js 時補載同資料夾的 util 與自�
 });
 
 /* ---------- 原始碼 ---------- */
-run('原始碼:pet-roam2.js 800 行以內;flyFrames 一律傳那一隻的 flyPlan;品牌鵜鶘的選擇器抓不到自己', () => {
+run('原始碼:pet-roam2.js 800 行以內;flyFrames 一律傳那一隻的 flyPlan;不再看品牌鵜鶘', () => {
   const n = ROAM_ONLY.split('\n').length;
   ok(n <= 800, 'js/pet-roam2.js 800 行以內', n);
   console.log('  js/pet-roam2.js:' + n + ' 行');
   const code = ROAM_ONLY.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
   const calls = code.split('\n').filter((l) => /flyFrames\(/.test(l));
   ok(calls.length >= 4 && calls.every((l) => (l.match(/flyFrames\(/g) || []).length === (l.match(/flyFrames\([^;]*?A\.flyPlan/g) || []).length), 'flyFrames 每一次呼叫都傳 A.flyPlan', calls.map((l) => l.trim().slice(0, 90)));
-  ok(/const BRAND = 'canvas\.is-pelican'/.test(code) && /'pet-pelican'/.test(code) && !/classList\.(add|toggle)\('is-pelican'/.test(code), '品牌是 canvas.is-pelican,自己用 pet-pelican');
+  ok(!/is-pelican/.test(code) && !/\bBRAND\b/.test(code) && /'pet-pelican'/.test(code), '程式裡沒有 is-pelican(不看品牌鵜鶘),自己的畫布用 pet-pelican');
   ok(!/ChickArt\.flyPlan/.test(read('js/pet-roam2-util.js')), 'pet-roam2-util.js 不再自己去拿 ChickArt.flyPlan');
 });
 

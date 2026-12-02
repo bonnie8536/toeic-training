@@ -30,6 +30,7 @@
   const subs = [];
 
   function mq(q) { try { return window.matchMedia(q).matches; } catch (e) { return false; } }
+  function peep(n) {   /* 鵜鶘的聲音(js/sfx.js,經 UI.sfx 走同一個音效開關):只有畫的是鵜鶘才出聲;只在學生點的時候(開面板、餵、搖頭),走動那隻自己動不出聲 */ if (L.who !== 'pelican') return; try { const U = window.UI; if (U && typeof U.sfx === 'function') U.sfx(n); else if (window.SFX) window.SFX.play(n); } catch (e) { /* 沒聲音 */ } }
   function addDays(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
 
   /* ---------- 心情與文字 ---------- */
@@ -511,7 +512,7 @@
       say(nameOf() + '今天吃了 ' + ateMax(pan(cur)) + ' 份點心 · 明天再餵');
       if (REDUCE) { hold(STILL_MS); o.chick().still('nope', STILL_MS); return; }
       hold(FLY_MS * 2 + NOPE_MS);
-      const t = serve(id, () => o.chick().play(['nope']));
+      const t = serve(id, () => { const c = o.chick(); c.play(['nope']); if (c.busy) peep('peliNope'); });   // 有播搖頭才出聲
       later(() => { unserve(t); fly(id, true, () => {}); }, FLY_MS + NOPE_MS);
     }
 
@@ -562,11 +563,11 @@
       if (t.pose === 'eat') {
         sawEat = true;
         if (noCrumbs && L.who === 'chick') plainFrame(cv, geo().chick, 'eat', t.frame);
-        if (stageM && F && (L.bite || F.chickImpactFrames).indexOf(t.frame) >= 0) { try { stageM.bite(); } catch (e) { /* 照樣播 */ } }
+        if (stageM && F && (L.bite || F.chickImpactFrames).indexOf(t.frame) >= 0) { peep('gulp'); try { stageM.bite(); } catch (e) { /* 照樣播 */ } }
         return;
       }
       /* 離開 eat:每一口都咬了就等最後的碎屑落地(onDone 收);還有剩(看不到時停下來)才直接吃完 */
-      if (sawEat) { sawEat = false; noCrumbs = false; if (stageM && !(stageM.step >= stageM.steps)) { try { stageM.finish(); } catch (e) { unserve(tok); } } }
+      if (sawEat) { sawEat = false; noCrumbs = false; if (t.pose === 'happy') peep('peliHappy'); if (stageM && !(stageM.step >= stageM.steps)) { try { stageM.finish(); } catch (e) { unserve(tok); } } }
       if (t.pose === 'happy' && t.frame === L.spin && spinNext) { spinNext = false; spin(); }
     }
     function spin() {
@@ -607,7 +608,7 @@
   function openSheet(opener, opt) {
     if (sheet || doc.querySelector('.modal-mask')) return;
     const noGoal = !!(opt && opt.noGoal);
-    wake();
+    wake(); peep(mood(cur) === 'hungry' ? 'peliSad' : 'peli');   // 打開時叫一聲,肚子餓改播餓的
     msg = '';
     const mask = h('div', { class: 'pet-mask is-off is-opening' });
     const box = h('div', { class: 'pet-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pet-sheet-h' });

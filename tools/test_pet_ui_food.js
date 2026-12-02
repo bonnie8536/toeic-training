@@ -211,7 +211,7 @@ function pelicanStub(log, state, kind) {
 function load(opt) {
   const timers = makeTimers();
   const doc = makeDom(timers);
-  const log = { animate: [], poses: [], mounts: [], render: [], calls: [], win: [], storage: {}, drawFrame: 0 };
+  const log = { animate: [], poses: [], mounts: [], render: [], calls: [], win: [], storage: {}, drawFrame: 0, sfx: [] };
   const state = { view: opt.view, mascot: opt.mascot };   // mascot:開頁時學生選的那隻(withMascot 時;沒給是鵜鶘)
   const mm = q => ({ matches: /reduced-motion/.test(q) ? !!opt.reduce : /orientation/.test(q) ? !!opt.land : false, addEventListener() {}, removeEventListener() {} });
   const ctx = {
@@ -262,6 +262,7 @@ function load(opt) {
   if (opt.home) { doc.ids['daily-home'] = doc.createElement('section'); doc.body.append(doc.ids['daily-home']); }
   if (opt.me) { doc.ids['me-root'] = doc.createElement('div'); doc.body.append(doc.ids['me-root']); }
   if (opt.ensure) ctx.UI = { art: { ensure: (names) => opt.ensure(ctx, names) } };   // js/ui.js 的 UI.art.ensure(鵜鶘的圖晚到)
+  if (opt.sfx) ctx.UI = Object.assign(ctx.UI || {}, { sfx: (n) => { log.sfx.push(n); } });   // js/ui.js 的 UI.sfx(假的:只記名字;開關、間隔由 sfx.js 自己擋)
   if (opt.currentScript) doc.currentScript = { src: opt.currentScript };   // 這支 pet-ui.js 的網址(補載 pet-ui-set.js 用)
   if (opt.pelican !== undefined) {
     ctx.PET_PELICAN = opt.pelican;
@@ -1322,6 +1323,60 @@ T['吉祥物開,從小雞換成鵜鶘而圖還沒載:小雞淡出後留空位(�
     s1.cls === 'pet-cv pet-pelican is-wait is-in' && s1.arts.length === 1 && s1.h2 === '衝衝鵜鶘' &&
     s2.cls === 'pet-cv pet-pelican is-in' && JSON.stringify(s2.arts) === JSON.stringify(['chick:96', 'pelican:120']);
   return { ok, detail: JSON.stringify({ s0, mid, s1, s2 }) };
+};
+
+/* ================= 鵜鶘的聲音(2026-12):畫鵜鶘時開面板、餵食、搖頭各呼叫 UI.sfx 一次對應的名字;畫小雞時一次都不呼叫 ================= */
+const PEL_ON = { food: true, pelican: true, pelArt: 'full', withMascot: true, sfx: true };
+const feedSfx = (over) => {
+  const pg = load(Object.assign({ view: foodView() }, PEL_ON, over));
+  pg.open();
+  const open = pg.log.sfx.slice();
+  pg.tile('corn').fire('click'); pg.timers.advance(1600);
+  pg.state.tick({ pose: 'happy', frame: 0 });
+  return { pg, open, feed: pg.log.sfx.slice(open.length) };
+};
+T['鵜鶘的聲音:打開面板叫一聲(peli,實際是 sfx.js 的 PELI_CALL);肚子餓時改播 peliSad;睡覺時點開先醒來、叫一聲'] = async () => {
+  const a = load(Object.assign({ view: foodView() }, PEL_ON)); a.open();
+  const b = load(Object.assign({ view: foodView({ kind: 'hungry' }) }, PEL_ON)); b.open(); b.open();
+  const c = load(Object.assign({ view: foodView({ kind: 'sleep' }) }, PEL_ON)); c.open();
+  const d = load(Object.assign({ view: foodView(), reduce: true }, PEL_ON)); d.open();
+  const ok = J(a.log.sfx) === J(['peli']) && J(b.log.sfx) === J(['peliSad']) && J(c.log.sfx) === J(['peli']) && J(d.log.sfx) === J(['peli']);
+  return { ok, detail: J({ a: a.log.sfx, b: b.log.sfx, c: c.log.sfx, reduce: d.log.sfx }) };
+};
+T['鵜鶘的聲音:餵點心時每咬一口(cues.eat.bite 那幾格)播 gulp,吃完開心開始時播 peliHappy 一次;餵飼料一樣'] = async () => {
+  const { pg, feed } = feedSfx();
+  const bites = pg.log.mounts.find(m => m.opt && m.opt.size === 56).bites;
+  let v = foodView();
+  const g = load(Object.assign({ view: () => v }, PEL_ON));
+  g.open();
+  const n0 = g.log.sfx.length;
+  g.tile('grain').fire('click'); g.timers.advance(400);
+  await flush(); g.timers.advance(1600);
+  g.state.tick({ pose: 'happy', frame: 0 }); g.state.tick({ pose: 'happy', frame: 1 });
+  const grain = g.log.sfx.slice(n0);
+  const ok = bites === 3 && J(feed) === J(['gulp', 'gulp', 'gulp', 'peliHappy']) && J(grain) === J(['gulp', 'gulp', 'gulp', 'peliHappy']);
+  return { ok, detail: J({ bites, feed, grain }) };
+};
+T['鵜鶘的聲音:今天的點心餵滿了點下去,搖頭時播 peliNope;減少動態時(只停靜止格)餵食、搖頭都不出聲'] = async () => {
+  const full = { pantry: { ateToday: true, ateCount: 3, ateFood: 'pea', canSnack: false } };
+  const a = load(Object.assign({ view: foodView(full) }, PEL_ON)); a.open();
+  a.tile('corn').fire('click'); a.timers.advance(2000);
+  const r1 = load(Object.assign({ view: foodView(full), reduce: true }, PEL_ON)); r1.open();
+  r1.tile('corn').fire('click'); r1.timers.advance(2000);
+  const r2 = feedSfx({ reduce: true });
+  const ok = J(a.log.sfx) === J(['peli', 'peliNope']) && a.log.poses.includes('pel:nope') && J(r1.log.sfx) === J(['peli']) && J(r2.feed) === J([]);
+  return { ok, detail: J({ nope: a.log.sfx, reduceNope: r1.log.sfx, reduceFeed: r2.feed }) };
+};
+T['鵜鶘的聲音:畫小雞時(選小雞、吉祥物開關關、鵜鶘圖缺姿勢退回小雞)開面板、餵食、搖頭一次都不呼叫'] = async () => {
+  const bad = [];
+  const full = { pantry: { ateToday: true, ateCount: 3, ateFood: 'pea', canSnack: false } };
+  for (const [nm, over] of [['選小雞', { mascot: 'chick' }], ['開關關', { pelican: false }], ['缺 eat 退回小雞', { pelArt: 'noEat' }], ['沒載 pet-mascot', { pelican: undefined }]]) {
+    const { pg, feed } = feedSfx(over);
+    const n = load(Object.assign({ view: foodView(full) }, PEL_ON, over)); n.open();
+    n.tile('corn').fire('click'); n.timers.advance(2000);
+    if (pg.log.sfx.length || feed.length || n.log.sfx.length || !pg.log.mounts.some(m => m.bites > 0) || !n.log.poses.includes('nope')) bad.push(nm + ' ' + J({ feed: pg.log.sfx, nope: n.log.sfx }));
+  }
+  return { ok: !bad.length, detail: bad.join(' / ') };
 };
 
 (async () => {

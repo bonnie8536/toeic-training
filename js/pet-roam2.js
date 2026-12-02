@@ -11,8 +11,8 @@
      停著才點得到;空地只在捲動停下、視窗大小改變、內容變動時量(最多每秒一次)。App 模式和 1023 以下照上面不變。
    - 吉祥物(js/pet-mascot.js,PET_PELICAN 開時):走動那隻照學生的選擇畫鵜鶘或小雞(PET_MASCOT.look,鵜鶘缺姿勢時是小雞)。能不能走看 canRoam、能不能飛看 canFly
      (不會飛:不飛站點、不試飛,電腦版也照 1023 以下在地面走);鵜鶘寬 1.25 倍、一樣高(電腦版到處走另一張表 CFG.pelWide);原圖朝左,往右走才翻;
-     換主角時停掉動作、落回地面、換圖重開引擎。寵物是鵜鶘時,品牌鵜鶘(UI.mascot 畫的 canvas.is-pelican:結算卡、空狀態、首頁大圖、每日完成)在畫面上也原地淡出;
-     電腦版到處走時這樣淡出的話,卡片裡那隻不藏(nest(),不然首頁一直有大圖、整隻寵物看不到)。
+     換主角時停掉動作、落回地面、換圖重開引擎。淡出與藏卡片的規則兩隻一樣:品牌鵜鶘(UI.mascot 畫的首頁大圖、結算卡、空狀態)在畫面上時走動的鵜鶘照樣走
+     (2026-12-02 站長:鵜鶘是要代替走動的小雞,一直在頁面上自己生活,不是當圖片;原本「大圖在畫面上就淡出」那條拿掉)。
      沒載 pet-mascot.js 或開關關著:一律小雞,行為跟以前逐位元組一樣(tools/test_pet_roam_pelican.js 對 tools/fixtures/pet_roam2_step3.js 比)。 */
 (function (root) {
   'use strict';
@@ -51,7 +51,6 @@
   /* 能不能走、能不能飛:看姿勢與欄位(PET_MASCOT.canRoam、canFly);沒載 pet-mascot.js 時照舊看引擎第五版以上(會飛) */
   const roams = (PM, A) => !!A && (PM && typeof PM.canRoam === 'function' ? PM.canRoam(A) : A.version >= 5) && typeof A.animate === 'function';
   const flies = (PM, A) => !(PM && typeof PM.canFly === 'function') || PM.canFly(A);
-  const BRAND = 'canvas.is-pelican';   // 品牌鵜鶘(js/ui.js 的 UI.mascot 畫的);走動那隻自己用 pet-pelican,抓不到自己
 
   function boot() {
     const U = root.PET_UI, PM = root.PET_MASCOT;
@@ -75,7 +74,7 @@
     const btn = doc.createElement('button'), cv = doc.createElement('canvas');   // 按鈕只有畫出來的小雞那麼大(腳底對齊框底),畫布照舊整個框、超出按鈕
     btn.className = 'pet-roam2-btn'; btn.setAttribute('type', 'button'); btn.setAttribute('aria-haspopup', 'dialog');
     cv.className = 'pet-roam2-cv'; cv.setAttribute('aria-hidden', 'true');
-    const mark = () => { if (PEL || cv.classList.contains('pet-pelican')) cv.classList.toggle('pet-pelican', PEL); };   // 鵜鶘的畫布(不用 is-pelican,twin 才不會抓到自己);小雞不碰 class
+    const mark = () => { if (PEL || cv.classList.contains('pet-pelican')) cv.classList.toggle('pet-pelican', PEL); };   // 鵜鶘的畫布(不用 is-pelican,那是 js/ui.js 品牌鵜鶘的 class);小雞不碰 class
     mark();
     btn.append(cv); layer.append(btn);
     const mainEl = doc.querySelector('main');
@@ -250,11 +249,10 @@
 
     /* ---------- 畫面上只有一隻:有小雞的卡片在畫面上時原地淡出 ---------- */
     function twin() {
-      if (wide && !PEL) return false;   // 電腦版到處走:卡片裡的小雞藏起來(css),走動那隻不淡出
+      if (wide) return false;   // 電腦版到處走:卡片裡那隻藏起來(css),走動那隻不淡出
       const top = topLimit(), bot = groundLine();
       const seen = (c) => { if (c.hidden) return false; const r = c.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > top && r.top < bot; };
-      if (!wide) for (const c of doc.querySelectorAll('.pet-card')) if (seen(c)) return true;
-      if (PEL) for (const c of doc.querySelectorAll(BRAND)) if (!layer.contains(c) && seen(c)) return true;   // 寵物是鵜鶘:品牌鵜鶘在畫面上也淡出(所有模式);小雞不算(不同的兩隻可以同框)
+      for (const c of doc.querySelectorAll('.pet-card')) if (seen(c)) return true;
       return false;
     }
     function setFaded(want) {
@@ -519,7 +517,7 @@
     function wzReset() { wide = wideNow(); wz = wide ? Z.memory(performance.now(), Math.random) : null; nest(); }   // 大小在載入時、拖完視窗時換(resizeEnd)
     /* 電腦版到處走時卡片裡那隻藏起來(html.pet-roam2-wide,css 畫空的窩)。寵物是鵜鶘、走動那隻因為品牌鵜鶘淡出時不藏,卡片裡那隻照常畫:
        審查(11/24,high):電腦版首頁大圖一直在畫面上、頁面不能捲,走動那隻一直淡出、卡片只剩空窩,整隻寵物看不到。小雞照舊只看 wide */
-    function nest() { if (Z) html.classList.toggle('pet-roam2-wide', wide && !(PEL && faded)); }
+    function nest() { if (Z) html.classList.toggle('pet-roam2-wide', wide); }
     /* 量空地:捲動停下、視窗大小改變、內容變動時,最多每秒一次。腳下那塊還在就留著,不在就小跳到 80 px 內的空地,再不行落回地面 */
     function remeasure() {
       if (!wide || off || faded || script || scrolling || still() || U.mood() !== 'idle') { if (wz) wz.dirty = true; return; }   // 不能走的時候不量,能走了 wanderTick 再量
@@ -687,17 +685,6 @@
     if ('IntersectionObserver' in root) {
       const io = new IntersectionObserver(() => { if (!scrolling) setFaded(twin()); });
       doc.querySelectorAll('.pet-card').forEach((c) => io.observe(c));
-      /* 品牌鵜鶘:頁面上已經有的,加上之後在 main 底下出現的(結算卡做完才放進頁面)交給同一個 io。開關關著時不看 */
-      if (PM && PM.on === true) {
-        const one = (n) => { if (n && n.nodeType === 1 && typeof n.matches === 'function' && n.matches(BRAND)) io.observe(n); };
-        const tree = (n) => { one(n); if (n && n.nodeType === 1 && n.querySelectorAll) n.querySelectorAll(BRAND).forEach((c) => io.observe(c)); };
-        /* 拿掉的(練習頁做下一輪、結算卡換掉)不再看,舊的畫布才放得掉;移到別處還在頁面上的不算(isConnected),twin 照樣每次查整頁 */
-        const off1 = (c) => { if (typeof io.unobserve === 'function') io.unobserve(c); };
-        const drop = (n) => { if (!n || n.nodeType !== 1 || n.isConnected) return; if (typeof n.matches === 'function' && n.matches(BRAND)) off1(n); if (n.querySelectorAll) n.querySelectorAll(BRAND).forEach(off1); };
-        doc.querySelectorAll(BRAND).forEach((c) => io.observe(c));
-        if (mainEl) new MutationObserver((recs) => recs.forEach((r) => (r.type === 'childList' ? (Array.from(r.removedNodes || []).forEach(drop), Array.from(r.addedNodes || []).forEach(tree)) : one(r.target))))
-          .observe(mainEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-      }
     }
     /* 每秒看一次要不要飛(在地面上、沒在播動作時) */
     setInterval(() => { if (wide) wanderTick(); else if (mode === 'ground' && !script && !off && !faded) maybeFly(); }, 1000);

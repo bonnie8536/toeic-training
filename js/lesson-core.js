@@ -1,4 +1,4 @@
-/* 課程頁(lessons.html、lesson.html、首頁的今天的課卡、教師後台的目前堂號)的純計算:不碰畫面、不讀寫儲存。
+/* 課程頁(lessons.html、lesson.html、首頁的本日課程卡、教師後台的目前堂號)的純計算:不碰畫面、不讀寫儲存。
    載入時不依賴其他檔;js/daily.js(vocabOptions)在函式裡才用。讀寫在 js/lesson-data.js,畫面在 js/lesson-home.js、js/lesson.js 等。
    名詞:
      課程頁拿到的 lesson 是 PACK_CORE.compose 的結果(兩包拼好的一堂);state 是那一堂的進度(les_t<期>_<堂>,格式見 js/pack-core.js 檔頭)。
@@ -49,7 +49,7 @@
     page: { title: '課程 - 衝衝英文', lesson: (n) => lessonNo(n) + ' - 衝衝英文' },
     app: { title: '課程', lesson: lessonNo },
     home: {
-      kicker: lessonNo, done: doneOf, doneLabel: (d, t) => '課程 ' + doneOf(d, t), notLive: (n) => lessonNo(n) + '尚未開放',
+      kicker: lessonNo, cardKicker: (n) => '本日課程 · ' + lessonNo(n), done: doneOf, doneLabel: (d, t) => '課程 ' + doneOf(d, t), notLive: (n) => lessonNo(n) + '尚未開放',
       about60: '約 60 分鐘', about50: '約 50 分鐘', segs: segsOf, tomorrow: '明天開放',
       start: (n) => '開始' + lessonNo(n), resume: (n) => '繼續' + lessonNo(n), daily: '每日練習',
       course: '課程', loading: '載入中…', failed: '載入失敗', retry: '重試',
@@ -203,7 +203,7 @@
     const go = { start: [TEXT.home.start(no), 'gaze'], doing: [TEXT.home.resume(no), 'gaze'], limit: [null, 'happy'], off: [null, 'sleep'] }[kind];
     return {
       no, kind, done, total, segs, daily, pose: go[1],
-      kicker: kind === 'off' ? null : TEXT.home.kicker(no),
+      kicker: kind === 'off' ? null : TEXT.home.cardKicker(no),
       title: kind === 'off' ? (no === null ? TEXT.home.course : TEXT.home.notLive(no)) : lessonTitle(lesson),
       tags: kind === 'start' ? [about] : kind === 'doing' ? [about, TEXT.home.segs(segs[0], segs[1])] : kind === 'limit' ? [TEXT.home.tomorrow] : [],
       href: daily ? (o.onLessons ? 'daily.html' : null) : 'lesson.html?no=' + no,

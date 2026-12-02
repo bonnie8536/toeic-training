@@ -3338,7 +3338,7 @@ html:not(.authed) .home .pet-home { display: none; }   /* 未登入時小雞在�
 .home-dir:last-of-type { margin-bottom: 48px; }
 @media (prefers-reduced-motion: reduce) { .home-review { transition: none; } .home-review:active { transform: none; } }
 
-/* ---------- 課程:今天的課卡(首頁 .home-grid 第一張、課程總覽頂端)與課程總覽的清單(js/lesson-home.js、js/lessons.js) ----------
+/* ---------- 課程:本日課程卡(首頁 .home-grid 第一張、課程總覽頂端)與課程總覽的清單(js/lesson-home.js、js/lessons.js) ----------
    卡片排法照小雞卡:鵜鶘在左、字在右、按鈕整寬在下;內距手機 20、600 以上 24。編號是小字、堂名是標題。
    卡上有實色主按鈕時(.home-grid.lesson-go)每日練習卡的「開始」藏起來(三列本身就是連結,同未登入首頁的做法) */
 .lsn-home { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 16px; padding: 20px; border-radius: var(--r-lg); }

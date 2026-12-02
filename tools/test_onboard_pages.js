@@ -512,7 +512,7 @@ function pilotHome(over) {
   e.UI.homeCard(g.box);
   return Object.assign(e, { g });
 }
-T['B3e 試行班:設定做完(D0)不畫起始程度卡(讓給今天的課卡);剛交卷(B_result)照畫起始程度卡'] = async () => {
+T['B3e 試行班:設定做完(D0)不畫起始程度卡(讓給本日課程卡);剛交卷(B_result)照畫起始程度卡'] = async () => {
   const d0 = pilotHome({ onboard: { v: 1, status: 'done', step: 'result', updatedAt: NOW_ISO } });
   eq([d0.g.box.hidden, d0.g.box.children.length], [true, 0], '同步畫的那一次');
   await settle();

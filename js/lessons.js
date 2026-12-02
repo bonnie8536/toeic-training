@@ -1,4 +1,4 @@
-/* 課程總覽(lessons.html):整期 24 堂上到哪裡。頂端是今天的課卡(js/lesson-home.js 的 renderCard),下面一條 24 堂的清單。
+/* 課程總覽(lessons.html):整期 24 堂上到哪裡。頂端是本日課程卡(js/lesson-home.js 的 renderCard),下面一條 24 堂的清單。
    每堂只有三種狀態:完成、可上(有進度寫段數,沒有寫未開始)、不能上(右側寫未開放,不連結);今天不能上的原因只寫在頂端的卡。
    判定試行班、讀學習包與進度都經過 js/lesson-data.js(LESSON_DATA),畫面不寫任何資料。字串在 LESSON_CORE.TEXT。
    空狀態(課程尚未開放、讀不到班級資料、還沒設定起始程度、載入失敗)用 UI.empty,鵜鶘 sleep。這一頁只有一個畫面,不寫瀏覽歷史。

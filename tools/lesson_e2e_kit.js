@@ -399,7 +399,7 @@ async function snack(p) {
 }
 async function homeCard(p) {
   await p.go('index.html', 1500);
-  await p.wait("document.querySelector('.lsn-home #lsn-home-h') && !document.querySelector('.lsn-home-note')", '今天的課卡');
+  await p.wait("document.querySelector('.lsn-home #lsn-home-h') && !document.querySelector('.lsn-home-note')", '本日課程卡');
   return p.eval(`(() => { const c = document.querySelector('.lsn-home'), g = document.querySelector('.daily-go');
     return { h: c.querySelector('#lsn-home-h').textContent.trim(), tags: [...c.querySelectorAll('.mock-tag')].map((t) => t.textContent.trim()), go: (c.querySelector('.lsn-home-go') || {}).textContent || null,
       daily: !!g && getComputedStyle(g).display !== 'none' && g.offsetParent !== null, solid: [...document.querySelectorAll('main .btn.primary')].filter((b) => b.offsetParent !== null).length }; })()`);

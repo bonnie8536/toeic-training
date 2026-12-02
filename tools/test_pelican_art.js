@@ -331,6 +331,57 @@ T['看書跟其他姿勢互換時淡出淡入約 150 ms(之後回到不透明);�
   if (alphas(c2, 0).length || env2.flush(16)) d.push('減少動態時還在淡入淡出');
   return { ok: !d.length, detail: d.join(';') };
 };
+/* 2026-12-02 站長:「走路切餓扁的時候看起來是直接漸變,很生硬,補一下幀」。o.bridge(走動那隻用):肚子餓(正面)跟側面姿勢互換時播一小段過場 */
+T['o.bridge:走路換餓扁播 8 格、餓扁換走路播 6 格(一格 80 ms、不淡入淡出、過場中不叫 onTick、不開計時器),播完才開始新姿勢;可以中斷;沒給 o.bridge、減少動態照舊'] = () => {
+  const d = [];
+  const count = (c, from, head) => c.log.slice(from).filter((l) => l.startsWith(head)).length;
+  const imgs = (c, from) => c.log.slice(from).filter((l) => l.startsWith('drawImage(')).map((l) => l.slice(10, 30));
+  const env = makeEnv({ dpr: 1, raf: true }), c = makeCanvas();
+  let ticks = 0;
+  const a = env.A.animate(c, { size: 120, pose: 'walk', bridge: true, onTick: () => { ticks++; } });
+  for (const [to, n] of [['hungry', 8], ['walk', 6]]) {
+    const mark = c.log.length, t0 = ticks;
+    a.setPose(to);
+    if (a.pose !== to) d.push('setPose 之後 pose 不是 ' + to);
+    const push = () => { env.clock.t += 80; env.intervals()[0].fn(); };   // 過場用計時器推(不用 requestAnimationFrame)
+    for (let k = 1; k < n; k++) push();
+    const got = imgs(c, mark);
+    if (got.length !== n) d.push('換成 ' + to + ' 的過場畫了 ' + got.length + ' 格(要 ' + n + ')');
+    if (new Set(got).size < n - 2) d.push('換成 ' + to + ' 的過場只有 ' + new Set(got).size + ' 張不同的圖');
+    if (count(c, mark, 'scale(') < 4) d.push('換成 ' + to + ' 的過場壓扁、彈高不到 4 格');
+    if (count(c, mark, 'globalAlpha=')) d.push('換成 ' + to + ' 的過場還在淡入淡出');
+    const iv = env.intervals();
+    if (ticks !== t0 || iv.length !== 1 || iv[0].ms !== 80) d.push('換成 ' + to + ' 的過場中叫了 onTick,或不是只有一個 80 ms 的計時器 ' + (ticks - t0) + '/' + iv.map((t) => t.ms));
+    push();
+    if (ticks !== t0 + 1 || env.intervals().length !== 1 || env.intervals()[0].ms === 80) d.push('換成 ' + to + ' 的過場播完沒有開始新姿勢 ' + (ticks - t0) + '/' + env.intervals().map((t) => t.ms));
+    if (env.flush(80)) d.push('換成 ' + to + ' 的過場用了 requestAnimationFrame');
+  }
+  let mark = c.log.length;
+  a.setPose('hungry'); env.clock.t += 80; env.intervals()[0].fn();
+  const n1 = c.log.length;
+  a.setPose('hungry');                                        // 過場還沒播完又設同一個姿勢:不重來
+  if (c.log.length !== n1 || env.intervals().length !== 1) d.push('過場中再設同一個姿勢重畫了');
+  env.clock.t += 400; env.intervals()[0].fn();                // 計時器被拖慢:照時間跳格,不一格一格補
+  if (imgs(c, n1).length !== 1) d.push('計時器慢了 400 ms 之後不是只畫跳到的那一格');
+  a.stop();                                                   // 中斷:之後不再畫、不開計時器
+  const n2 = c.log.length;
+  env.flush(80); env.flush(800);
+  if (c.log.length !== n2 || env.intervals().length) d.push('stop() 之後過場還在畫');
+  a.show(0, 0, 'walk'); mark = c.log.length;
+  a.setPose('idle');                                          // 側面 → 側面:沒有過場
+  if (count(c, mark, 'scale(') || env.flush(16)) d.push('walk → idle 有過場');
+  a.stop();
+  const env2 = makeEnv({ dpr: 1, raf: true }), c2 = makeCanvas();
+  const b = env2.A.animate(c2, { size: 120, pose: 'walk' });   // 沒給 bridge:照舊淡入淡出
+  mark = c2.log.length; b.setPose('hungry');
+  if (!count(c2, mark, 'globalAlpha=') || count(c2, mark, 'scale(')) d.push('沒給 bridge 時不是照舊淡入淡出');
+  b.stop();
+  const env3 = makeEnv({ dpr: 1, raf: true, reduce: true }), c3 = makeCanvas();
+  const r = env3.A.animate(c3, { size: 120, pose: 'walk', bridge: true });
+  r.setPose('hungry'); r.setPose('walk');
+  if (count(c3, 0, 'scale(') || env3.intervals().length) d.push('減少動態時還在播過場');
+  return { ok: !d.length, detail: d.join(';') };
+};
 T['不讀寫任何儲存、不用 Math.random(原始碼裡也沒有這些字)'] = () => {
   const { env } = run({}, 30);
   const B = env.A;

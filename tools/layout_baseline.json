@@ -1641,7 +1641,7 @@
   "shell": 0
  },
  "1280 index.html": {
-  "cls": "doodle-ready pet-roam2 has-pet",
+  "cls": "doodle-ready pet-roam2 has-pet pet-roam2-wide",
   "topbar": [
    0,
    0,
@@ -2425,7 +2425,7 @@
   "shell": 0
  },
  "1280 review.html": {
-  "cls": "pet-roam2 has-pet doodle-ready",
+  "cls": "pet-roam2 has-pet pet-roam2-wide doodle-ready",
   "topbar": [
    0,
    0,

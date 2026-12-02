@@ -19,6 +19,7 @@ const read = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); 
 const ROAM = read('js/pet-roam2-util.js') + '\n' + read('js/pet-roam2.js'), ZONES = read('js/pet-roam-zones.js');   // 數字和純計算在 pet-roam2-util.js(要先載),接成一份
 let OLD = '';
 try { OLD = execFileSync('git', ['-C', REPO, 'show', 'f94cec7:js/pet-roam2.js'], { encoding: 'utf8' }); } catch (e) { OLD = ''; }
+if (OLD) OLD = require('./pet_roam_fall_patch.js')(OLD, read('js/pet-roam2.js'));   // 2026-12-02:捲出畫面改成落下來(fallHome)是每種模式都有的新行為,舊版補上同一段再逐格比
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
   if (cond) { pass++; return; }
@@ -397,8 +398,14 @@ run('電腦版:捲動時空地跟著內容走,捲出可見範圍就回地面;寬
   ok(P.R().zone !== 'ground', '先站到一塊空地上', P.R());
   P.scroll(10); P.step(16);
   ok(Math.abs(P.box().t - (b0.t - 10)) < 0.5, '捲 10 px:小雞跟著內容往上 10 px', { b0, b1: P.box() });
+  /* 2026-12-02 站長:「往下滾鵜鶘跑出畫面的時候他會閃現回底部,不要這樣,讓他自己飛下來」。捲出去之後不直接換到地面:在視窗裡撲著翅膀落下來,左右留在原地(不跳到另一側) */
+  const x0 = P.R().x, H0 = P.box();
   P.scroll(900); P.step(400);
-  ok(P.R().ground === true && P.R().zone === 'ground', '捲到看不到那塊空地:回地面', P.R());
+  const mid = P.box();
+  ok(P.R().ground === false && P.R().flying === true && P.R().pose === 'fly' && Math.abs(P.R().x - x0) <= 60, '捲到看不到那塊空地:不直接換到地面,撲著翅膀落下來,左右留在原地', [x0, P.R()]);
+  ok(mid.t > -1 && mid.b <= 900 + 1 && mid.b < 900 - 40, '落下來的途中在視窗裡看得到,還沒到地面', [H0, mid]);
+  P.step(2500);
+  ok(P.R().ground === true && P.R().zone === 'ground' && P.R().flying === false && Math.abs(P.R().x - x0) <= 60, '落到地面,左右留在原地', [x0, P.R()]);
   P.scroll(0); P.step(400);
   P.resize(1000); P.step(16);
   ok(P.R().wide === false && P.R().ground === true, '寬度變成 1000:不是電腦版的到處走,在地面', P.R());

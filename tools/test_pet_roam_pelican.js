@@ -27,7 +27,7 @@ function ok(cond, name, extra) {
 }
 function run(name, f) { try { f(); } catch (e) { fail++; console.log('FAIL ' + name + ' 丟錯: ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' | ')); } }
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const OLD = read('tools/fixtures/pet_roam2_step3.js');
+const OLD = require('./pet_roam_fall_patch.js')(read('tools/fixtures/pet_roam2_step3.js'), read('js/pet-roam2.js'));   // 2026-12-02:捲出畫面改成落下來(fallHome)兩隻都有,基準補上同一段再逐格比
 const CFG = nodeLoad(ROAM).CFG;
 const PELICAN = { flag: true, kind: 'pelican' }, CHICK = { flag: true, kind: 'chick' };
 const APP = { app: true, htmlClass: ['app-shell', 'has-tabbar', 'is-tab-root'] };
@@ -129,6 +129,20 @@ run('走跑每一拍畫面位移 = onTick 回的 travel(螢幕 px;鵜鶘 120 寬
     const bad = log.filter((l) => Math.abs(l[1] - want[l[0]]) > 1e-9 || Math.abs(Math.abs(l[3] - l[2]) - l[1]) > 1e-6);
     ok(log.length > 100 && !bad.length, tag + ':' + log.length + ' 拍走跑,位移都等於 travel(走 ' + want.walk + '、跑 ' + want.run + ')', bad.slice(0, 3));
     ok(P.anim.log.every((l) => l[4] === (m === PELICAN ? 'PelicanArt' : 'ChickArt')), tag + ':每一拍都是那一隻的引擎');
+  }
+});
+/* 2026-12-02 站長:「他走路切餓扁的時候看起來是直接漸變,很生硬,補一下幀」。過場在 js/pelican-art.js(o.bridge,tools/test_pelican_art.js 測);
+   這裡只看走動那隻有沒有把 bridge 帶給鵜鶘的引擎,還有鵜鶘餓著走到邊時站著轉身(不為了轉身趴下去又爬起來,趴下、起來各有一段過場) */
+run('餓扁的過場:鵜鶘開引擎時帶 bridge、小雞不帶;鵜鶘餓著走到邊換成 idle(站著轉身),小雞照舊換成 hungry', () => {
+  for (const [tag, m] of [['鵜鶘', PELICAN], ['小雞', CHICK]]) {
+    const pel = m === PELICAN, P = page({ name: 'learn', W: 375, H: 812, app: true, mascot: m, log: true });
+    P.ui.mood = 'hungry'; P.ui.hungry = true; P.change({}); P.step(900000);
+    ok(P.anim.opts.length > 0 && P.anim.opts.every((o) => (o.bridge === true) === pel), tag + (pel ? ':每次開引擎都帶 bridge' : ':不帶 bridge'), P.anim.opts.map((o) => o.bridge));
+    const L = P.anim.log, edge = [];
+    /* 走到邊夾住的那一拍裡換的姿勢(onTick 裡又跑的那一拍先記)。同一拍裡走完換下一段走路、方向相反時位移也是 0,那種不是走到邊(裡面那一拍是 walk),不算 */
+    L.forEach((l, i) => { if (l[0] === 'walk' && l[5] && i > 0 && Math.abs(l[3] - l[2]) < l[1] - 1e-6 && L[i - 1][0] !== 'walk') edge.push(L[i - 1][0]); });
+    ok(edge.length >= 1 && edge.every((p) => p === (pel ? 'idle' : 'hungry')), tag + ':餓著走到邊 ' + edge.length + ' 次,那一拍換成 ' + (pel ? 'idle' : 'hungry'), edge.slice(0, 6));
+    ok(L.some((l) => l[0] === 'hungry') && L.some((l) => l[0] === 'walk'), tag + ':餓的時候照舊趴著和走路輪流');
   }
 });
 

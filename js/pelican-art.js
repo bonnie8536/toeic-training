@@ -2367,6 +2367,59 @@
       const step = () => { if (!fade || !last) return; paint(last); if (fade) raf(step); };
       raf(step);
     }
+    /* o.bridge(走動那隻用;2026-12-02 站長:走路換餓扁直接漸變很生硬,補一下幀):肚子餓(正面攤平)跟側面姿勢互換時不淡入淡出,改播一小段過場。
+       一格 80 ms、一格一格換(不做連續補間);每格 [圖, 橫向倍數, 直向倍數],以腳底中點為準縮放。橫向最多 1.03(嘴尖、翅膀尖離畫布邊很近),站著的格只壓不拉。
+       往下:原本那格壓低 → 側面坐扁、頭一格一格垂下去(hungrySide 第 2、1、0 格;沒放進 POSES,種子跟當初的側面版相同)→ 壓扁 → 換成正面、更扁 → 彈高 → 開始播 hungry。
+       往上倒著走:正面壓扁 → 側面坐扁 → 頭抬起來 → 新姿勢第一格壓低兩格 → 開始播。過場中不叫 onTick(走動那隻這段時間不前進);stop()、show() 會中斷;
+       過場還沒播完又設同一個姿勢時不重來。減少動態、還沒畫過任何一格時不做,照舊直接換。沒給 o.bridge 時跟以前一個字不差 */
+    const BRIDGE_MS = 80, sideBake = {};
+    let bridge = null;
+    function slumpImg(k, b) {
+      return sideBake[k * 2 + b] || (sideBake[k * 2 + b] = (() => {
+        const c = document.createElement('canvas');
+        c.width = canvas.width; c.height = canvas.height;
+        const x = c.getContext('2d');
+        if (padD) x.translate(padD, padD);
+        x.scale(px, px);
+        draw(x, hungrySide[k], frameSeed(poseSeed(o.seed, 'hungry'), k, b), o.size);
+        return c;
+      })());
+    }
+    function paintAt(img, sx, sy) {
+      last = img;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (sx === 1 && sy === 1) { ctx.drawImage(img, 0, 0); return; }
+      const cx = canvas.width / 2, gy = padD + GROUND * px;
+      ctx.save(); ctx.translate(cx, gy); ctx.scale(sx, sy); ctx.translate(-cx, -gy);
+      ctx.drawImage(img, 0, 0);
+      ctx.restore();
+    }
+    function bridgeSteps(p) {
+      if (!o.bridge || reduce || !last || p === pose) return null;
+      const flat = (b) => framesOf('hungry')(0, b);
+      if (p === 'hungry' && scene(pose) === 'side') {
+        return [[last, 1, 0.9], [slumpImg(2, 0), 1, 1.05], [slumpImg(1, 1), 1, 1], [slumpImg(0, 0), 1, 1], [slumpImg(0, 1), 1, 1],
+          [slumpImg(0, 0), 1.03, 0.74], [flat(0), 1.03, 0.62], [flat(1), 0.98, 1.1]];
+      }
+      if (pose === 'hungry' && scene(p) === 'side') {
+        const up = framesOf(p)(sequence(p)[0][0], 0);
+        return [[flat(0), 1.02, 0.8], [slumpImg(0, 0), 1.03, 0.72], [slumpImg(1, 1), 1, 1.05], [slumpImg(2, 0), 1, 1], [up, 1.02, 0.86], [up, 1, 0.95]];
+      }
+      return null;
+    }
+    /* 用計時器一格一格推(不用 requestAnimationFrame:分頁、面板不在前景時它會停,過場會卡在第一格、新姿勢一直不開始);
+       計時器被拖慢時照經過的時間跳格,不拖長。跟播放共用 timer,所以 stop()、start() 都清得掉 */
+    function runBridge(steps) {
+      const t0 = now();
+      let k = 0;
+      bridge = steps;
+      paintAt(steps[0][0], steps[0][1], steps[0][2]);
+      timer = setInterval(() => {
+        k = Math.max(k + 1, Math.floor((now() - t0) / BRIDGE_MS));
+        if (k >= steps.length) { start(); return; }
+        paintAt(steps[k][0], steps[k][1], steps[k][2]);
+      }, BRIDGE_MS);
+    }
     function tick() {
       const fr = framesOf(pose);
       if (reduce) { paint(fr(CALM[pose] || 0, 0)); return; }
@@ -2378,10 +2431,15 @@
     }
     // 先開計時器再畫第一拍:onTick 裡又呼叫 setPose 時,裡面那次 start() 的 stop() 清得到這個計時器
     function start() { stop(); if (!reduce) timer = setInterval(tick, 1000 / fpsFor(pose, fps)); tick(); }
-    function stop() { if (timer) clearInterval(timer); timer = null; }
+    function stop() { if (timer) clearInterval(timer); timer = null; bridge = null; }
     start();
     return {
-      setPose(p) { if (POSES[p]) { fadeFrom(p); pose = p; seq = sequence(p); i = 0; start(); } },
+      setPose(p) {
+        if (!POSES[p] || (bridge && p === pose)) return;
+        const steps = bridgeSteps(p);
+        if (steps) { stop(); fade = null; pose = p; seq = sequence(p); i = 0; runBridge(steps); return; }
+        fadeFrom(p); pose = p; seq = sequence(p); i = 0; start();
+      },
       setFps(n) { fps = n; start(); },
       // 停掉計時器,只畫指定的那一格;減少動態時一律畫該姿勢的靜止格
       show(k, variant, p) {

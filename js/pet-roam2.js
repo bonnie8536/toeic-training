@@ -95,7 +95,7 @@
       const so = root.screen && root.screen.orientation, s = sizeFor(APP, wide, APP && innerHeight <= CFG.landH && html.clientWidth > innerHeight && !/^portrait/.test((so && so.type) || ''), root.innerWidth, K), st = html.style;   // 橫放看方向不只看高:直放的視窗變矮(鍵盤、分割畫面)不換;K:鵜鶘寬 1.25 倍
       if (s === S || (S && html.classList.contains('app-kb'))) return false;   // 鍵盤開著不換,收起來再換
       S = s; BOXH = Math.round(S * M.ground / M.width); TW = Math.max(CFG.tap.min, Math.round(S * CFG.tap.w)); TH = Math.max(CFG.tap.min, Math.round(BOXH * CFG.tap.h)); lastFrame = ''; const old = anim; anim = null; if (old) old.stop();
-      const ao = { size: S, fps: 8, maxDpr: 2, pose: curPose, onTick: (t) => { if (anim) onTick(t); } }; if (PEL) ao.pad = 3;   // 鵜鶘畫布上、左、右多留 3 px(75~98 px 時呆毛、尾巴碰到最外一排像素;style 用負邊距抵掉,位置不變);小雞不傳
+      const ao = { size: S, fps: 8, maxDpr: 2, pose: curPose, onTick: (t) => { if (anim) onTick(t); } }; if (PEL) { ao.pad = 3; ao.bridge = true; }   // 鵜鶘畫布上、左、右多留 3 px(75~98 px 時呆毛、尾巴碰到最外一排像素;style 用負邊距抵掉,位置不變);bridge:走路跟餓扁(正面)互換時補過場(js/pelican-art.js);小雞都不傳
       anim = A.animate(cv, ao); if (off || faded) anim.stop(); else if (still()) showStill();   // 新引擎的第一拍在 animate() 裡同步跑、anim 還沒換好:這一拍不走 onTick,不然換姿勢會叫醒剛停掉的舊引擎、之後沒人停得掉
       if (st && typeof st.setProperty === 'function') { st.setProperty('--pet2-w', S + 'px'); st.setProperty('--pet2-h', BOXH + 'px'); st.setProperty('--pet2-tw', TW + 'px'); st.setProperty('--pet2-th', TH + 'px'); } return true;
     }
@@ -299,11 +299,11 @@
       if (mode === 'air') checkPerch(true);
       else { x = clampLane(x); place(); if (wide) remeasure(); }
     }
-    /* 站點上:還在可見範圍(碰到頂欄、分頁列或視窗下緣就直接回地面)、錨點沒移動、腳下那一格沒被新東西佔走(80 px 以內小跳) */
+    /* 站點上:還在可見範圍(碰到頂欄、分頁列或視窗下緣就落回地面,fallHome)、錨點沒移動、腳下那一格沒被新東西佔走(80 px 以內小跳) */
     function checkPerch(full) {
       if (!perch || script) return;
       const feet = perch.feetDoc - scrollY;
-      if (feet - BOXH < topLimit() || feet > groundLine()) { if (perch.zone && feet <= groundLine()) lostZone(); else snapGround(); return; }
+      if (feet - BOXH < topLimit() || feet > groundLine()) { if (perch.zone && feet <= groundLine()) lostZone(); else fallHome(); return; }
       if (!full) return;
       if (perch.zone) { remeasure(); return; }   // 空地:量完看腳下那塊還在不在(zoneRecheck)
       const a = perch.a, g = a.isConnected && shown(getComputedStyle(a)) ? geom(perch.st, a) : null;
@@ -324,6 +324,25 @@
       if (!still() && !off && !faded && !held) { act = { pose: 'walk', left: rand(12, 24) }; turning = 0; setPose('walk'); }
       else next();
     }
+    /* 站的、要去的地方被捲出畫面:不直接換到地面(2026-12-02 站長:往下滾時不要閃現回底部,讓牠自己飛下來)。捲到上面去的從頂欄底下撲著翅膀落到地面
+       (空中那層疊在頂欄下面,一開始被頂欄擋住),地面已經追上牠的(往回捲)原地落地;高度照視窗算,落的途中繼續捲也看得到。
+       左右留在原地;手機與 App 腳下那一條有內容時落到最近的空段(跟 cover() 同一條規則,不落在字上)。不能播動畫時(看不到、淡出、靜止、面板開著)才照舊直接回去 */
+    function fallHome() {
+      if (mode !== 'air' || off || sheetOpen || faded || still()) { snapGround(); return; }
+      abortScript(); clearTimeout(perchTimer); perch = null; btn.classList.remove('is-perch');
+      const g0 = groundLine(), v0 = Math.max(topLimit(), Math.min(g0, feetDoc - scrollY)), x0 = x, t0 = performance.now(); let tx = clampLane(x);
+      if (!wide) { const sp = freeSpans(collect(lane[0] - CFG.padI, lane[1] + S + CFG.padI, g0 - BOXH, g0, { text: true, media: true, cards: true }), lane[0], lane[1], g0 - BOXH, g0, S); if (sp.length && !spanAt(sp, tx)) tx = nearest(sp, tx); }
+      const D = Math.min(CFG.fallMax, Math.max(0.5, (g0 - v0) / 520));
+      if (tx !== x0) dir = tx > x0 ? 1 : -1;
+      const fall = { dur: D, apply(t) {
+        const p = Math.min(1, t / D);
+        feetDoc = v0 + (groundLine() - v0) * p * p + scrollY;
+        x = x0 + (tx - x0) * ease(p); lean = leanFor(tx - x0, p);
+        frame('fly', Math.floor(t * 6) % 2, 0); place();
+      }, end() { x = tx; lean = 0; toGround(); place(); } };
+      const land = seq('land'), done = () => { if (wide) wz.until = Math.min(wz.until, t0 + Z.CFG.groundMax); settle(); if (!script && !off && !faded) next(); };   // 落的途中捲動停下時 settle() 沒量(在播動作):落地後補量一次(畫面上只有一隻、腳下有沒有內容);電腦版在地面待多久從開始落的時候算(跟以前直接回地面一樣久,不多待落下來那一段)
+      if (g0 - v0 < 8) { x = tx; toGround(); place(); play([land], done); } else play([fall, land], done, true);
+    }
 
     /* ---------- 一般走動(引擎計時器每拍呼叫) ---------- */
     const span = () => (mode === 'air' ? perch && perch.span : (gSpans && spanAt(gSpans, x)) || (wz && wz.lane) || lane);   // gSpans:地面上空著的那一段;wz.lane:忙的時候落到一側的地面,只在那一側走
@@ -340,7 +359,7 @@
         if (x <= sp[0] || x >= sp[1]) {
           x = Math.max(sp[0], Math.min(sp[1], x));
           turning = wide ? 0 : CFG.turnTicks;   // 電腦版的空地和地面:走到邊就站著,不來回踱步
-          setPose(U.mood() === 'hungry' ? 'hungry' : 'idle');
+          setPose(U.mood() === 'hungry' && !PEL ? 'hungry' : 'idle');   // 鵜鶘餓著走到邊:站著轉身,不為了轉身趴下去又爬起來(趴下、起來各有一段過場)
         }
         place();
       }
@@ -444,7 +463,7 @@
       place();
       const lost = () => { const f = end - scrollY; return f - BOXH < topLimit() || f > groundLine(); };
       const fly = { dur: F.dur, apply(t) {
-        if (lost()) { snapGround(); return; }
+        if (lost()) { fallHome(); return; }
         const f = Math.min(F.n - 0.001, t * 12), n = Math.floor(f), fr = f - n, d = F.cum[n + 1] - F.cum[n];
         feetDoc = start + F.cum[n] + d * (d < 0 ? 1 - (1 - fr) * (1 - fr) : fr);   // 下拍一開始衝最快
         const p = Math.min(1, t / F.dur);
@@ -515,8 +534,7 @@
 
     /* ---------- 電腦版到處走(空地、路線、權重、途中位置在 js/pet-roam-zones.js) ---------- */
     function wzReset() { wide = wideNow(); wz = wide ? Z.memory(performance.now(), Math.random) : null; nest(); }   // 大小在載入時、拖完視窗時換(resizeEnd)
-    /* 電腦版到處走時卡片裡那隻藏起來(html.pet-roam2-wide,css 畫空的窩)。寵物是鵜鶘、走動那隻因為品牌鵜鶘淡出時不藏,卡片裡那隻照常畫:
-       審查(11/24,high):電腦版首頁大圖一直在畫面上、頁面不能捲,走動那隻一直淡出、卡片只剩空窩,整隻寵物看不到。小雞照舊只看 wide */
+    /* 電腦版到處走時卡片裡那隻藏起來(html.pet-roam2-wide,css 畫空的窩)。12/02 起走動的鵜鶘不再因為品牌鵜鶘淡出,鵜鶘與小雞都只看 wide */
     function nest() { if (Z) html.classList.toggle('pet-roam2-wide', wide); }
     /* 量空地:捲動停下、視窗大小改變、內容變動時,最多每秒一次。腳下那塊還在就留著,不在就小跳到 80 px 內的空地,再不行落回地面 */
     function remeasure() {
@@ -550,7 +568,7 @@
       toAir(); perch = null; feetDoc = f0; dir = dx >= 0 ? 1 : -1; place();
       const mv = { dur: g.D, apply(t) {
         const fz = g.f1 - scrollY;
-        if (fz - BOXH < tl || fz > groundLine()) { if (fz > groundLine()) snapGround(); else lostZone(); return; }   // 目的地捲出視窗:往上捲走的往下找空地,不然直接回地面
+        if (fz - BOXH < tl || fz > groundLine()) { if (fz > groundLine()) fallHome(); else lostZone(); return; }   // 目的地捲出視窗:往上捲走的往下找空地,不然落回地面(fallHome)
         const s = Z.glideAt(g, t);
         feetDoc = s.feet; x = x0 + dx * s.q; lean = how === 'hop' ? 0 : leanFor(dx, s.p);
         frame(s.pose, s.k, s.v); place();
@@ -562,7 +580,7 @@
     function lostZone() {
       const f = Math.max(feetDoc - scrollY, topLimit() + BOXH), ok = wide && mode === 'air' && !off && !faded && !still() && U.mood() === 'idle';
       const d = ok ? Z.rescue(wz.zones, x, f, { top: topLimit(), bottom: groundLine() - BOXH - 8, scrollY, BOXH }, landOk) : null;
-      if (d) { abortScript(); feetDoc = f + scrollY; goZone(d); } else snapGround();
+      if (d) { abortScript(); feetDoc = f + scrollY; goZone(d); } else fallHome();
     }
     /* next() 的電腦版部分:空地上餓了、要睡了就落回地面;剛到先站 1 到 2 秒;長休息時站著 */
     function wideNext() {

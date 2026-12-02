@@ -49,7 +49,7 @@
     page: { title: '課程 - 衝衝英文', lesson: (n) => lessonNo(n) + ' - 衝衝英文' },
     app: { title: '課程', lesson: lessonNo },
     home: {
-      kicker: lessonNo, cardKicker: (n) => '本日課程 · ' + lessonNo(n), done: doneOf, doneLabel: (d, t) => '課程 ' + doneOf(d, t), notLive: (n) => lessonNo(n) + '尚未開放',
+      kicker: lessonNo, today: '本日課程', done: doneOf, doneLabel: (d, t) => '課程 ' + doneOf(d, t), notLive: (n) => lessonNo(n) + '尚未開放',
       about60: '約 60 分鐘', about50: '約 50 分鐘', segs: segsOf, tomorrow: '明天開放',
       start: (n) => '開始' + lessonNo(n), resume: (n) => '繼續' + lessonNo(n), daily: '每日練習',
       course: '課程', loading: '載入中…', failed: '載入失敗', retry: '重試',
@@ -203,7 +203,7 @@
     const go = { start: [TEXT.home.start(no), 'gaze'], doing: [TEXT.home.resume(no), 'gaze'], limit: [null, 'happy'], off: [null, 'sleep'] }[kind];
     return {
       no, kind, done, total, segs, daily, pose: go[1],
-      kicker: kind === 'off' ? null : TEXT.home.cardKicker(no),
+      kicker: kind === 'off' ? null : kind === 'limit' ? TEXT.home.kicker(no) : TEXT.home.today,   // 可以上的那一堂寫「本日課程」(第幾堂在按鈕上);明天才開放的寫「第 n 堂」
       title: kind === 'off' ? (no === null ? TEXT.home.course : TEXT.home.notLive(no)) : lessonTitle(lesson),
       tags: kind === 'start' ? [about] : kind === 'doing' ? [about, TEXT.home.segs(segs[0], segs[1])] : kind === 'limit' ? [TEXT.home.tomorrow] : [],
       href: daily ? (o.onLessons ? 'daily.html' : null) : 'lesson.html?no=' + no,

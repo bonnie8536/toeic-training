@@ -69,7 +69,7 @@
     const D = window.ONBOARD_DATA;
     let state = C.homeState(ctx);
     if (state === 'S0') state = 'A';
-    /* 試行班的本日課程卡(js/lesson-home.js)要這個位置時:這張卡清空、藏起來 */
+    /* 本日課程卡(js/lesson-home.js)要這個位置時:這張卡清空、藏起來 */
     if (window.LESSON_HOME && LESSON_HOME.owns(state)) { root.innerHTML = ''; root.hidden = true; return; }
     const m = C.homeCard(state, { signedIn: ctx.signedIn, onboard: ctx.onboard, guest: ctx.guest, levels: ctx.signedIn ? D.account().levels : null });
     root.innerHTML = '';
@@ -94,7 +94,7 @@
 
   /* ---------- 「我的」頁學習設定(js/profile.js renderAccount 在 CLOUD.ready 之後呼叫) ----------
      老師、訪客、本機學生檔案(雲端沒開)不顯示,回 null。
-     試行班的學生(有課表設定 plan)多一列「每週堂數」(js/lesson-week.js 的 settingsRow;沒載到或沒有 plan 不出,畫面跟原本一樣) */
+     上課的學生(有課表設定 plan)多一列「每週堂數」(js/lesson-week.js 的 settingsRow;沒載到或沒有 plan 不出,畫面跟原本一樣) */
   function settingsSection() {
     const D = window.ONBOARD_DATA;
     if (!D || !window.CLOUD || !CLOUD.enabled || CLOUD.isTeacher || D.isGuest()) return null;

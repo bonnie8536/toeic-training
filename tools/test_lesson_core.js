@@ -69,7 +69,7 @@ const started = (lesson, at, done) => {
 T['homeModel:可開始(第 1 堂約 50 分鐘)、進行中(段數)、明天開放、尚未開放、24 堂都上完;明天開放與尚未開放沒有按鈕,總覽頂端才放每日練習'] = () => {
   const lo = lessonOf(EE);
   const m0 = C.homeModel({ unlock: unlockOf({}), states: {}, lessonOf: lo });
-  eq([m0.no, m0.kind, m0.kicker, m0.title, m0.tags, m0.href, m0.label, m0.pose, m0.daily, m0.done], [1, 'start', '本日課程 · 第 1 堂', '前測', ['約 50 分鐘'], 'lesson.html?no=1', '開始第 1 堂', 'gaze', false, 0]);
+  eq([m0.no, m0.kind, m0.kicker, m0.title, m0.tags, m0.href, m0.label, m0.pose, m0.daily, m0.done], [1, 'start', '本日課程', '前測', ['約 50 分鐘'], 'lesson.html?no=1', '開始第 1 堂', 'gaze', false, 0]);
   let s1 = started(lo(1), NOW - 3600);
   s1 = P.setSegment(s1, lo(1), 'test_listening', 'done', NOW - 3000);
   const m1 = C.homeModel({ unlock: unlockOf({ 1: s1 }), states: { 1: s1 }, lessonOf: lo });
@@ -77,6 +77,7 @@ T['homeModel:可開始(第 1 堂約 50 分鐘)、進行中(段數)、明天開�
   const st = { 1: started(lo(1), NOW - 7200, true), 2: started(lo(2), NOW - 3600, true) };
   const m2 = C.homeModel({ unlock: unlockOf(st), states: st, lessonOf: lo });
   eq([m2.no, m2.kind, m2.title, m2.tags, m2.href, m2.label, m2.pose, m2.daily, m2.done], [3, 'limit', '照片描述與名詞形容詞位置', ['明天開放'], null, null, 'happy', true, 2]);
+  eq([m1.kicker, m2.kicker], ['本日課程', '第 3 堂'], '明天才開放的那一堂不寫「本日課程」');
   const m2b = C.homeModel({ unlock: unlockOf(st), states: st, lessonOf: lo, onLessons: true });
   eq([m2b.href, m2b.label], ['daily.html', '每日練習'], '課程總覽頂端');
   const all = {};

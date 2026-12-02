@@ -214,7 +214,7 @@ T['1 新用戶:幫我測 → 檢測說明 → 檢測頁 → 結果頁用預估�
   /* 課程開給所有學生時(js/packs-config.js 的 PACKS_UI 是 'on'):設定完的人首頁是本日課程卡,起始程度卡讓位 */
   if (await p.eval("window.PACKS_UI === 'on'")) {
     await p.wait("!!document.querySelector('.lsn-home .lsn-kicker')", '本日課程卡');
-    assert.strictEqual(await p.text('.lsn-home .lsn-kicker'), '本日課程 · 第 1 堂');
+    assert.strictEqual(await p.text('.lsn-home .lsn-kicker'), '本日課程');
     assert.strictEqual(await p.eval("document.getElementById('onboard-home').hidden"), true, '起始程度卡讓給本日課程卡');
   } else {
     await p.wait("!!document.querySelector('#onboard-home h2')", '首頁卡');

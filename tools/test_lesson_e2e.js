@@ -88,7 +88,7 @@ T['1 開給所有學生時的非試行學生:結果頁「開始第 1 堂」、�
     await p.wait("(() => { const a = document.querySelector('.result-card .result-go'); return a && a.textContent.trim() === '開始第 1 堂'; })()", '開始第 1 堂');
     const h = await X.homeCard(p);
     const kicker = await p.text('.lsn-home .lsn-kicker');
-    assert.strictEqual(kicker, '本日課程 · 第 1 堂');
+    assert.strictEqual(kicker, '本日課程');
     assert.deepStrictEqual([h.go, h.solid], ['開始第 1 堂', 1]);
     await shot(p, '06b_首頁_本日課程卡_全開');
     await p.go('lessons.html');

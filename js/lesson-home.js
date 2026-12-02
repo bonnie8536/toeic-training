@@ -1,6 +1,7 @@
 /* 課程的入口:首頁「本日課程」卡(index.html 的 .home-grid 第一張)、程度結果頁(start.html)的主按鈕、課程總覽頂端那張卡(js/lessons.js 用 renderCard)。
-   只有試行班的學生看得到。開關關著、名單是空的、老師、訪客:一支檔都不多載、不查班級名單、畫面一個節點都不動。
-   其他登入的學生在背後判定(js/lesson-data.js 的 LESSON_DATA.pilot):確定是試行班才把課程的檔依序載進來、讀學習包、畫卡;
+   誰看得到照 js/packs-config.js 的 PACKS_UI:'on' 是所有登入的學生(不查班級名單);'pilot' 只有試行班的學生。
+   開關關著、('pilot' 時)名單是空的、老師、訪客:一支檔都不多載、不查班級名單、畫面一個節點都不動。
+   'pilot' 時其他登入的學生在背後判定(js/lesson-data.js 的 LESSON_DATA.pilot):確定是試行班才把課程的檔依序載進來、讀學習包、畫卡;
    不是試行班(或查不到)的人畫面跟原本一樣。
    有 plan(開過第 1 堂)而且班級在名單上的人開頁當下就知道是試行班,不等雲端、不查名單。
    這支檔只讀 store 的 plan 與 levels;其他讀寫都經過 LESSON_DATA。字串在 LESSON_CORE.TEXT(js/lesson-core.js)。

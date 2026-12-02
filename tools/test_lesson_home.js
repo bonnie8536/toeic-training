@@ -312,7 +312,7 @@ T['試行沒 plan:先畫起始程度卡,查完是試行班才換成本日課程�
   assert.ok(c, '沒有卡');
   eq([e.ob.log.indexOf('show') > -1, e.ob.hidden, e.ob.children.length, e.calls, e.dom.doc.activeElement], [true, true, 0, 1, null]);
   eq(e.loads, LOAD_BASE.concat(['js/classes.js'], LOAD_REST));
-  eq([textOf(c, '.lsn-kicker'), textOf(c, '.lsn-home-go'), c.querySelector('.lsn-home-go').getAttribute('href')], ['本日課程 · 第 1 堂', '開始第 1 堂', 'lesson.html?no=1']);
+  eq([textOf(c, '.lsn-kicker'), textOf(c, '.lsn-home-go'), c.querySelector('.lsn-home-go').getAttribute('href')], ['本日課程', '開始第 1 堂', 'lesson.html?no=1']);
   eq(JSON.parse(ss.get('lsn_pilot')), { p: CPID, s: 'pilot', c: CLS });
   const again = await open({ seed, ss, membership: { ok: true, classes: [{ id: CLS }] } });
   eq([!!card(again), again.calls, again.loads], [true, 0, LOAD_BASE.concat(LOAD_REST)]);
@@ -342,14 +342,14 @@ function cardView(e) {
 }
 T['卡的狀態:可開始、進行中(實色鈕、每日練習卡的「開始」藏起來、全頁實色鈕 1 顆);右上「{d} / 24 堂」連到課程總覽'] = async () => {
   const st = await open({ seed: pilotSeed() });
-  eq(cardView(st), { kicker: '本日課程 · 第 3 堂', h2: titleOf(3), tags: ['約 60 分鐘'], pose: 'gaze', go: ['btn primary lsn-home-go', '開始第 3 堂', 'lesson.html?no=3'],
+  eq(cardView(st), { kicker: '本日課程', h2: titleOf(3), tags: ['約 60 分鐘'], pose: 'gaze', go: ['btn primary lsn-home-go', '開始第 3 堂', 'lesson.html?no=3'],
     buttons: 1, all: ['2 / 24 堂', 'lessons.html', '課程 2 / 24 堂'], grid: 'home-grid has-lesson lesson-go', solid: 1 });
   assert.equal(st.mounts.indexOf(card(st)) > -1, true, '鵜鶘要 UI.mount');
   eq([card(st).getAttribute('aria-labelledby'), card(st).querySelector('h2').getAttribute('id'), card(st).querySelector('canvas').getAttribute('data-size'), card(st).className],
     ['lsn-home-h', 'lsn-home-h', '72', 'daily-card lsn-home']);
   const doing = await open({ seed: pilotSeed({ les_t1_03: lessonState(3, NOW - DAY, ['vocab']) }) });
   const d = cardView(doing);
-  eq([d.kicker, d.tags, d.pose, d.go, d.solid], ['本日課程 · 第 3 堂', ['約 60 分鐘', '1 / 6 段'], 'gaze', ['btn primary lsn-home-go', '繼續第 3 堂', 'lesson.html?no=3'], 1]);
+  eq([d.kicker, d.tags, d.pose, d.go, d.solid], ['本日課程', ['約 60 分鐘', '1 / 6 段'], 'gaze', ['btn primary lsn-home-go', '繼續第 3 堂', 'lesson.html?no=3'], 1]);
   const css = K.read('css/style.css');
   assert.ok(/\.home \.home-grid\.lesson-go \.daily-go \{ display: none; \}/.test(css), '藏每日練習卡「開始」的樣式');
   const first = await open({ seed: Object.assign(SEED_DONE(), { levels: LV_EE, plan: PLAN }) });
@@ -357,7 +357,7 @@ T['卡的狀態:可開始、進行中(實色鈕、每日練習卡的「開始」
 };
 T['卡的狀態:明天開放、尚未開放沒有按鈕,每日練習卡的「開始」照常(全頁實色鈕是它那 1 顆)'] = async () => {
   const lim = await open({ seed: pilotSeed({ les_t1_01: lessonState(1, NOW - 3600, true), les_t1_02: lessonState(2, NOW - 1800, true) }) });
-  eq(cardView(lim), { kicker: '本日課程 · 第 3 堂', h2: titleOf(3), tags: ['明天開放'], pose: 'happy', go: null, buttons: 0, all: ['2 / 24 堂', 'lessons.html', '課程 2 / 24 堂'],
+  eq(cardView(lim), { kicker: '第 3 堂', h2: titleOf(3), tags: ['明天開放'], pose: 'happy', go: null, buttons: 0, all: ['2 / 24 堂', 'lessons.html', '課程 2 / 24 堂'],
     grid: 'home-grid has-lesson', solid: 1 });
   const four = { les_t1_03: lessonState(3, NOW - 2 * DAY, true), les_t1_04: lessonState(4, NOW - DAY, true) };
   const off = await open({ seed: pilotSeed(four) });

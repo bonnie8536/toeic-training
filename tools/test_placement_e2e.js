@@ -118,7 +118,7 @@ T['a 新用戶:設定流程選檢測 → 24 題 → 結果頁有兩科、總分�
   /* 課程開給所有學生時(PACKS_UI 是 'on')首頁是本日課程卡,起始程度卡讓位 */
   if (await p.eval("window.PACKS_UI === 'on'")) {
     await p.wait("!!document.querySelector('.lsn-home .lsn-kicker')", '本日課程卡');
-    assert.strictEqual(await p.text('.lsn-home .lsn-kicker'), '本日課程 · 第 1 堂');
+    assert.strictEqual(await p.text('.lsn-home .lsn-kicker'), '本日課程');
   } else await p.wait("!!document.querySelector('#onboard-home h2')", '首頁卡');
   await shot(p, '15_首頁卡');
   await p.go('me.html');

@@ -138,6 +138,18 @@ T_['G9 merge_data.py 產生的 bank-meta.js 跟 repo 一樣,其他 14 個輸出�
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
 };
 
+T_['G12 bank_meta.py 的 speakers 照對話裡不重複的說話人數算(假的三人題組是 3、兩人是 2、沒有對話是 0)'] = () => {
+  if (!PY) return { skip: true, detail: '找不到 Python 3,設 PYTHON=python 執行檔路徑可以跑' };
+  const set = (id, who) => ({ id, difficulty: '進階', questions: [{ q: 'What will the man do next?' }], dialogue: who.map((s) => ({ s, t: 'x' })) });
+  const src = [set('l3-zz31', ['M', 'W1', 'W2', 'M']), set('l3-zz32', ['M', 'W', 'M']), Object.assign(set('l3-zz33', []), { dialogue: undefined })];
+  const code = 'import sys, json; sys.path.insert(0, sys.argv[1]); import bank_meta; ' +
+    'print(json.dumps([r["speakers"] for r in bank_meta.rows([], [], json.loads(sys.argv[2]), [], [], [], [])]))';
+  const r = spawnSync(PY, ['-c', code, path.join(REPO, 'tools'), J(src)], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
+  if (r.status !== 0) return { ok: false, detail: 'exit ' + r.status + ' ' + String(r.stderr).slice(-300) };
+  const got = JSON.parse(r.stdout);
+  return { ok: J(got) === J([3, 2, 0]), detail: J(got) };
+};
+
 T_['G11 索引的題型欄位凍結(meta 回的列改不動 qtypes)'] = async () => {
   const r = (await B.meta('3'))[0];
   let changed = false;

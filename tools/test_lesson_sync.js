@@ -377,6 +377,12 @@ T['S16 SYNC_MERGE.plan 換課表:期數大的整份贏(開始日不取早的、�
   const ok = got.m && got.m2 && J(got.flags) === J([false, true, true, false]) && got.odd === 2 && J(got.same) === J([5, '2026-11-20', 2]) && got.v3 === false;
   return { ok, detail: J(got) };
 };
+T['S16b SYNC_MERGE.plan 換課表開的期:previous(含開堂的時間 startedAt)跟著贏的那份整份留下'] = async () => {
+  const SM = makeWorld(21).SM, prev = (s) => ({ term: 1, packs: PLAN0.packs, startDate: '2026-11-02', at: '2026-11-20T00:00:00.000Z', startedAt: s });
+  const a = term2({ updatedAt: 3000, previous: prev([1795400000, 1795403600]) }), b = term2({ updatedAt: 4000, previous: prev([1795403600]) });
+  const got = [SM.plan(a, b, 10000).v.previous, SM.plan(b, a, 10000).v.previous, SM.plan(planOf({ updatedAt: 9000 }), a, 10000).v.previous];
+  return { ok: J(got) === J([b.previous, b.previous, a.previous]), detail: J(got) };
+};
 T['S17 SYNC_MERGE.plan 同一期(v 1)跟起點的合併逐位元相同(隨機 200 組;要給 --base)'] = async () => {
   const O = oldMerge();
   if (!O) return { ok: true, detail: 'SKIP 沒給 --base' };

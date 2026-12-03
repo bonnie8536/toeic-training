@@ -196,7 +196,12 @@
 
   /* ---------- 換課表(開新一期) ---------- */
   const termOf = (plan) => (Number.isInteger(plan.term) && plan.term >= 1 && plan.term <= 99 ? plan.term : 1);
-  /* 新一期的 plan(新物件,不改 plan):opt = { table: { listening, reading }(新課表的級別), packVersions, today: 'YYYY-MM-DD', nowMs, started(之前各期今天開過幾堂) }。
+  /* 開堂時間(epoch 秒)的清單:不是陣列當空的;只看最後 64 個、略過不是正整數的;去重、由小到大、留最後 max 個(預設 4) */
+  function startTimes(list, max) {
+    const ok = (Array.isArray(list) ? list.slice(-64) : []).filter((s) => Number.isInteger(s) && s > 0);
+    return Array.from(new Set(ok)).sort((x, y) => x - y).slice(-(max || 4));
+  }
+  /* 新一期的 plan(新物件,不改 plan):opt = { table: { listening, reading }(新課表的級別), packVersions, today: 'YYYY-MM-DD', nowMs, startedAt(之前各期開堂的時間,epoch 秒) }。
      期數加一、v 2、從今天開始;上一期記在 previous(只留一層);每週堂數沿用上一期最後的選擇、不再問;第 99 期不能再開(回 null) */
   function nextTerm(plan, opt) {
     if (!isPlain(plan) || !isPlain(opt) || !isPlain(opt.table)) throw new TypeError('要給 plan 與新課表');
@@ -209,7 +214,7 @@
       packVersions: { listening: pv.listening, reading: pv.reading },
       startDate: opt.today, lessonsPerWeek: last, mainDay: new Date(startMs(opt.today)).getDay(), extDay: null,
       term: term + 1, postponedWeeks: 0,
-      previous: { term, packs: plan.packs, startDate: plan.startDate, at: new Date(opt.nowMs).toISOString(), started: Number.isInteger(opt.started) && opt.started > 0 ? opt.started : 0 },
+      previous: { term, packs: plan.packs, startDate: plan.startDate, at: new Date(opt.nowMs).toISOString(), startedAt: startTimes(opt.startedAt) },
       perWeek: last ? [{ w: 1, n: last }] : [], weeklyAskedAt: plan.weeklyAskedAt || null,
       updatedAt: Math.max(opt.nowMs, (Number(plan.updatedAt) || 0) + 1),
     };
@@ -217,6 +222,6 @@
 
   root.LESSON_PLAN = Object.freeze({
     WEEKS, courseWeek, perWeekOf, withWeekly, optionalOf, requiredCount, weekGoal, soloCheckpoint,
-    calibrationRates, calibrateLevels, calibrated, calibration, nextTerm,
+    calibrationRates, calibrateLevels, calibrated, calibration, nextTerm, startTimes,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

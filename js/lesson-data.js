@@ -154,7 +154,7 @@
   function unlockOpt(lv) {
     const C = root.CLOUD, at = C && C.user ? Date.parse(C.user.created_at) : NaN, prev = previousOf();
     const adv = advOn() && isPlain(lv) && (lv.listening === 'advanced' || lv.reading === 'advanced');
-    const young = Number.isFinite(at) && Date.now() - at < 7 * 864e5, moved = !!prev && Date.now() - Date.parse(prev.at) < 7 * 864e5;
+    const young = Number.isFinite(at) && Date.now() - at < 7 * 864e5, moved = !!prev && Math.abs(Date.now() - Date.parse(prev.at)) < 7 * 864e5;   // 換的那一台時鐘快、at 在未來也照差距算
     const base = adv && young ? { dailyMax: 1 } : adv && moved ? { dailyMax: 1, termWait: true } : {};
     const n = elsewhereToday();
     return n ? Object.assign({}, base, { startedElsewhere: n }) : base;
@@ -164,25 +164,20 @@
     const p = readPlan(), x = isPlain(p) && termOf(p) > 1 && isPlain(p.previous) ? p.previous : null;
     return x && Number.isFinite(Date.parse(x.at)) ? x : null;
   }
-  /* 第 term 期今天開過幾堂(本機的進度) */
-  function startedToday(term) {
-    const P = pack(), today = P.dayOf(nowSec());
-    let n = 0;
-    for (let no = 1; no <= 24; no++) { const s = localLesson(term, no); if (isPlain(s) && s.startedAt && P.dayOf(s.startedAt) === today) n++; }
-    return n;
+  /* 本機比 term 早的各期開堂的時間(epoch 秒) */
+  function earlierStarts(term) {
+    const out = [];
+    for (let t = 1; t < term; t++) for (let no = 1; no <= 24; no++) { const s = localLesson(t, no); if (isPlain(s) && Number.isInteger(s.startedAt)) out.push(s.startedAt); }
+    return out;
   }
-  /* 換課表那天換的那一台記下的「之前各期今天開過幾堂」(plan.previous.started,跟 plan 一起同步);不是今天換的是 0 */
-  function carriedToday() {
-    const x = previousOf(), n = x ? x.started : 0;
-    return Number.isInteger(n) && n > 0 && pack().dayOf(Math.floor(Date.parse(x.at) / 1000)) === pack().dayOf(nowSec()) ? n : 0;
-  }
-  /* 換課表當天:比目前小的各期今天開過幾堂(本機的進度與 plan 記的取大的;PACK_CORE.unlockState 的 startedElsewhere)。第 1 期是 0 */
+  /* 換課表的那一台帶過來的開堂時間(plan.previous.startedAt,跟 plan 一起同步;壞的值略過) */
+  const carried = () => { const x = previousOf(); return need('LESSON_PLAN').startTimes(x && x.startedAt); };
+  /* 比目前小的各期今天開過幾堂(本機的進度與 plan 帶的聯集,同一個時間只算一堂;用這一台的日期;PACK_CORE.unlockState 的 startedElsewhere)。第 1 期是 0 */
   function elsewhereToday() {
     const term = curTerm();
     if (term < 2 || !hasStore()) return 0;
-    let n = 0;
-    for (let t = 1; t < term; t++) n += startedToday(t);
-    return Math.max(n, carriedToday());
+    const P = pack(), today = P.dayOf(nowSec());
+    return Array.from(new Set(earlierStarts(term).concat(carried()))).filter((s) => P.dayOf(s) === today).length;
   }
   /* 換裝置:有 plan、本機還沒有本期任何進度時,先合併雲端的第 1 堂再決定上課的級別(錨照第 1 堂的進度,不只看 plan)。
      只在進階課程開著時讀雲端;關著不讀 */
@@ -759,8 +754,9 @@
     if (expect !== undefined && JSON.stringify(expect) !== JSON.stringify(target)) return { ok: false, why: 'moved' };
     await packs({ lite: true });
     const l1 = pack().compose(mem.packs, target, 1);
-    const started = elsewhereToday() + startedToday(fromTerm);   // 這一天在之前各期開過的堂,記進新 plan(另一台本機沒有也算得到)
-    const next = need('LESSON_PLAN').nextTerm(readPlan(), { table: target, packVersions: l1.packVersion, today: pack().dayOf(now), nowMs: now * 1000, started });
+    const LP = need('LESSON_PLAN'), near = (s) => Math.abs(s - now) <= 36 * 3600;   // 之前各期換課表前後 36 小時內開堂的時間記進新 plan,讀的那一台用自己的日期算今天
+    const startedAt = LP.startTimes(earlierStarts(fromTerm + 1).filter(near).concat(carried()).filter(near));
+    const next = LP.nextTerm(readPlan(), { table: target, packVersions: l1.packVersion, today: pack().dayOf(now), nowMs: now * 1000, startedAt });
     if (!next) return { ok: false, why: 'max' };
     store.set('plan', next);
     return { ok: true, plan: next };

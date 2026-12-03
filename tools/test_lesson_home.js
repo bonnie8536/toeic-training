@@ -575,8 +575,10 @@ T['換課表的入口:開著、聽讀進階借門檻上課 → 卡片與清單�
   eq([kids.indexOf(p) > kids.indexOf(card(e)), kids.indexOf(p) < kids.indexOf(e.root.querySelector('.lsn-list'))], [true, true]);
   const plan0 = e.ls.get(PRE + 'plan');
   btn.click(); await settle();
-  eq([e.confirms.map((c) => [c.title, c.body, c.ok, c.cancel, c.focusCancel]), e.ls.get(PRE + 'plan') === plan0, btn.disabled],
-    [[['換成進階課表？', '新課表從第 1 堂開始，原本的課表不能再接著上', '換課表', '取消', true]], true, false]);
+  /* 內文在逗號後面切成兩個小句(.lsn-cl):手機一行放不下時整個小句換行,不會只掉一個字 */
+  const clauses = (b) => (b && b.querySelectorAll ? b.querySelectorAll('.lsn-cl').map((x) => x.textContent) : null);
+  eq([e.confirms.map((c) => [c.title, clauses(c.body), c.ok, c.cancel, c.focusCancel]), e.ls.get(PRE + 'plan') === plan0, btn.disabled],
+    [[['換成進階課表？', ['新課表從第 1 堂開始，', '原本的課表不能再接著上'], '換課表', '取消', true]], true, false]);
   e.confirmAnswer = true;
   e.root.querySelector('p.lsn-switch button').click(); await settle(80);
   const plan = JSON.parse(e.ls.get(PRE + 'plan'));

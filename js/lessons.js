@@ -79,12 +79,14 @@
     btn.addEventListener('click', () => { switchTerm(btn, c).catch((e) => { console.error('換課表沒有成功：', e); open(true); }); });
     return h('p', { class: 'auth-fine lsn-switch' }, C.termOffer(c.switchTo, c.levels).text + '　', btn);
   }
+  /* 確認框的內文在「，」後面切成小句(.lsn-cl,css/lesson.css):手機一行放不下時整個小句換到下一行,不會只掉一個字 */
+  const clauses = (s) => h('span', null, (s.match(/[^，]*，|[^，]+$/g) || [s]).map((x) => h('span', { class: 'lsn-cl' }, x)));
   async function switchTerm(btn, c) {
     if (btn.disabled) return;
     btn.disabled = true;
     if (typeof holdForAccount === 'function' && holdForAccount(btn)) { btn.disabled = false; return; }   // js/common.js
     const X = C.TERM_TEXT, yes = !!(window.UI && typeof UI.confirm === 'function')
-      && (await UI.confirm({ title: C.termOffer(c.switchTo, c.levels).title, body: X.body, ok: X.ok, cancel: X.cancel, focusCancel: true })) === true;
+      && (await UI.confirm({ title: C.termOffer(c.switchTo, c.levels).title, body: clauses(X.body), ok: X.ok, cancel: X.cancel, focusCancel: true })) === true;
     if (!yes) { btn.disabled = false; return; }
     await LESSON_DATA.newTerm(c.term, Math.floor(Date.now() / 1000), c.switchTo);
     open(true);

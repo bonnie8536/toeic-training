@@ -59,6 +59,9 @@ T['開著:課程總覽有入口 → 確認框取消不動 → 確定後新一期
   await p.wait("document.querySelector('.ui-dialog')", '確認框');
   assert.deepStrictEqual(await p.eval("[document.querySelector('.ui-dialog-h').textContent, document.querySelector('.ui-dialog-body').textContent, document.querySelector('.ui-dialog-ok').textContent, document.querySelector('.ui-dialog-cancel').textContent, document.activeElement === document.querySelector('.ui-dialog-cancel')]"),
     ['換成進階課表？', '新課表從第 1 堂開始，原本的課表不能再接著上', '換課表', '取消', true]);
+  /* 手機寬度:內文兩個小句各佔一行,沒有只掉一個字的行 */
+  assert.deepStrictEqual(await p.eval("[...document.querySelectorAll('.ui-dialog-body .lsn-cl')].map((x) => [x.textContent, Math.round(x.offsetHeight / parseFloat(getComputedStyle(x).lineHeight))])"),
+    [['新課表從第 1 堂開始，', 1], ['原本的課表不能再接著上', 1]]);
   await shot(p, '02_確認框');
   await p.click('.ui-dialog-cancel');
   await p.wait("!document.querySelector('.ui-dialog')", '確認框關了');

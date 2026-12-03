@@ -176,8 +176,9 @@
   function elsewhereToday() {
     const term = curTerm();
     if (term < 2 || !hasStore()) return 0;
-    const P = pack(), now = nowSec(), today = P.dayOf(now), mine = earlierStarts(term).filter((x) => Math.abs(x[2] - now) <= 2 * 86400);
-    return need('LESSON_PLAN').startTimes(mine.concat(carried()), 64).filter((x) => P.dayOf(x[2]) === today).length;
+    const P = pack(), now = nowSec(), today = P.dayOf(now), c = carried(), ks = new Set(c.map((x) => x[0] * 100 + x[1]));
+    const mine = earlierStarts(term).filter((x) => Math.abs(x[2] - now) <= 2 * 86400 || ks.has(x[0] * 100 + x[1]));   // plan 帶的那幾堂,本機的時間再早也拿來比(取早的)
+    return need('LESSON_PLAN').startTimes(mine.concat(c), 64).filter((x) => P.dayOf(x[2]) === today).length;
   }
   /* 換裝置:有 plan、本機還沒有本期任何進度時,先合併雲端的第 1 堂再決定上課的級別(錨照第 1 堂的進度,不只看 plan)。
      只在進階課程開著時讀雲端;關著不讀 */
@@ -754,7 +755,7 @@
     if (expect !== undefined && JSON.stringify(expect) !== JSON.stringify(target)) return { ok: false, why: 'moved' };
     await packs({ lite: true });
     const l1 = pack().compose(mem.packs, target, 1);
-    const LP = need('LESSON_PLAN'), near = (x) => Math.abs(x[2] - now) <= 36 * 3600;   // 之前各期換課表前後 36 小時內的開堂紀錄記進新 plan,讀的那一台用自己的日期算今天
+    const LP = need('LESSON_PLAN'), near = (x) => now - x[2] <= 36 * 3600 && x[2] - now <= 3600;   // 之前各期換課表前 36 小時內的開堂紀錄記進新 plan(記在未來的不帶,不然會把今天的擠掉),讀的那一台用自己的日期算今天
     const startedAt = LP.startTimes(earlierStarts(fromTerm + 1).filter(near).concat(carried()).filter(near));
     const next = LP.nextTerm(readPlan(), { table: target, packVersions: l1.packVersion, today: pack().dayOf(now), nowMs: now * 1000, startedAt });
     if (!next) return { ok: false, why: 'max' };

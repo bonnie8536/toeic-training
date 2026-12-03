@@ -207,6 +207,22 @@ T['同一堂在兩台各開過一次:換課表那一台帶的時間跟後來合�
   eq(e.D.unlockOpt(TT), { startedElsewhere: 2 }, '不同堂照樣各算一堂');
 };
 
+T['同一堂另一台幾天前就開過:換課表後合併進來的時間早過兩天,那一堂照早的時間算、不算今天'] = async () => {
+  const e = student({}, TT, 2, 'advanced'), key = e.P.lessonKey(1, 3);
+  e.store.set(key, done(AA, 3, NOW - 600));
+  eq((await e.D.newTerm(1, NOW, TT)).ok, true);
+  eq(e.D.unlockOpt(TT), { startedElsewhere: 1 }, '合併前:這一台今天開的算一堂');
+  e.store.set(key, K.plain(e.ctx.SYNC_MERGE.lesson(e.store.get(key), done(AA, 3, NOW - 3 * DAY)).v));
+  eq([e.store.get(key).startedAt, e.D.unlockOpt(TT), (await unlockOf(e)).lessons[0].status], [NOW - 3 * DAY, {}, 'open']);
+};
+
+T['另一台時鐘快:記在未來的開堂紀錄不帶進新一期,今天開的不會被擠掉'] = async () => {
+  const e = student({}, AA, 5);
+  [[1, -7200], [2, -3600], [3, 30 * 3600], [4, 30 * 3600 + 600], [5, 30 * 3600 + 1200]].forEach(([no, d]) => e.store.set(e.P.lessonKey(1, no), done(TT, no, NOW + d)));
+  eq((await e.D.newTerm(1, NOW, AA)).ok, true);
+  eq(e.store.get('plan').previous.startedAt, [[1, 1, NOW - 7200], [1, 2, NOW - 3600]]);
+};
+
 T['換課表那一台時鐘快:previous.at 在一年後 → 不算 7 天內;在 3 小時後 → 還算'] = async () => {
   const e = student({}, AA, 4);
   await e.D.newTerm(1, NOW, AA);

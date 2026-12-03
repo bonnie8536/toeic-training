@@ -169,12 +169,14 @@
   }
   /* 這一期的那一筆(history 裡 reason 'calibrate'、時間在開始日當地 00:00 以後的第一筆)的位置;沒有回 -1。
      兩台或兩個分頁各做一次時合併後會有兩筆(history 照時間排):取第一筆,它前一筆就是調整前的級別 */
-  function termIndex(levels, startDate) {
-    const h = isPlain(levels) && Array.isArray(levels.history) ? levels.history : [], from = startMs(startDate);
+  function termIndex(levels, startDate, sinceMs) {
+    const h = isPlain(levels) && Array.isArray(levels.history) ? levels.history : [], s = startMs(startDate);
+    const from = Number.isFinite(sinceMs) ? Math.max(s, sinceMs) : s;
     for (let i = 0; i < h.length; i++) if (isPlain(h[i]) && h[i].reason === 'calibrate' && Date.parse(h[i].at) >= from) return i;
     return -1;
   }
-  function calibrated(levels, startDate) { return termIndex(levels, startDate) > -1; }
+  /* sinceMs(可以沒有):這一期換課表開期的時間(毫秒);有給時起算點取開始日 00:00 與它晚的那個(上一期同一天做的那一筆不算這一期的) */
+  function calibrated(levels, startDate, sinceMs) { return termIndex(levels, startDate, sinceMs) > -1; }
   /* 目前的級別:最上層有就用它,沒有用 history 最後一筆 */
   function current(levels) {
     const h = Array.isArray(levels.history) ? levels.history.filter(isPlain) : [], last = h[h.length - 1] || {};
@@ -183,8 +185,8 @@
   }
   /* 畫面用:本期第一筆跟它前一筆比 → { changed };本期沒做過回 null。
      之後又改了級別(檢測結果頁、「我的」頁),目前兩科跟那一筆不一樣時兩科都回 null(不再顯示調整,免得跟「我的」頁的級別矛盾) */
-  function calibration(levels, startDate) {
-    const i = termIndex(levels, startDate);
+  function calibration(levels, startDate, sinceMs) {
+    const i = termIndex(levels, startDate, sinceMs);
     if (i < 0) return null;
     const h = levels.history, cur = h[i], prev = i > 0 && isPlain(h[i - 1]) ? h[i - 1] : null, now = current(levels);
     const kept = now.listening === cur.listening && now.reading === cur.reading;
@@ -192,8 +194,29 @@
     return { changed: { listening: diff('listening'), reading: diff('reading') } };
   }
 
+  /* ---------- 換課表(開新一期) ---------- */
+  const termOf = (plan) => (Number.isInteger(plan.term) && plan.term >= 1 && plan.term <= 99 ? plan.term : 1);
+  /* 新一期的 plan(新物件,不改 plan):opt = { table: { listening, reading }(新課表的級別), packVersions, today: 'YYYY-MM-DD', nowMs }。
+     期數加一、v 2、從今天開始;上一期記在 previous(只留一層);每週堂數沿用上一期最後的選擇、不再問;第 99 期不能再開(回 null) */
+  function nextTerm(plan, opt) {
+    if (!isPlain(plan) || !isPlain(opt) || !isPlain(opt.table)) throw new TypeError('要給 plan 與新課表');
+    const term = termOf(plan), rows = rowsOf(plan).slice().sort((a, b) => a.w - b.w), last = rows.length ? rows[rows.length - 1].n : null;
+    if (term >= 99) return null;
+    const t = opt.table, pv = isPlain(opt.packVersions) ? opt.packVersions : {};
+    return {
+      v: 2, source: plan.source, classId: plan.classId,
+      packs: { listening: 'pack-' + t.listening + '-v1', reading: 'pack-' + t.reading + '-v1' },
+      packVersions: { listening: pv.listening, reading: pv.reading },
+      startDate: opt.today, lessonsPerWeek: last, mainDay: new Date(startMs(opt.today)).getDay(), extDay: null,
+      term: term + 1, postponedWeeks: 0,
+      previous: { term, packs: plan.packs, startDate: plan.startDate, at: new Date(opt.nowMs).toISOString() },
+      perWeek: last ? [{ w: 1, n: last }] : [], weeklyAskedAt: plan.weeklyAskedAt || null,
+      updatedAt: Math.max(opt.nowMs, (Number(plan.updatedAt) || 0) + 1),
+    };
+  }
+
   root.LESSON_PLAN = Object.freeze({
     WEEKS, courseWeek, perWeekOf, withWeekly, optionalOf, requiredCount, weekGoal, soloCheckpoint,
-    calibrationRates, calibrateLevels, calibrated, calibration,
+    calibrationRates, calibrateLevels, calibrated, calibration, nextTerm,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

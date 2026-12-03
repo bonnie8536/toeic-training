@@ -1,0 +1,185 @@
+/* 換課表(開新一期,js/lesson-data.js 的 newTerm 與相關的讀寫):進階課程開著時,這一期的課表跟程度對不上(借門檻的進階學生、進階改回門檻)
+   要開新一期才換:期數加一、照目前的程度從第 1 堂開始、上一期的進度一個位元都不動。兩台同時換不會跳兩號;上課頁釘住期數;
+   每日堂數跨期合算;新一期的前測、小檢核、字表照新課表;程度調整只看新一期開始之後的那一筆。
+   進階包用 repo 的檔改成開放到第 8 堂(lesson_kit 的 PACKS_LIVE)。不開瀏覽器、不連網。用法:node tools/test_lesson_term.js */
+'use strict';
+const assert = require('assert');
+const K = require('./lesson_kit.js');
+
+const { eq, NOW, J, DAY } = K;
+const AA = { listening: 'advanced', reading: 'advanced' }, TT = { listening: 'threshold', reading: 'threshold' }, EE = { listening: 'entry', reading: 'entry' };
+const FILES = { 'data/packs/pack_advanced.json': K.PACKS_LIVE.advanced };
+const env = (o) => K.env(Object.assign({ pilot: ['class-a'], packFiles: FILES, advanced: true }, o || {}));
+const packOf = (lv) => 'pack-' + lv + '-v1';
+const planOf = (lv, extra) => Object.assign({ v: 1, source: 'self', term: 1, classId: 'class-a', packs: { listening: packOf(lv), reading: packOf(lv) },
+  packVersions: { listening: '1.0.0', reading: '1.0.0' }, startDate: '2026-11-01', perWeek: [], weeklyAskedAt: '2026-11-02T00:00:00.000Z', previous: null, updatedAt: 1 }, extra || {});
+const done = (lv, no, at) => ({ v: 1, startedAt: at || NOW - DAY * (10 - no), doneAt: (at || NOW - DAY * (10 - no)) + 3600, levels: lv, seg: {}, pk: {}, a: [] });
+/* 借門檻上完第 1–n 堂、程度是 lv 的學生 */
+function student(o, lv, n, table) {
+  const e = env(o);
+  e.store.set('levels', lv);
+  e.store.set('plan', planOf(table || 'threshold'));
+  for (let no = 1; no <= n; no++) e.store.set(e.P.lessonKey(1, no), done(table === 'advanced' ? AA : TT, no));
+  return e;
+}
+const termKeys = (e, t) => [...e.store.mem.keys()].filter((k) => k.indexOf('les_t' + t + '_') === 0).sort().map((k) => [k, e.store.mem.get(k)]);
+/* 整堂上完的進度(固定段都交卷,下一堂才開得了) */
+function finished(e, packs, lv, no, at) {
+  const l = e.P.compose(packs, lv, no);
+  let s = e.P.newState(l, at);
+  l.segments.forEach((x) => { s = e.P.setSegment(s, l, x.slot, x.fixed ? 'done' : 'skip', at + 60); });
+  return K.plain(s);
+}
+async function unlockOf(e) {
+  const f = await e.D.packs({ lite: true }), lv = e.D.levels();
+  return e.P.unlockState(Object.assign({ packs: f.packs, levels: lv, states: e.D.states(), today: e.P.dayOf(NOW) }, e.D.unlockOpt(lv)));
+}
+const T = {};
+
+T['開新一期:借門檻上完第 1–4 堂的進階學生 → 期數 2、v 2、進階課表從第 1 堂開始;上一期的進度原樣留著'] = async () => {
+  const e = student({}, AA, 4);
+  eq([e.D.levels(), e.D.switchTarget(), e.D.term()], [TT, AA, 1]);
+  const before = J(termKeys(e, 1));
+  const r = await e.D.newTerm(1, NOW, AA);
+  const plan = e.store.get('plan');
+  eq([r.ok, plan.term, plan.v, plan.packs, plan.startDate, plan.previous.term, plan.previous.packs], [true, 2, 2, { listening: packOf('advanced'), reading: packOf('advanced') }, e.P.dayOf(NOW), 1, planOf('threshold').packs]);
+  eq(J(termKeys(e, 1)), before, '上一期一個位元都不動');
+  eq([e.D.states(), e.D.levels(), e.D.switchTarget(), e.D.term()], [{}, AA, null, 2]);
+  const u = await unlockOf(e);
+  eq([u.next, u.lessons[0].status, u.lessons[1].status], [1, 'open', 'locked']);
+  const f = await e.D.packs({ lite: true });
+  eq(e.P.compose(f.packs, e.D.levels(), 1).lessonId, { listening: 'advanced-L01', reading: 'advanced-L01' });
+};
+
+T['開關關著:沒有要換的課表、newTerm 回 off,plan 一個位元都不動、不讀雲端'] = async () => {
+  const e = student({ advanced: false }, AA, 4);
+  const before = J(e.store.get('plan'));
+  const r = await e.D.newTerm(1, NOW, AA);
+  eq([e.D.switchTarget(), r, J(e.store.get('plan')) === before, e.cloud.reads, e.D.term()], [null, { ok: false, why: 'off' }, true, [], 1]);
+};
+
+T['期數對不上(按鈕畫出來之後已經換過)、課表不用換、確認時的課表跟重算的不同:都不寫'] = async () => {
+  const e = student({}, AA, 4);
+  const before = J(e.store.get('plan'));
+  eq(await e.D.newTerm(2, NOW, AA), { ok: false, why: 'moved' });
+  eq(await e.D.newTerm(1, NOW, TT), { ok: false, why: 'moved' }, '確認框開著時另一台改了程度');
+  const same = student({}, TT, 4);
+  eq(await same.D.newTerm(1, NOW), { ok: false, why: 'same' });
+  eq(J(e.store.get('plan')), before);
+};
+
+T['兩台:A 換了、B 還在第 1 期按換課表 → 讀雲端合併後是第 2 期,不寫、沒有第 3 期;都離線各自換 → 兩台都是第 2 期,合併後還是第 2 期、課表一樣'] = async () => {
+  const cloud = K.cloudOf();
+  const a = student({ cloud, upload: true }, AA, 4), b = student({ cloud }, AA, 4);
+  cloud.put('plan', a.store.get('plan'));
+  eq((await a.D.newTerm(1, NOW, AA)).ok, true);
+  eq(await b.D.newTerm(1, NOW + 5, AA), { ok: false, why: 'moved' });
+  eq([b.store.get('plan').term, J(b.store.get('plan')) === J(a.store.get('plan')), cloud.get('plan').term], [2, true, 2]);
+  const off = K.cloudOf();
+  off.ok = false;
+  const c = student({ cloud: off }, AA, 4), d = student({ cloud: off }, AA, 4);
+  eq([(await c.D.newTerm(1, NOW, AA)).ok, (await d.D.newTerm(1, NOW + 60, AA)).ok], [true, true]);
+  const m = c.ctx.SYNC_MERGE.plan(c.store.get('plan'), d.store.get('plan'), Date.now());
+  eq([c.store.get('plan').term, d.store.get('plan').term, m.ok, m.v.term], [2, 2, true, 2]);
+  c.store.set('plan', m.v); d.store.set('plan', m.v);
+  const f = await c.D.packs({ lite: true });
+  const ids = (e) => [2, 3, 4, 5, 6, 7, 8].map((no) => J(e.P.compose(f.packs, e.D.levels(), no).lessonId));
+  eq(ids(c), ids(d));
+};
+
+T['上課頁釘住期數:開頁後另一台換了課表,這台正在上的那一堂照舊寫回上一期;還沒開始的堂不能在上一期開(term_moved)'] = async () => {
+  const e = student({}, AA, 4);
+  const f = await e.D.packs({ lite: true });
+  const l5 = e.P.compose(f.packs, TT, 5);
+  e.store.set(e.P.lessonKey(1, 5), K.plain(e.P.newState(l5, NOW - 600)));
+  eq(e.D.pinTerm(), 1);
+  e.store.set('plan', e.ctx.LESSON_PLAN.nextTerm(e.store.get('plan'), { table: AA, packVersions: {}, today: e.P.dayOf(NOW), nowMs: NOW * 1000 }));
+  eq(e.D.term(), 1, '釘住');
+  e.D.record(5, l5, []);
+  const s = await e.D.segment(5, l5, l5.segments[0].slot, 'done', NOW);
+  eq([s.seg[l5.segments[0].slot].st, !!e.store.get('les_t1_05'), e.store.get('les_t2_05', null)], ['done', true, null]);
+  const l6 = e.P.compose(f.packs, TT, 6);
+  let code = null;
+  try { await e.D.start(6, l6, NOW, 'class-a', K.plain(e.P.newState(l6, NOW))); } catch (x) { code = x.code; }
+  eq([code, e.store.get('les_t1_06', null), e.store.get('les_t2_06', null), e.store.get('plan').term], ['term_moved', null, null, 2]);
+  eq(e.D.pinTerm(), 2, '重新開頁釘到新一期');
+  ['js/lesson-personal.js', 'js/lesson-test.js', 'js/lesson.js'].forEach((file) => assert.ok(/typeof D\.term === 'function'/.test(K.read(file)), file + ' 的進度鍵要用釘住的期數'));
+};
+
+T['每日堂數跨期合算:上一期今天開過 1 堂 → 新一期第 1 堂可以開、上完後第 2 堂明天;開過 2 堂 → 第 1 堂明天;新帳號進階一天 1 堂;同一天換兩次也算;第 1 期跟以前一樣'] = async () => {
+  const today = (e, no) => e.store.set(e.P.lessonKey(1, no), done(TT, no, NOW - 3600 * (5 - no)));
+  const one = student({}, AA, 3); today(one, 3);
+  await one.D.newTerm(1, NOW, AA);
+  eq([one.D.unlockOpt(AA), (await unlockOf(one)).lessons[0].status], [{ startedElsewhere: 1 }, 'open']);
+  const f = await one.D.packs({ lite: true });
+  one.store.set(one.P.lessonKey(2, 1), finished(one, f.packs, AA, 1, NOW - 60));
+  eq((await unlockOf(one)).lessons[1].status, 'daily_limit');
+  const two = student({}, AA, 4); today(two, 3); today(two, 4);
+  await two.D.newTerm(1, NOW, AA);
+  eq((await unlockOf(two)).lessons[0].status, 'daily_limit');
+  const fresh = student({}, AA, 3); today(fresh, 3);
+  fresh.ctx.CLOUD.user.created_at = new Date((NOW - 3 * DAY) * 1000).toISOString();
+  await fresh.D.newTerm(1, NOW, AA);
+  eq([fresh.D.unlockOpt(AA), (await unlockOf(fresh)).lessons[0].status], [{ dailyMax: 1, startedElsewhere: 1 }, 'daily_limit']);
+  const twice = student({}, AA, 4); today(twice, 3); today(twice, 4);
+  await twice.D.newTerm(1, NOW, AA);
+  twice.store.set('levels', TT);
+  eq((await twice.D.newTerm(2, NOW + 60, TT)).ok, true);
+  eq([twice.store.get('plan').term, twice.D.unlockOpt(TT), (await unlockOf(twice)).lessons[0].status], [3, { startedElsewhere: 2 }, 'daily_limit']);
+  const first = student({}, AA, 3); today(first, 3);
+  first.ctx.CLOUD.user.created_at = new Date((NOW - 3 * DAY) * 1000).toISOString();
+  eq([first.D.unlockOpt(TT), first.D.unlockOpt(AA), student({}, AA, 2).D.unlockOpt(AA)], [{}, { dailyMax: 1 }, {}], '第 1 期跟以前一樣');
+};
+
+T['往下:這一期是進階、程度改門檻 → 這一期照進階上完;入口要換門檻,換了從門檻第 1 堂開始'] = async () => {
+  const e = student({}, TT, 2, 'advanced');
+  eq([e.D.levels(), e.D.switchTarget()], [AA, TT]);
+  eq((await e.D.newTerm(1, NOW, TT)).ok, true);
+  const f = await e.D.packs({ lite: true });
+  eq([e.D.levels(), e.P.compose(f.packs, e.D.levels(), 1).lessonId.reading], [TT, 'threshold-L01']);
+};
+
+T['入門與門檻之間(開著):從下一堂起照新程度、同一期,沒有入口'] = async () => {
+  const e = student({}, EE, 3);
+  eq([e.D.levels(), e.D.switchTarget()], [EE, null]);
+  e.store.set('levels', { listening: 'threshold', reading: 'entry' });
+  eq([e.D.levels(), e.D.switchTarget()], [{ listening: 'threshold', reading: 'entry' }, null]);
+};
+
+T['新一期的前測紀錄、小檢核批次、字表照新一期與新課表;上一期的前測紀錄不動'] = async () => {
+  const e = student({}, AA, 4);
+  e.store.set('tests_v1', { t1: { pre: { form: 'interim_half', at: 1, parts: {}, items: [] } } });
+  await e.D.newTerm(1, NOW, AA);
+  e.D.tests({ form: 'interim_half', at: 2, parts: {}, items: [] });
+  const ans = [{ key: 'P5.cat:分詞', ok: true, first: true, m: 'p5', id: 'p5-x', sub: null }];
+  await e.D.checkpoint(4, ans);
+  await e.D.flush();
+  const t = e.store.get('tests_v1'), pts = e.store.get('pts', {});
+  const bs = [].concat(...Object.keys(pts).map((k) => (pts[k].hits || []).map((h) => h.b)));
+  eq([t.t1.pre.at, t.t2.pre.at, bs.indexOf('les_t2_04:cp') > -1, bs.indexOf('les_t1_04:cp') > -1], [1, 2, true, false]);
+  const f = await e.D.packs();
+  const l = e.P.compose(f.packs, e.D.levels(), 2), c = e.D.ctx(l, NOW);
+  eq(c.weekWords(1, 'this_week'), e.C.weekWordsFrom(K.WORDS.advanced)(1, 'this_week'));
+};
+
+T['程度調整:換課表那天上一期剛調整過,新一期不算做過(要等新一期第 4 堂後);釘住的期數跟 plan 不同時不做'] = async () => {
+  const e = student({}, AA, 4);
+  const at = (h) => new Date((NOW - h * 3600) * 1000).toISOString();
+  e.store.set('levels', Object.assign({}, AA, { source: { listening: 'calibrate', reading: 'calibrate' },
+    history: [{ at: at(30 * 24), listening: 'threshold', reading: 'threshold', reason: 'score' }, { at: at(1), listening: 'advanced', reading: 'advanced', reason: 'calibrate' }] }));
+  const p = e.store.get('plan');
+  e.store.set('plan', Object.assign({}, p, { startDate: e.P.dayOf(NOW) }));
+  eq((await e.D.calibrate(NOW)).done, 'before', '換之前:上一期做過了');
+  await e.D.newTerm(1, NOW, AA);
+  eq((await e.D.calibrate(NOW)).done, 'wait', '新一期:還不到時候,不是做過了');
+  const pin = student({}, AA, 4);
+  pin.D.pinTerm();
+  pin.store.set('plan', Object.assign({}, pin.store.get('plan'), { term: 2, v: 2 }));
+  eq((await pin.D.calibrate(NOW)).done, 'skip');
+};
+
+T['檔案:js/lesson-data.js、這支測試不到 800 行'] = () => {
+  ['js/lesson-data.js', 'js/lesson.js', 'js/pack-core.js', 'tools/test_lesson_term.js'].forEach((f) => assert.ok(K.read(f).split('\n').length <= 800, f));
+};
+
+K.run(T);

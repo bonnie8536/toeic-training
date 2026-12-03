@@ -300,7 +300,7 @@ T['S12 SYNC_MERGE.mockSeen:聯集、同一題取大的、不是數字的輸、�
     && J(got.bad) === J([false, false, false]) && got.none === J({ ok: true, v: null, sameAsLocal: true, sameAsCloud: false }) && J(got.same) === J([true, true]) && got.loc && got.order;
   return { ok, detail: J(got) };
 };
-T['S13 SYNC_MERGE.plan:updatedAt 新的為主;開始日取早的、每週堂數照週聯集(同一週取主要那份)、問過的時間取早的;未來一天以後的時間不算;v 不是 1 不合併;舊 plan 不加新欄位'] = async () => {
+T['S13 SYNC_MERGE.plan:updatedAt 新的為主;開始日取早的、每週堂數照週聯集(同一週取主要那份)、問過的時間取早的;未來一天以後的時間不算;v 不是 1 或 2 不合併;舊 plan 不加新欄位'] = async () => {
   const SM = makeWorld(14).SM, f = (a, b, now) => SM.plan(a, b, now === undefined ? 5000 : now);
   const a = planOf({ startDate: '2026-11-09', perWeek: [{ w: 1, n: 2 }, { w: 3, n: 1 }], weeklyAskedAt: '2026-11-10T01:00:00.000Z', lessonsPerWeek: 1, updatedAt: 3000, mainDay: 3 });
   const b = planOf({ startDate: '2026-11-02', perWeek: [{ w: 3, n: 2 }, { w: 2, n: 1 }], weeklyAskedAt: '2026-11-09T01:00:00.000Z', lessonsPerWeek: 2, updatedAt: 2000, mainDay: 5 });
@@ -309,7 +309,7 @@ T['S13 SYNC_MERGE.plan:updatedAt 新的為主;開始日取早的、每週堂數�
   const old = f(planOf({ updatedAt: 1200 }), planOf({ updatedAt: 1100, startDate: '2026-11-01' }));
   const got = {
     main: m.mainDay, start: m.startDate, per: J(m.perWeek), asked: m.weeklyAskedAt, lpw: m.lessonsPerWeek, sym: J(m) === J(m2),
-    future: future.mainDay, bad: [f(planOf({ v: 2 }), a).ok, f('x', a).ok, f({ updatedAt: 1 }, a).ok], one: f(a, null).v === a,
+    future: future.mainDay, bad: [f(planOf({ v: 3 }), a).ok, f('x', a).ok, f({ updatedAt: 1 }, a).ok], one: f(a, null).v === a,
     oldKeys: ['perWeek', 'weeklyAskedAt'].filter((k) => k in old.v), oldStart: old.v.startDate, same: f(a, a).sameAsLocal && f(a, a).sameAsCloud,
   };
   const ok = got.main === 3 && got.start === '2026-11-02' && got.per === J([{ w: 1, n: 2 }, { w: 2, n: 1 }, { w: 3, n: 1 }]) && got.asked === '2026-11-09T01:00:00.000Z'
@@ -349,6 +349,66 @@ T['S15 兩台用真的 cloud.js:手機改每週堂數、筆電做模擬考;兩�
   const got = { per: J((c.plan || {}).perWeek), asked: (c.plan || {}).weeklyAskedAt, seen: keys(c.seen), phone: J(localOf(phone, 'plan')) === J(c.plan) && keys(localOf(phone, 'mock_seen')) === keys(c.seen),
     pc: J(localOf(pc, 'plan')) === J(c.plan) && keys(localOf(pc, 'mock_seen')) === keys(c.seen) };
   const ok = got.per === J([{ w: 1, n: 1 }]) && got.seen === 'l1-01,l2-01,p5-a' && got.phone && got.pc && !!got.asked && Date.parse(got.asked) < now(pc) - HOUR / 2;
+  return { ok, detail: J(got) };
+};
+
+/* 起點的合併(換課表之前的版本):匯出副本在 --base 資料夾;沒給時用這支檔在 git 起點的版本 */
+const BASE = (() => { const i = process.argv.indexOf('--base'); return i > -1 ? path.resolve(process.argv[i + 1]) : null; })();
+function oldMerge() {
+  const src = BASE ? fs.readFileSync(path.join(BASE, 'js/sync-merge-lesson.js'), 'utf8') : null;
+  if (!src) return null;
+  const ctx = {}; ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(read('js/sync-merge.js'), ctx);
+  vm.runInContext(src, ctx);
+  return ctx.SYNC_MERGE;
+}
+const term2 = (extra) => planOf(Object.assign({ v: 2, term: 2, startDate: '2026-11-20', perWeek: [{ w: 1, n: 1 }], weeklyAskedAt: '2026-11-20T00:00:00.000Z',
+  previous: { term: 1, packs: PLAN0.packs, startDate: '2026-11-02', at: '2026-11-20T00:00:00.000Z' } }, extra || {}));
+T['S16 SYNC_MERGE.plan 換課表:期數大的整份贏(開始日不取早的、每週堂數不聯集、問過的時間不取早的),不看 updatedAt;v 2 可以合併;期數不合法當第 1 期'] = async () => {
+  const SM = makeWorld(17).SM;
+  const one = planOf({ perWeek: [{ w: 1, n: 2 }, { w: 2, n: 1 }], weeklyAskedAt: '2026-11-03T00:00:00.000Z', updatedAt: 9000 });
+  const two = term2({ updatedAt: 3000 });
+  const m = SM.plan(one, two, 10000), m2 = SM.plan(two, one, 10000);
+  const odd = SM.plan(planOf({ term: 0, updatedAt: 9000 }), term2({ updatedAt: 3000 }), 10000);
+  const same = SM.plan(term2({ updatedAt: 3000, mainDay: 2 }), term2({ updatedAt: 4000, mainDay: 5, startDate: '2026-11-21' }), 10000);
+  const got = { m: J(m.v) === J(two), flags: [m.sameAsLocal, m.sameAsCloud, m2.sameAsLocal, m2.sameAsCloud], m2: J(m2.v) === J(two), odd: odd.v.term,
+    same: [same.v.mainDay, same.v.startDate, same.v.v], v3: SM.plan(planOf({ v: 3, term: 5 }), one, 10000).ok };
+  const ok = got.m && got.m2 && J(got.flags) === J([false, true, true, false]) && got.odd === 2 && J(got.same) === J([5, '2026-11-20', 2]) && got.v3 === false;
+  return { ok, detail: J(got) };
+};
+T['S17 SYNC_MERGE.plan 同一期(v 1)跟起點的合併逐位元相同(隨機 200 組;要給 --base)'] = async () => {
+  const O = oldMerge();
+  if (!O) return { ok: true, detail: 'SKIP 沒給 --base' };
+  const SM = makeWorld(18).SM, rand = makeWorld(19).rand;
+  const days = ['2026-11-02', '2026-11-09', '2026-10-30', 'bad', undefined];
+  const pick = (a) => a[Math.floor(rand() * a.length)];
+  const one = () => planOf({ startDate: pick(days), updatedAt: pick([1000, 2000, 3000, 5000 + 3 * 864e5, 'x']), mainDay: pick([1, 2, 3]),
+    perWeek: pick([undefined, [], [{ w: 1, n: 2 }], [{ w: 2, n: 1 }, { w: 3, n: 2 }], [{ w: 13, n: 1 }]]), weeklyAskedAt: pick([undefined, null, '2026-11-03T00:00:00.000Z', '2026-11-04T00:00:00.000Z', 'x']),
+    term: pick([1, 1, 1, undefined, 0]) });
+  let diff = 0;
+  for (let i = 0; i < 200; i++) { const a = one(), b = pick([one(), null, undefined]); if (J(SM.plan(a, b, 5000)) !== J(O.plan(a, b, 5000))) diff++; }
+  return { ok: diff === 0, detail: '不同 ' + diff };
+};
+T['S18 部署前就開著的舊分頁(起點的合併):本機第 1 期、雲端第 2 期(v 2)時合併失敗、不上傳 plan、不蓋掉第 2 期;其他鍵照常同步;重新整理後換成第 2 期(要給 --base)'] = async () => {
+  const O = oldMerge();
+  if (!O) return { ok: true, detail: 'SKIP 沒給 --base' };
+  const bad = O.plan(planOf(), term2(), 5000);
+  const { w, phone } = await twoDevices(20);
+  const one = planOf({ perWeek: [], weeklyAskedAt: null, updatedAt: now(phone) });
+  storeSet(phone, 'plan', one);
+  await phone.pg.runTimers();
+  const two = term2({ updatedAt: now(phone) + 1000 });
+  setCloud(w, 'plan', two);
+  phone.pg.ctx.SYNC_MERGE = Object.freeze(Object.assign({}, phone.pg.ctx.SYNC_MERGE, { plan: O.plan }));
+  storeSet(phone, 'plan', Object.assign({}, one, { perWeek: [{ w: 1, n: 1 }], weeklyAskedAt: new Date(now(phone)).toISOString(), lessonsPerWeek: 1, updatedAt: now(phone) }));
+  storeSet(phone, 'mock_seen', { 'l1-01': now(phone) });
+  await phone.pg.runTimers();
+  const mid = { cloudTerm: (cloudOf(w, 'plan') || {}).term, cloudStart: (cloudOf(w, 'plan') || {}).startDate, seen: Object.keys(cloudOf(w, 'mock_seen') || {}).join(','), localTerm: (localOf(phone, 'plan') || {}).term };
+  await newSession(phone);
+  await phone.pg.runTimers();
+  const got = { bad: bad.ok, mid, after: [(localOf(phone, 'plan') || {}).term, (cloudOf(w, 'plan') || {}).term] };
+  const ok = got.bad === false && mid.cloudTerm === 2 && mid.cloudStart === '2026-11-20' && mid.seen === 'l1-01' && mid.localTerm === 1 && J(got.after) === J([2, 2]);
   return { ok, detail: J(got) };
 };
 

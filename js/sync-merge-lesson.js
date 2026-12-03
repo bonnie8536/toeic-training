@@ -183,7 +183,9 @@
   /* ---------- 模擬考作答過的題(mock_seen,js/mock.js 交卷時寫)與課表設定(plan,js/lesson-data.js 寫) ----------
      · mockSeen:{ 題目 key: 交卷時間(毫秒) }。聯集;同一個 key 取大的;不是有限數字的值輸給是的(都不是取 canon 小的);
        超過 MOCK_SEEN_MAX 筆留時間新的(一樣時照 key 字典序);輸出 key 照字典序。兩份有一份不是一般物件(也不是 null)回 ok:false。
-     · plan:兩份都要是一般物件、v 是 1(不然 ok:false)。updatedAt(毫秒)大的那份當主要,超過 now 一天以後的當成沒有時間,
+     · plan:兩份都要是一般物件、v 是 1 或 2(換課表開的新一期是 2;不然 ok:false)。期數(term,1–99 的整數,其他當 1)不同時期數大的那份整份贏
+       (換課表:不取早的開始日、不聯集每週堂數;換課表之前的頁面看到 v 2 合併失敗、不上傳,不會把新一期蓋回去)。
+       期數一樣時:updatedAt(毫秒)大的那份當主要,超過 now 一天以後的當成沒有時間,
        一樣時取 canon 小的;主要那份的欄位照抄,例外三個:startDate 取兩份裡較早的合法日期(課表不會因為合併往後移);
        perWeek 兩份照週(w)聯集,同一週取主要那份的 n,照 w 排序;weeklyAskedAt 取兩份裡較早的非空值。
        lessonsPerWeek 跟著合併後最後一筆 perWeek。兩份都沒有 perWeek、weeklyAskedAt 欄位(舊的 plan)時不加這兩個欄位。 */
@@ -238,11 +240,13 @@
     }
     return v;
   }
+  const planTerm = p => (Number.isInteger(p.term) && p.term >= 1 && p.term <= 99 ? p.term : 1);
   function plan(a, b, now) {
     const none = x => x === null || x === undefined;
-    if ([a, b].some(x => !none(x) && (!isPlain(x) || x.v !== 1))) return { ok: false };
+    if ([a, b].some(x => !none(x) && (!isPlain(x) || (x.v !== 1 && x.v !== 2)))) return { ok: false };
     if (none(a) && none(b)) return { ok: true, v: null, sameAsLocal: a === null, sameAsCloud: b === null };
     if (none(a) || none(b)) return sameFlags(none(a) ? b : a, a, b);
+    if (planTerm(a) !== planTerm(b)) return sameFlags(planTerm(a) > planTerm(b) ? a : b, a, b);
     return sameFlags(plan2(a, b, (isNum(now) ? now : Date.now()) + PLAN_FUTURE_MS), a, b);
   }
 

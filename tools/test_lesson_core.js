@@ -10,7 +10,7 @@ const K = require('./lesson_kit.js');
 
 const E = K.env();
 const C = E.C, P = E.P;
-const { eq, EE, TT, TE, ET, NOW, DAY } = K;
+const { eq, J, EE, TT, TE, ET, NOW, DAY } = K;
 const today = P.dayOf(NOW);
 const lessonOf = (lv) => (no) => P.compose(K.PACKS, lv, no);
 const seg = (lesson, slot) => lesson.segments.filter((s) => s.slot === slot)[0];
@@ -417,28 +417,39 @@ const BUTTONS = ['home.start', 'home.resume', 'home.daily', 'home.retry', 'home.
   'empty.goTo', 'empty.daily', 'empty.admin', 'lesson.start', 'lesson.resume', 'lesson.skipSeg', 'lesson.skipOk', 'lesson.cancel', 'tip.next', 'words.start', 'words.next', 'words.done', 'bridge.start',
   'block.next', 'grammar.next', 'test.start', 'test.next', 'test.submit', 'test.keepGoing', 'test.play', 'pretest.next', 'testReview.next', 'checkpoint.start', 'wrapup.next'];
 const FIXED = ['home.start', 'home.resume', 's8.first', 's8.start', 's8.resume', 'empty.goTo', 'test.play'];
-const VERBS = ['開始', '繼續', '重試', '設定', '重新', '回', '前往', '略過', '取消', '下一', '完成', '交卷', '每日', '之後'];
+const VERBS = ['開始', '繼續', '重試', '設定', '重新', '回', '前往', '略過', '取消', '下一', '完成', '交卷', '每日', '之後', '換'];
 const NOTES = ['test.oncePlay', 'test.noBack', 'bridge.note', 'checkpoint.note', 'checkpoint.soloNote', 'lesson.skipBody', 'test.blankBody', 'pretest.note', 'testReview.note'];
 const EMPTY_TITLES = ['empty.off', 'empty.teacher', 'empty.unknown', 'empty.noLevels', 'empty.failed', 'empty.itemsFailed', 'empty.badData', 'empty.notFound', 'empty.locked', 'empty.limit', 'empty.notLive', 'home.notLive'];
 const BANNED = /\u4fdd\u8b49|\u4e00\u5b9a|\u63d0\u5206|\u885d\u5230|\u9032\u6b65|\u547d\u4e2d|\u5b98\u65b9\u984c|\u771f\u984c|\u8003\u53e4\u984c|\u9810\u4f30|\u5206\u6578/;
+const textLen = (s) => s.replace(/\s/g, '').length;
+/* 一個字串的問題(全形標點、沒有驚嘆號破折號括號與句號、12 字以內不用逗號、不承諾分數) */
+function lintText(p, s) {
+  const bad = [];
+  if (/[\u4e00-\u9fff][,;:?!()]|[,;:?!()][\u4e00-\u9fff]/.test(s)) bad.push(p + ' 半形標點 ' + s);
+  if (/[！!～~（）()]|──/.test(s) || (/—/.test(s) && s !== '—')) bad.push(p + ' 驚嘆號、破折號或括號 ' + s);
+  if (/。/.test(s)) bad.push(p + ' 句號 ' + s);
+  if ((s.match(/，/g) || []).length > 1 || (textLen(s) <= 12 && /，/.test(s))) bad.push(p + ' 逗號 ' + s);
+  if (BANNED.test(s)) bad.push(p + ' 承諾分數 ' + s);
+  if (/\u904e\u6e21\u671f\u5377/.test(s)) bad.push(p + ' 舊字 ' + s);
+  return bad;
+}
+/* 按鈕:2–5 字、動詞開頭(fixed 的不看字數) */
+function lintButton(p, s, fixed) {
+  const bad = [];
+  if (!fixed && (textLen(s) < 2 || textLen(s) > 5)) bad.push(p + ' 按鈕字數 ' + s);
+  if (!VERBS.some((v) => s.indexOf(v) === 0) && p !== 'test.play') bad.push(p + ' 按鈕不是動詞開頭 ' + s);
+  return bad;
+}
 T['TEXT:全部字串全形標點、沒有驚嘆號破折號括號補充與句號、12 字以內不用逗號;按鈕 2–5 字動詞開頭;說明 18 字內;空狀態標題 10 字內;不承諾分數;前測改字'] = () => {
   const all = texts(C.TEXT);
   const by = new Map(all);
   const len = (s) => s.replace(/\s/g, '').length;
   const bad = [];
-  all.forEach(([p, s]) => {
-    if (/[\u4e00-\u9fff][,;:?!()]|[,;:?!()][\u4e00-\u9fff]/.test(s)) bad.push(p + ' 半形標點 ' + s);
-    if (/[！!～~（）()]|──/.test(s) || (/—/.test(s) && s !== '—')) bad.push(p + ' 驚嘆號、破折號或括號 ' + s);
-    if (/。/.test(s)) bad.push(p + ' 句號 ' + s);
-    if ((s.match(/，/g) || []).length > 1 || (len(s) <= 12 && /，/.test(s))) bad.push(p + ' 逗號 ' + s);
-    if (BANNED.test(s)) bad.push(p + ' 承諾分數 ' + s);
-    if (/\u904e\u6e21\u671f\u5377/.test(s)) bad.push(p + ' 舊字 ' + s);
-  });
+  all.forEach(([p, s]) => { lintText(p, s).forEach((x) => bad.push(x)); });
   BUTTONS.forEach((p) => {
     const s = by.get(p);
     assert.ok(typeof s === 'string', '沒有 ' + p);
-    if (FIXED.indexOf(p) < 0 && (len(s) < 2 || len(s) > 5)) bad.push(p + ' 按鈕字數 ' + s);
-    if (!VERBS.some((v) => s.indexOf(v) === 0) && p !== 'test.play') bad.push(p + ' 按鈕不是動詞開頭 ' + s);
+    lintButton(p, s, FIXED.indexOf(p) > -1).forEach((x) => bad.push(x));
   });
   NOTES.forEach((p) => { if (len(by.get(p)) > 18 || /，/.test(by.get(p))) bad.push(p + ' 說明太長 ' + by.get(p)); });
   EMPTY_TITLES.forEach((p) => { if (len(by.get(p)) > 10) bad.push(p + ' 空狀態標題太長 ' + by.get(p)); });
@@ -455,12 +466,14 @@ T['TEXT:全部字串全形標點、沒有驚嘆號破折號括號補充與句號
 };
 
 /* ---------- 進階課程(開關 PACKS_ADVANCED)---------- */
-T['courseLevels 加 opt:四級 × 兩科 × 錨(無、入門、門檻、進階)× 開關;開關關、沒錨時跟舊對照逐格相同;錨是進階才上進階、有錨不是進階上門檻、沒錨看開關'] = () => {
+T['courseLevels 加 opt:四級 × 兩科 × 錨(無、入門、門檻、進階)× 開關;關著:錨是進階才上進階、有錨不是進階上門檻、沒錨上門檻;開著:沒錨照程度、錨跟程度都在入門門檻照程度、其他照錨(這一期不換)'] = () => {
   const L = ['entry', 'threshold', 'advanced', 'high'], old = { entry: 'entry', threshold: 'threshold', advanced: 'threshold', high: 'threshold' };
   let n = 0;
   L.forEach((l) => L.forEach((r) => [undefined, 'entry', 'threshold', 'advanced'].forEach((a) => [false, true].forEach((on) => {
     const anchor = a ? { listening: a, reading: a } : null;
-    const want = (x) => (x === 'entry' || x === 'threshold' ? x : a ? (a === 'advanced' ? 'advanced' : 'threshold') : on ? 'advanced' : 'threshold');
+    const low = (x) => x === 'entry' || x === 'threshold', table = (x) => (low(x) ? x : 'advanced');
+    const want = on ? (x) => (!a ? table(x) : low(x) && low(a) ? x : a)
+      : (x) => (low(x) ? x : a ? (a === 'advanced' ? 'advanced' : 'threshold') : 'threshold');
     eq(C.courseLevels({ listening: l, reading: r }, { advanced: on, anchor }), { listening: want(l), reading: want(r) }, [l, r, a, on].join('/'));
     n++;
   }))));
@@ -470,7 +483,64 @@ T['courseLevels 加 opt:四級 × 兩科 × 錨(無、入門、門檻、進階)�
   }));
   eq(C.courseLevels({ listening: 'high', reading: 'advanced' }, { advanced: true, anchor: { listening: 'threshold', reading: 'advanced' } }), { listening: 'threshold', reading: 'advanced' }, '每一科各看自己的錨');
   assert.equal(C.courseLevels({ listening: 'x', reading: 'entry' }, { advanced: true }), null);
+  eq(C.courseLevels({ listening: 'advanced', reading: 'entry' }, { advanced: true, anchor: { listening: 'high', reading: 'nope' } }), { listening: 'threshold', reading: 'entry' }, '錨的值不是三種課表之一當門檻');
   return n + ' 格';
+};
+
+/* 起點的匯出副本(--base 資料夾):關著時逐格跟起點的函式比 */
+const BASE = (() => { const i = process.argv.indexOf('--base'); return i > -1 ? path.resolve(process.argv[i + 1]) : null; })();
+T['courseLevels 關著(與沒給 opt)時逐格等於起點的函式(要給 --base)'] = () => {
+  if (!BASE) return 'SKIP 沒給 --base';
+  const c = { console }; c.window = c;
+  require('vm').runInNewContext(fs.readFileSync(path.join(BASE, 'js/lesson-core.js'), 'utf8'), c);
+  const L = ['entry', 'threshold', 'advanced', 'high', 'x'];
+  let n = 0;
+  L.forEach((l) => L.forEach((r) => [undefined, 'entry', 'threshold', 'advanced', 'high'].forEach((al) => [undefined, 'entry', 'threshold', 'advanced'].forEach((ar) => [false, undefined].forEach((on) => {
+    const lv = { listening: l, reading: r }, opt = al || ar ? { advanced: on, anchor: { listening: al, reading: ar } } : on === undefined ? undefined : { advanced: on };
+    eq(C.courseLevels(lv, opt), c.LESSON_CORE.courseLevels(lv, opt), J([lv, opt]));
+    n++;
+  })))));
+  return n + ' 格';
+};
+
+T['switchTarget:開著、有錨、這一期的課表跟應上的課表不同才回應上的課表(兩科都給);關著、沒錨、程度不合法回 null'] = () => {
+  const L = ['entry', 'threshold', 'advanced', 'high'], table = (x) => (x === 'high' ? 'advanced' : x);
+  let n = 0;
+  L.forEach((l) => L.forEach((r) => [null, 'entry', 'threshold', 'advanced'].forEach((a) => [false, true].forEach((on) => {
+    const lv = { listening: l, reading: r }, anchor = a ? { listening: a, reading: a } : null;
+    const want = { listening: table(l), reading: table(r) }, cur = C.courseLevels(lv, { advanced: true, anchor });
+    const exp = !on || !anchor || J(cur) === J(want) ? null : want;
+    eq(C.switchTarget(lv, anchor, on), exp, [l, r, a, on].join('/'));
+    n++;
+  }))));
+  eq(C.switchTarget({ listening: 'advanced', reading: 'threshold' }, { listening: 'threshold', reading: 'threshold' }, true), { listening: 'advanced', reading: 'threshold' }, '只有一科要換也兩科都給');
+  eq(C.switchTarget({ listening: 'threshold', reading: 'entry' }, { listening: 'threshold', reading: 'threshold' }, true), null, '入門門檻之間不用換');
+  eq(C.switchTarget({ listening: 'threshold', reading: 'threshold' }, { listening: 'advanced', reading: 'advanced' }, true), { listening: 'threshold', reading: 'threshold' }, '往下也要換');
+  eq([C.switchTarget(null, { listening: 'threshold', reading: 'threshold' }, true), C.switchTarget({ listening: 'x', reading: 'entry' }, { listening: 'threshold', reading: 'threshold' }, true)], [null, null]);
+  return n + ' 格';
+};
+
+T['換課表的字(TERM_TEXT):入口、確認框、程度調整多的一行;字串規則同 TEXT;termOffer 照要換的科組字'] = () => {
+  const X = C.TERM_TEXT, lv = (a, b) => ({ listening: a, reading: b });
+  const all = [['offer', X.offer('advanced')], ['offer2', X.offer('threshold')], ['offer3', X.offer('entry')], ['offerOne', X.offerOne('listening', 'advanced')], ['offerTwo', X.offerTwo('advanced', 'threshold')],
+    ['go', X.go], ['title', X.title('advanced')], ['title2', X.title(null)], ['body', X.body], ['ok', X.ok], ['cancel', X.cancel], ['calibDown', X.calibDown]];
+  eq(all.map((x) => x[1]), ['可以改上進階課表', '可以改上門檻課表', '可以改上入門課表', '聽力可以改上進階課表', '聽力可以改上進階課表　閱讀可以改上門檻課表',
+    '換課表', '換成進階課表？', '換成新課表？', '新課表從第 1 堂開始，原本的課表不能再接著上', '換課表', '取消', '從進階降下的科目這一期也照原課表']);
+  eq(all.reduce((a, x) => a.concat(lintText(x[0], x[1])), []), []);
+  eq(['go', 'ok', 'cancel'].reduce((a, k) => a.concat(lintButton(k, X[k])), []), []);
+  assert.ok(Object.isFrozen(X), 'TERM_TEXT 不能被改');
+  const TT = lv('threshold', 'threshold');
+  eq([C.termOffer(lv('advanced', 'advanced'), TT), C.termOffer(lv('advanced', 'threshold'), TT), C.termOffer(lv('threshold', 'advanced'), TT), C.termOffer(lv('advanced', 'threshold'), lv('threshold', 'advanced'))],
+    [{ text: '可以改上進階課表', title: '換成進階課表？' }, { text: '聽力可以改上進階課表', title: '換成進階課表？' }, { text: '閱讀可以改上進階課表', title: '換成進階課表？' },
+      { text: '聽力可以改上進階課表　閱讀可以改上門檻課表', title: '換成新課表？' }]);
+};
+
+T['adminText:換課表後(plan.term 2)看新一期:沒有新一期的進度照 plan.packs、上完第 1 堂看第 2 堂'] = () => {
+  const lv = { listening: 'advanced', reading: 'advanced' }, done = (l) => ({ startedAt: 1, doneAt: 2, levels: l });
+  const k = { plan: { term: 2, packs: { listening: 'pack-advanced-v1', reading: 'pack-advanced-v1' } } };
+  for (let n = 1; n <= 4; n++) k[P.lessonKey(1, n)] = done({ listening: 'threshold', reading: 'threshold' });
+  eq(C.adminText(k), '第 1 堂　進階');
+  eq(C.adminText(Object.assign({}, k, { les_t2_01: done(lv) })), '第 2 堂　進階');
 };
 
 T['程度調整說明:開關開著用 linesAdv,只換第 6 行;字串規則同 lines'] = () => {

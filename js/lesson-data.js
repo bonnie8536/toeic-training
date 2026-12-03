@@ -128,7 +128,10 @@
 
   /* ---------- 進度 ---------- */
   function termOf(plan) { return isPlain(plan) && Number.isInteger(plan.term) && plan.term >= 1 && plan.term <= 99 ? plan.term : 1; }
-  const curTerm = () => termOf(readPlan());
+  let pinned = null;   // 上課頁開頁時釘住的期數(pinTerm);課程總覽、首頁不釘
+  const curTerm = () => pinned || termOf(readPlan());
+  /* 上課頁開頁(與重試)時釘住目前這一期:之後另一台換了課表,這一頁正在上的那一堂照舊寫回這一期。回釘住的期數 */
+  function pinTerm() { pinned = termOf(readPlan()); return pinned; }
   /* 上課用的級別(LESSON_CORE.courseLevels:入門、門檻照原級別;進階、高分看這一期的錨與進階課程的開關);沒有起始程度回 null */
   function levels() { return core().courseLevels(store.get('levels', null), { advanced: advOn(), anchor: anchorOf() }); }
   /* 這一期的錨(開期時的課表級別):本期堂號最小、有級別的那份進度(兩台合併取開始早的那份,跟實際上過的課一致);
@@ -150,7 +153,18 @@
   function unlockOpt(lv) {
     const C = root.CLOUD, at = C && C.user ? Date.parse(C.user.created_at) : NaN;
     const adv = isPlain(lv) && (lv.listening === 'advanced' || lv.reading === 'advanced');
-    return advOn() && adv && Number.isFinite(at) && Date.now() - at < 7 * 864e5 ? { dailyMax: 1 } : {};
+    const base = advOn() && adv && Number.isFinite(at) && Date.now() - at < 7 * 864e5 ? { dailyMax: 1 } : {};
+    const n = elsewhereToday();
+    return n ? Object.assign({}, base, { startedElsewhere: n }) : base;
+  }
+  /* 換課表當天:比目前小的各期今天開過幾堂(本機的進度;PACK_CORE.unlockState 的 startedElsewhere)。第 1 期是 0 */
+  function elsewhereToday() {
+    const term = curTerm();
+    if (term < 2 || !hasStore()) return 0;
+    const P = pack(), today = P.dayOf(nowSec());
+    let n = 0;
+    for (let t = 1; t < term; t++) for (let no = 1; no <= 24; no++) { const s = localLesson(t, no); if (isPlain(s) && s.startedAt && P.dayOf(s.startedAt) === today) n++; }
+    return n;
   }
   /* 換裝置:有 plan、本機還沒有本期任何進度時,先合併雲端的第 1 堂再決定上課的級別(錨照第 1 堂的進度,不只看 plan)。
      只在進階課程開著時讀雲端;關著不讀 */
@@ -197,13 +211,14 @@
      沒有 plan 時寫一次 plan。回寫出的進度 */
   async function start(no, lesson, now, classId, picked) {
     const P = pack();
+    if (pinned && pinned !== termOf(readPlan()) && !localLesson(pinned, no)) throw Object.assign(new Error('另一台換了課表'), { code: 'term_moved' });
     const r = await P.saveLesson(curTerm(), no, (s) => {
       const st = fillFrozen(s, picked, now);
       const seg = st.seg && st.seg.test_listening;
       return lesson.kind === 'test' && seg && seg.st === 'todo' ? P.setSegment(st, lesson, 'test_listening', 'doing', now) : st;
     }, { lesson });
     warnOver(r, no);
-    if (no === 1 && !readPlan()) store.set('plan', planOf(lesson, classId, now));
+    if (no === 1 && !readPlan()) { store.set('plan', planOf(lesson, classId, now)); if (pinned) pinTerm(); }
     return r.state;
   }
 
@@ -681,19 +696,55 @@
     const LP = need('LESSON_PLAN'), O = root.ONBOARD_CORE, plan = readPlan(), local = hasStore() ? store.get('levels', null) : null;
     const skip = { done: 'skip', changed: null };
     if (!isPlain(plan) || !accountId() || !core().courseLevels(local) || !O || typeof O.newLevels !== 'function') return skip;
-    const before = (lv) => ({ done: 'before', changed: LP.calibration(lv, plan.startDate).changed });
-    if (LP.calibrated(local, plan.startDate)) return before(local);
+    if (pinned && pinned !== termOf(plan)) return skip;   // 這一頁釘住的是上一期(另一台換了課表)
+    const since = isPlain(plan.previous) ? Date.parse(plan.previous.at) : undefined;   // 換課表開的期:上一期同一天做的那一筆不算這一期的
+    const before = (lv) => ({ done: 'before', changed: LP.calibration(lv, plan.startDate, since).changed });
+    if (LP.calibrated(local, plan.startDate, since)) return before(local);
     if (!mem.packs) await packs({ lite: true });
     const got = await calibStates(plan, opt);
     if (!got) return skip;
     if (got.wait) return { done: 'wait', changed: null };
     const merged = await cloudLevels(local);
     if (!merged) return skip;
-    if (LP.calibrated(merged, plan.startDate)) return before(merged);
+    if (LP.calibrated(merged, plan.startDate, since)) return before(merged);
     const rates = LP.calibrationRates(got.states, (no) => lessonAt(no, got.states[no]));
     const out = LP.calibrateLevels(merged, rates, new Date(now * 1000).toISOString(), O.newLevels, takenLevels(got.states));
     store.set('levels', out.levels);
     return { done: 'now', changed: out.changed };
+  }
+
+  /* ---------- 換課表(開新一期) ---------- */
+  /* 這一期的課表跟目前程度對的課表不同時回要換成的課表 { listening, reading }(LESSON_CORE.switchTarget);進階課程關著、還沒開期、不用換回 null */
+  function switchTarget() { return hasStore() ? core().switchTarget(store.get('levels', null), anchorOf(), advOn()) : null; }
+  /* 雲端那份 plan 先合併進來(讀不到照本機) */
+  async function mergeCloudPlan() {
+    const C = root.CLOUD, S = root.SYNC_MERGE;
+    if (!C || typeof C.readKey !== 'function' || !S || typeof S.plan !== 'function') return;
+    try {
+      const r = await C.readKey('plan');
+      if (!r || r.ok !== true) return;
+      const m = S.plan(readPlan(), r.found ? r.v : null, Date.now());
+      if (m && m.ok && m.v && !m.sameAsLocal) store.set('plan', m.v);
+    } catch (e) { console.warn('讀不到雲端的課表設定，照本機的：', e); }
+  }
+  /* 換課表:開新一期(LESSON_PLAN.nextTerm),照目前的程度從第 1 堂開始;上一期的進度不動、不寫任何進度鍵。
+     fromTerm 是畫出入口時的期數、expect 是那時的 switchTarget;先合併雲端的 plan 與第 1 堂,期數或要換的課表變了就不寫。
+     now 是 epoch 秒。回 { ok: true, plan } 或 { ok: false, why: 'off'(關著)|'moved'(期數或課表變了)|'same'(不用換)|'max'(第 99 期) } */
+  async function newTerm(fromTerm, now, expect) {
+    if (!advOn()) return { ok: false, why: 'off' };
+    if (!isPlain(readPlan()) || termOf(readPlan()) !== fromTerm) return { ok: false, why: 'moved' };
+    await mergeCloudPlan();
+    if (termOf(readPlan()) !== fromTerm) return { ok: false, why: 'moved' };
+    try { await pack().loadLesson(fromTerm, 1); } catch (e) { console.warn('讀不到雲端的第 1 堂，照本機的課表：', e); }
+    const target = switchTarget();
+    if (!target) return { ok: false, why: 'same' };
+    if (expect !== undefined && JSON.stringify(expect) !== JSON.stringify(target)) return { ok: false, why: 'moved' };
+    await packs({ lite: true });
+    const l1 = pack().compose(mem.packs, target, 1);
+    const next = need('LESSON_PLAN').nextTerm(readPlan(), { table: target, packVersions: l1.packVersion, today: pack().dayOf(now), nowMs: now * 1000 });
+    if (!next) return { ok: false, why: 'max' };
+    store.set('plan', next);
+    return { ok: true, plan: next };
   }
 
   /* ---------- 前測的最後畫面時間(這個分頁) ----------
@@ -712,6 +763,6 @@
     packs, pilot, pilotNow, plan: readPlan, levels, states, open, start, ctx, testForm, fillFixed, trial, freeze, advanced: advOn, anchorSync, unlockOpt,
     inputs, reviewOpt, weakOpt, testIds: pretestIds, testParts, record, segment, snapshot, sync, hist, roundRecords, mockSeen, outsideSeen,
     hits, wrong, passed, reviewed, checkpoint, tests, pretest, planReview, flush, clock, firstAttempts, placementReserve,
-    setWeekly, askWeekly, weekInputs, calibrate,
+    setWeekly, askWeekly, weekInputs, calibrate, pinTerm, term: curTerm, anchor: anchorOf, switchTarget, newTerm,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

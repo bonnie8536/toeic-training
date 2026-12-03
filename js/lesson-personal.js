@@ -34,6 +34,7 @@
     return n;
   }
   function termOf(D) {
+    if (D && typeof D.term === 'function') return D.term();   // 上課頁開頁時釘住的期數(另一台換了課表,這一堂照舊寫回這一期)
     const p = D && typeof D.plan === 'function' ? D.plan() : null;
     return p && Number.isInteger(p.term) && p.term >= 1 && p.term <= 99 ? p.term : 1;
   }

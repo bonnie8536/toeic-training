@@ -207,6 +207,33 @@ T['L9b 兩台(或兩個分頁)各記一筆本期的 calibrate、合併成兩筆:
   eq(L.calibration({ history: [old, c1, c2] }, START), { changed: { listening: ['entry', 'threshold'], reading: ['entry', 'threshold'] } }, '上一期的那一筆可以當比較的對象');
 };
 
+T['L11 nextTerm:開新一期的 plan(新物件;輸入凍結也能跑);期數加一、v 2、課表與版號、今天開始、上一期記一層、每週堂數沿用最後的選擇、問過的時間沿用;第 99 期不能再開'] = () => {
+  const deep = (o) => { Object.keys(o).forEach((k) => { if (o[k] && typeof o[k] === 'object') deep(o[k]); }); return Object.freeze(o); };
+  const old = deep(planOf({ packs: { listening: 'pack-threshold-v1', reading: 'pack-threshold-v1' }, packVersions: { listening: '1.0.0', reading: '1.0.0' }, mainDay: 1, extDay: null,
+    postponedWeeks: 0, previous: { term: 0, packs: {}, startDate: '2026-10-01', at: 'x' }, perWeek: [{ w: 1, n: 2 }, { w: 3, n: 1 }], lessonsPerWeek: 1, weeklyAskedAt: '2026-11-03T00:00:00.000Z', updatedAt: 9e15 }));
+  const opt = { table: { listening: 'advanced', reading: 'threshold' }, packVersions: { listening: '1.0.0', reading: '1.0.0' }, today: '2026-11-26', nowMs: Date.parse('2026-11-26T03:00:00.000Z') };
+  const n = L.nextTerm(old, opt);
+  eq(n, { v: 2, source: 'self', classId: 'k1', packs: { listening: 'pack-advanced-v1', reading: 'pack-threshold-v1' }, packVersions: { listening: '1.0.0', reading: '1.0.0' },
+    startDate: '2026-11-26', lessonsPerWeek: 1, mainDay: new Date(2026, 10, 26).getDay(), extDay: null, term: 2, postponedWeeks: 0,
+    previous: { term: 1, packs: { listening: 'pack-threshold-v1', reading: 'pack-threshold-v1' }, startDate: START, at: '2026-11-26T03:00:00.000Z' },
+    perWeek: [{ w: 1, n: 1 }], weeklyAskedAt: '2026-11-03T00:00:00.000Z', updatedAt: 9e15 + 1 });
+  assert.ok(n !== old && n.packs !== old.packs, '新物件');
+  const fresh = L.nextTerm(planOf({ term: 3, updatedAt: 5 }), opt);
+  eq([fresh.term, fresh.perWeek, fresh.lessonsPerWeek, fresh.weeklyAskedAt, fresh.updatedAt, fresh.previous.term], [4, [], null, null, opt.nowMs, 3]);
+  eq([L.nextTerm(planOf({ term: 99 }), opt), L.nextTerm(planOf({ term: 'x' }), opt).term], [null, 2]);
+  assert.throws(() => L.nextTerm(null, opt));
+  return 'ok';
+};
+
+T['L12 程度調整做過沒有可以多給起算時間(換課表的時間):上一期同一天早上做的那一筆不算新一期的;沒給照開始日'] = () => {
+  const lv = { listening: 'threshold', reading: 'threshold', history: [{ at: '2026-11-26T01:00:00.000Z', listening: 'entry', reading: 'threshold', reason: 'score' },
+    { at: '2026-11-26T02:00:00.000Z', listening: 'threshold', reading: 'threshold', reason: 'calibrate' }] };
+  const since = Date.parse('2026-11-26T03:00:00.000Z');
+  eq([L.calibrated(lv, '2026-11-26'), L.calibrated(lv, '2026-11-26', since), L.calibrated(lv, '2026-11-26', null), L.calibrated(lv, '2026-11-26', NaN)], [true, false, true, true]);
+  eq([L.calibration(lv, '2026-11-26', since), !!L.calibration(lv, '2026-11-26')], [null, true]);
+  return 'ok';
+};
+
 T['L10 js/lesson-plan.js 載入時不依賴其他檔、不讀寫儲存、不碰畫面'] = () => {
   const src = K.read('js/lesson-plan.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   eq(src.match(/\bdocument\b|localStorage|sessionStorage|\bstore\b|\bfetch\b|\bCLOUD\b/g) || [], []);

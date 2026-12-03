@@ -50,10 +50,10 @@
   const segOf = (slot) => S.lesson.segments.filter((s) => s.slot === slot)[0];
   const hold = (btn) => typeof holdForAccount === 'function' && holdForAccount(btn || null);   // js/common.js
   function div(cls) { const n = doc.createElement('div'); n.className = cls; return n; }
-  function termNow() { const p = D.plan(); return p && Number.isInteger(p.term) && p.term >= 1 && p.term <= 99 ? p.term : 1; }
+  function termNow() { if (typeof D.term === 'function') return D.term(); const p = D.plan(); return p && Number.isInteger(p.term) && p.term >= 1 && p.term <= 99 ? p.term : 1; }
   const progressKey = () => C.lessonKey(termNow(), S.no);
   const histNow = () => D.hist();   // 學習記錄(只讀)
-  function fail(e) { console.error(e); empty(e && e.code === 'bank_not_ready' ? 'itemsFailed' : 'badData', true); }
+  function fail(e) { if (e && e.code === 'term_moved') { open(true).catch(fail); return; } console.error(e); empty(e && e.code === 'bank_not_ready' ? 'itemsFailed' : 'badData', true); }   // term_moved:另一台換了課表,重開到新一期
   /* 課程題:備好 ids 裡的課程題。取不到時通知列的兩行留給下一次畫總覽(按「開始」碰到上限、暫停時由 startLesson 改用題庫題、拿掉這兩行)。
      btn:要向雲端取題時把這顆按鈕寫成「載入中…」,備完換回原字 */
   async function bankPrep(ids, btn) {
@@ -171,6 +171,7 @@
     if (p.state === 'teacher') return empty('teacher', focus);
     if (p.state !== 'pilot') return empty('off', focus);
     S.classId = p.classId;
+    if (typeof D.pinTerm === 'function') D.pinTerm();   // 釘住這一期:之後另一台換了課表,這一頁照舊寫回這一期
     await D.anchorSync();   // 換裝置時先合併第 1 堂,再決定上課的級別(進階課程開著才讀雲端)
     S.levels = D.levels();
     if (!S.levels) return empty('noLevels', focus);

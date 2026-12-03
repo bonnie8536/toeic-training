@@ -6,7 +6,7 @@
      可作答的題:呼叫的一方給 has(kind, id) 判斷找得到(kind 是 'bank'、'ear'、'grammar'、'word'、'tip');
        'bank' 回小題數(單題 1、題組是組裡的題數),找不到回 false。被淘汰、改版後找不到的題不算,console.warn 那個 id。
      時間:now、t0、t1、作答的 t 是 epoch 秒;作答紀錄(drill_p*、listen_p*)與學習記錄(hist)的 t 是毫秒,比較前一律換成毫秒。
-   介面字串都在 TEXT;測試掃這張表(tools/test_lesson_core.js)。 */
+   介面字串都在 TEXT(換課表的字在 TERM_TEXT);測試掃這兩張表(tools/test_lesson_core.js)。 */
 (function (root) {
   'use strict';
 
@@ -119,6 +119,16 @@
     },
   });
 
+  /* 換課表(開新一期)的字:課程總覽的入口、確認框、程度調整說明在進階課程開著時多的一行。另外一張表,TEXT 不動 */
+  const TABLE_NAME = { entry: '入門', threshold: '門檻', advanced: '進階' };
+  const SEC_NAME = { listening: '聽力', reading: '閱讀' };
+  const offerOf = (t) => '可以改上' + (TABLE_NAME[t] || '') + '課表';
+  const TERM_TEXT = freeze({
+    offer: offerOf, offerOne: (sec, t) => SEC_NAME[sec] + offerOf(t), offerTwo: (tl, tr) => '聽力' + offerOf(tl) + '　閱讀' + offerOf(tr),
+    go: '換課表', title: (t) => (TABLE_NAME[t] ? '換成' + TABLE_NAME[t] + '課表？' : '換成新課表？'), body: '新課表從第 1 堂開始，原本的課表不能再接著上',
+    ok: '換課表', cancel: '取消', calibDown: '從進階降下的科目這一期也照原課表',
+  });
+
   const VERDICT = freeze({
     code: { m: 'met', h: 'hold', w: 'weak' },
     met: { text: TEXT.wrapup.met, icon: 'check' }, hold: { text: TEXT.wrapup.hold, icon: 'dash' }, weak: { text: TEXT.wrapup.weak, icon: 'dot' },
@@ -157,19 +167,45 @@
     return hit ? { state: 'pilot', classId: hit.id } : { state: 'no', classId: null };
   }
 
-  /* 上課用的級別(每一科各算);不是四級之一回 null。入門、門檻照原級別。進階、高分:
-     opt.anchor(這一期開期時的課表級別,沒開期是 null)那一科是 advanced 就上進階、有錨但不是進階上門檻(這一期照原課表上完);
-     沒有錨時 opt.advanced(進階課程的開關)是 true 上進階,不是 true 上門檻。opt 沒給時跟只開兩包時一樣(進階、高分上門檻) */
+  /* 上課用的級別(每一科各算);不是四級之一回 null。opt.anchor 是這一期開期時的課表級別(沒開期是 null)。
+     opt.advanced(進階課程的開關)不是 true:入門、門檻照原級別;進階、高分那一科的錨是 advanced 就上進階、有錨但不是進階上門檻(這一期照原課表上完)、
+     沒有錨上門檻。opt 沒給時跟只開兩包時一樣(進階、高分上門檻)。
+     開關是 true:沒有錨照程度對的課表(TABLE_OF:高分上進階);錨跟程度都在入門、門檻之間照程度(從下一堂起換);
+     其他(跨進或跨出進階)照錨,這一期的課表不動,要換課表得開新一期(switchTarget)。錨不是三種課表之一當門檻 */
+  const TABLES = ['entry', 'threshold', 'advanced'];
+  const TABLE_OF = { entry: 'entry', threshold: 'threshold', advanced: 'advanced', high: 'advanced' };
+  const LOW = { entry: true, threshold: true };
   function courseLevels(levels, opt) {
     if (!isPlain(levels) || LEVELS.indexOf(levels.listening) < 0 || LEVELS.indexOf(levels.reading) < 0) return null;
     const o = isPlain(opt) ? opt : {}, anchor = isPlain(o.anchor) ? o.anchor : null;
     const one = (k) => {
       const lv = levels[k];
+      if (o.advanced === true) {
+        if (!(anchor && anchor[k])) return TABLE_OF[lv];
+        const a = TABLES.indexOf(anchor[k]) > -1 ? anchor[k] : 'threshold';
+        return LOW[lv] && LOW[a] ? lv : a;
+      }
       if (COURSE_LEVEL[lv] === lv) return lv;
       if (anchor && anchor[k]) return anchor[k] === 'advanced' ? 'advanced' : 'threshold';
-      return o.advanced === true ? 'advanced' : COURSE_LEVEL[lv];
+      return COURSE_LEVEL[lv];
     };
     return { listening: one('listening'), reading: one('reading') };
+  }
+  /* 要不要換課表(開新一期):開關開著、有錨,而且這一期的課表(courseLevels)跟程度對的課表不同時,回程度對的課表 { listening, reading }
+     (兩科都給,沒變的那科就是原本的);其他回 null */
+  function switchTarget(levels, anchor, on) {
+    if (on !== true || !isPlain(anchor)) return null;
+    const cur = courseLevels(levels, { advanced: true, anchor });
+    if (!cur) return null;
+    const want = { listening: TABLE_OF[levels.listening], reading: TABLE_OF[levels.reading] };
+    return cur.listening === want.listening && cur.reading === want.reading ? null : want;
+  }
+  /* 換課表入口那一行與確認框的標題:target 是 switchTarget 的結果、cur 是目前上課的課表 */
+  function termOffer(target, cur) {
+    const X = TERM_TEXT, ks = ['listening', 'reading'].filter((k) => target[k] !== cur[k]);
+    const same = ks.every((k) => target[k] === target[ks[0]]);
+    const text = ks.length === 2 ? (same ? X.offer(target.listening) : X.offerTwo(target.listening, target.reading)) : X.offerOne(ks[0], target[ks[0]]);
+    return { text, title: X.title(same ? target[ks[0]] : null) };
   }
   /* 堂名一律用閱讀級那一包的 */
   function lessonTitle(lesson) {
@@ -574,8 +610,8 @@
   }
 
   root.LESSON_CORE = Object.freeze({
-    PILOT_ORDER, TEXT, PART_NAME, POINT_NAME, VERDICT, TEST_QUOTA, REDO,
-    pilotState, courseLevels, lessonTitle, homeModel, rowStatus, lessonKey, currentNo, currentLevels, adminText, wordEntry, steps,
+    PILOT_ORDER, TEXT, TERM_TEXT, PART_NAME, POINT_NAME, VERDICT, TEST_QUOTA, REDO,
+    pilotState, courseLevels, switchTarget, termOffer, lessonTitle, homeModel, rowStatus, lessonKey, currentNo, currentLevels, adminText, wordEntry, steps,
     stepKind, partOfId, idsOf, rounds, syncKeys, answerable, answeredIn, blockDone, nextStep,
     itemKeys, firstOf, reconcile, judged, verdictsOf, rerecord, testLimit, testResume, partsOf,
     vocabOptions, weekWordsFrom, pointName,

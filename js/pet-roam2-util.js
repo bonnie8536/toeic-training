@@ -127,8 +127,106 @@
     out.push([(a + b) / 2, (c + d) / 2]);
     return out;
   }
+  /* ---------- 抓起來丟(2026-12-03 站長:小吉祥物可以被抓起來亂丟,反正牠們會自己飛落地) ----------
+     TOSS 是數字(速度 px/秒、時間除了 holdMs、velWin 是毫秒其他是秒)。tossVelocity、tossPlan 是純計算;tossAttach 接指標事件,只碰傳進來的按鈕。
+     - 滑鼠:按住拖超過 dragMouse px 就抓起來;沒拖就是原本的點一下(打開餵食)。
+     - 手指、觸控筆:按住不動 holdMs 毫秒才抓起來;先動了就當作在捲頁面,不抓。抓著的時候擋掉頁面捲動。
+     - 放手:照最後 velWin 毫秒的移動算速度。丟出去先照拋物線飛(邊飛邊轉,碰到左右邊和頂欄彈回來);開始往下掉之後自己撲翅膀、
+       左右停下來、慢慢落到地面。還沒來得及撲就摔到地面、而且夠快(hard),是摔一跤。 */
+  const TOSS = Object.freeze({ dragMouse: 6, holdMs: 350, holdSlop: 10, velWin: 90, minV: 140, maxV: 2600, g: 2400, drag: 0.8, wall: 0.55, ceil: 0.4,
+    recoverVy: 380, recoverMin: 0.2, flapVy: 460, flapK: 6, flapDrag: 4, hard: 900, spin: 0.4, spinMax: 620, spinTau: 0.6, leanMax: 11, dt: 1 / 120, maxDur: 6 });
+  /* 放手那一刻的速度:最後 velWin 毫秒裡最早和最晚兩個點;點不夠、隔太短回 0(停住才放手 = 沒有丟)。超過 maxV 等比縮回來。samples:[{ t 毫秒, x, y }] */
+  function tossVelocity(samples, now) {
+    const s = (samples || []).filter((p) => now - p.t <= TOSS.velWin);
+    if (s.length < 2) return { vx: 0, vy: 0 };
+    const a = s[0], b = s[s.length - 1], dt = (b.t - a.t) / 1000;
+    if (!(dt >= 0.012)) return { vx: 0, vy: 0 };
+    let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+    const v = Math.hypot(vx, vy);
+    if (v > TOSS.maxV) { vx *= TOSS.maxV / v; vy *= TOSS.maxV / v; }
+    return { vx, vy };
+  }
+  /* 丟出去之後整條路線(視窗座標;x 是框的左緣、y 是腳底)。o:{ x, y, vx, vy, lo, hi(左緣可以在的範圍), top(腳底最高到哪), ground(地面) }
+     回 { dur, tRec(第幾秒開始撲翅膀;沒來得及撲就等於 dur), hit(沒撲就碰到地面), impact(那時往下的速度), at(t) → { x, y, rot(度), flap } }。
+     rot:邊飛邊轉,開始撲翅膀(或落地)那一刻剛好轉回正;撲翅膀時只往前進的方向斜一點 */
+  function tossPlan(o) {
+    const T = TOSS, dt = T.dt, lo = o.lo, hi = Math.max(o.lo, o.hi), gnd = o.ground, top = Math.min(o.top, gnd);
+    let x = Math.max(lo, Math.min(hi, o.x)), y = Math.max(top, Math.min(gnd, o.y)), vx = o.vx || 0, vy = o.vy || 0, t = 0, rec = -1, rot = 0, hit = false, impact = 0;
+    let w = Math.max(-T.spinMax, Math.min(T.spinMax, vx * T.spin));
+    const xs = [x], ys = [y], rs = [0], vs = [vx];
+    while (t < T.maxDur) {
+      t += dt;
+      if (rec < 0) {                                   // 拋物線
+        vy += T.g * dt; vx *= Math.exp(-T.drag * dt);
+        rot += w * dt; w *= Math.exp(-dt / T.spinTau);
+        if (t >= T.recoverMin && vy >= T.recoverVy) rec = t;
+      } else {                                         // 撲翅膀:左右很快停下來,往下的速度靠到 flapVy
+        vx *= Math.exp(-T.flapDrag * dt); vy += (T.flapVy - vy) * Math.min(1, T.flapK * dt);
+      }
+      x += vx * dt; y += vy * dt;
+      if (x < lo) { x = lo; vx = -vx * T.wall; w = -w * T.wall; } else if (x > hi) { x = hi; vx = -vx * T.wall; w = -w * T.wall; }
+      if (y < top) { y = top; vy = -vy * T.ceil; }
+      const down = y >= gnd;
+      if (down) { y = gnd; if (rec < 0) { hit = true; impact = vy; } }
+      xs.push(x); ys.push(y); rs.push(rot); vs.push(vx);
+      if (down) break;
+    }
+    const n = xs.length - 1, dur = n * dt, tRec = rec < 0 ? dur : rec, iRec = Math.min(n, Math.round(tRec / dt)), R = rs[iRec], goal = 360 * Math.round(R / 360);
+    const lerp = (a, f) => { const i = Math.min(n, Math.floor(f)), j = Math.min(n, i + 1); return a[i] + (a[j] - a[i]) * (f - i); };
+    return Object.freeze({ dur, tRec, hit, impact, at(tt) {
+      const f = Math.max(0, Math.min(n, tt / dt)), flap = !hit && f >= iRec, p = iRec > 0 ? Math.min(1, f / iRec) : 1;
+      const rot2 = flap ? Math.max(-T.leanMax, Math.min(T.leanMax, lerp(vs, f) * 0.03)) * Math.min(1, (f - iRec) * dt / 0.15)   // 撲翅膀:0.15 秒內慢慢斜過去,不跳
+        : lerp(rs, Math.min(f, iRec)) + (goal - R) * p * p - (f >= iRec ? goal : 0);
+      return { x: lerp(xs, f), y: lerp(ys, f), rot: rot2, flap };
+    } });
+  }
+  /* 接指標事件。h:{ can() 現在抓得到嗎, start(x, y), move(x, y, vx), end(v 或 null = 被取消) },座標是視窗座標。回 { active(), cancel() } */
+  function tossAttach(btn, h, win) {
+    let st = null;
+    const now = () => win.performance.now();
+    const note = (e) => { st.lx = e.clientX; st.ly = e.clientY; st.samples.push({ t: now(), x: e.clientX, y: e.clientY }); if (st.samples.length > 12) st.samples.shift(); };
+    const begin = () => {
+      if (!st || st.on) return;
+      if (!h.can()) { st = null; return; }
+      st.on = true;
+      try { btn.setPointerCapture(st.id); } catch (e) { /* 沒有也能拖,只是指標離開按鈕就收不到 */ }
+      h.start(st.lx, st.ly);
+    };
+    const finish = (e, cancel) => {
+      if (!st || (e && e.pointerId !== st.id)) return;
+      win.clearTimeout(st.timer);
+      const s = st; st = null;
+      if (!s.on) return;
+      try { btn.releasePointerCapture(s.id); } catch (err) { /* 已經放掉了 */ }
+      if (e && !cancel) s.samples.push({ t: now(), x: e.clientX, y: e.clientY });
+      h.end(cancel ? null : tossVelocity(s.samples, now()));
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      if (st || e.button > 0 || e.isPrimary === false || !h.can()) return;
+      st = { id: e.pointerId, mouse: e.pointerType === 'mouse', x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, on: false, timer: 0, samples: [] };
+      note(e);
+      if (st.mouse) { try { btn.setPointerCapture(st.id); } catch (err) { /* 見 begin */ } } else st.timer = win.setTimeout(begin, TOSS.holdMs);
+    });
+    btn.addEventListener('pointermove', (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      note(e);
+      if (!st.on) {
+        const d = Math.hypot(e.clientX - st.x0, e.clientY - st.y0);
+        if (st.mouse) { if (d > TOSS.dragMouse) begin(); } else if (d > TOSS.holdSlop) { win.clearTimeout(st.timer); st = null; }   // 手指先動了:是在捲頁面
+        if (!st || !st.on) return;
+      }
+      h.move(e.clientX, e.clientY, tossVelocity(st.samples, now()).vx);
+    });
+    btn.addEventListener('pointerup', (e) => finish(e, false));
+    btn.addEventListener('pointercancel', (e) => finish(e, true));
+    btn.addEventListener('lostpointercapture', (e) => { if (st && st.on) finish(e, true); });
+    btn.addEventListener('touchmove', (e) => { if (st && st.on && e.cancelable) e.preventDefault(); }, { passive: false });   // 抓著的時候頁面不跟著捲
+    btn.addEventListener('contextmenu', (e) => { if (st) e.preventDefault(); });   // 長按不跳選單
+    return Object.freeze({ active: () => !!(st && st.on), cancel: () => finish(null, true) });
+  }
+  const toss = Object.freeze({ CFG: TOSS, velocity: tossVelocity, plan: tossPlan, attach: tossAttach });
   const util = Object.freeze({ freeSpans, clearAt, sideColumns, sizeFor, leanFor, flyFrames, obstaclesOf, samplePoints, isClickable, isSurface, shown });
-  const out = Object.freeze({ util, CFG, KEY, CLICK_UP, GAME, WEB_PAGES, STATIONS });
+  const out = Object.freeze({ util, CFG, KEY, CLICK_UP, GAME, WEB_PAGES, STATIONS, toss });
   if (typeof module === 'object' && module && module.exports) module.exports = out;
   else root.PET_ROAM2_UTIL = out;
 })(typeof window !== 'undefined' ? window : globalThis);

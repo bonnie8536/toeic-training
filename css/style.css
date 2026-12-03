@@ -2837,6 +2837,9 @@ html.app-shell div.pet-roam2 { display: none; }
   will-change: transform; opacity: 1; transition: opacity .2s;
 }
 .pet-roam2-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* 抓起來丟(js/pet-roam2.js):長按不選字、不跳系統選單;抓著的時候游標換成握住的手 */
+.pet-roam2-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+div.pet-roam2.is-grab .pet-roam2-btn { cursor: grabbing; }
 /* 飛行中、捲動中(停下 150 毫秒內)、別處按著手指時:點擊穿過小雞,落到底下的東西 */
 div.pet-roam2.is-fly .pet-roam2-btn, div.pet-roam2.is-scroll .pet-roam2-btn, div.pet-roam2.is-pass .pet-roam2-btn { pointer-events: none; }
 /* 電腦版到處走:走、跳、飛的時候點擊穿過,停著才點得到 */

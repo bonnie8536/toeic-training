@@ -89,7 +89,7 @@
     const still = () => reduced || roamOff || !MAIN;
     let mode = 'ground', x = 0, gy = 0, feetDoc = 0, origin = 0, dir = Math.random() < 0.5 ? 1 : -1, lean = 0;
     let lane = [0, 0], groundOff = CFG.webLift, perch = null, faded = false, off = false, sheetOpen = false, scrolling = false, gSpans = null, covered = false;
-    let act = null, turning = 0, held = false, flown = false, script = null, raf = 0, perchTimer = 0, lastFrame = '', lastMood = null, mine = false, failAt = 0; const enteredAt = performance.now();
+    let act = null, turning = 0, held = false, flown = false, script = null, raf = 0, perchTimer = 0, lastFrame = '', lastMood = null, mine = false, failAt = 0, grab = null, skipClick = 0; const enteredAt = performance.now();   // grab:被抓著(見「抓起來丟」)
     /* 照模式定大小(CFG.sizes):換了就重開引擎(畫布照裝置像素比重配,最多 2 倍),css 的 --pet2-w、--pet2-h 跟著改;靜止的小雞新的引擎馬上停在靜止格;寬不寬先算好再開第一次 */
     function sized() {
       const so = root.screen && root.screen.orientation, s = sizeFor(APP, wide, APP && innerHeight <= CFG.landH && html.clientWidth > innerHeight && !/^portrait/.test((so && so.type) || ''), root.innerWidth, K), st = html.style;   // 橫放看方向不只看高:直放的視窗變矮(鍵盤、分割畫面)不換;K:鵜鶘寬 1.25 倍
@@ -262,6 +262,7 @@
       btn.inert = faded || covered;
       nest();
       if (faded) {
+        if (ungrab()) { toGround(); place(); }
         stopScript();
         anim.stop();
       } else { lastFrame = ''; if (!off) next(); }
@@ -286,7 +287,7 @@
       if (now === off) return off;
       off = now;
       layer.classList.toggle('is-off', off);
-      if (off) { stopScript(); anim.stop(); if (mode === 'air' && !perch) { toGround(); place(); } }
+      if (off) { ungrab(); stopScript(); anim.stop(); if (mode === 'air' && !perch) { toGround(); place(); } }
       else { lastFrame = ''; measure(); place(); if (wz && wz.dirty) remeasure(); next(); }   // 藏著的時候內容變了:馬上看腳下那塊還在不在
       return off;
     }
@@ -315,7 +316,7 @@
     }
     /* 不播動畫直接回地面,從比較近的一側走進來 */
     function snapGround() {
-      abortScript();
+      ungrab(); abortScript();
       const left = x + S / 2 < html.clientWidth / 2;
       toGround();
       x = left ? lane[0] : lane[1];
@@ -366,7 +367,7 @@
       if (act && --act.left <= 0) next();
     }
     function next() {
-      cover(); if (script || off || faded) return;
+      cover(); if (script || off || faded || grab) return;
       layer.classList.toggle('is-still', still());
       if (still()) { showStill(); return; }
       if (held) { setPose(U.mood()); return; }
@@ -528,7 +529,7 @@
     }
     /* 餵完吃東西、拿到點心:播一次(練習頁的靜止小雞也跳一下);減少動態、關掉走動、淡出、看不到時不播 */
     function playOnce(list) {
-      if (reduced || roamOff || script || off || faded) return;
+      if (reduced || roamOff || script || off || faded || grab) return;
       play(list.map((p) => seq(p)), () => next());
     }
 
@@ -592,7 +593,7 @@
     }
     /* 每秒看一次:待夠了(Z.arrived 排的:空地 6 到 15 秒、地面 2 到 5 秒、長休息 20 到 30 秒)就挑下一塊。餓、睡、忙(只在同一側空白裡換)、淡出、看不到、滑鼠或焦點在牠身上時不換 */
     function wanderTick() {
-      if (!wide || script || off || faded || still() || scrolling || held || sheetOpen || focused()) return;
+      if (!wide || script || off || faded || still() || scrolling || held || grab || sheetOpen || focused()) return;
       const now = performance.now(), v = U.view(), st = v && v.status;
       if (wz.dirty || wz.measuredAt < 0) { remeasure(); if (script) return; }
       if (!st || st.hungry || U.mood() !== 'idle' || now < wz.until) return;
@@ -609,6 +610,36 @@
     const tr = Z ? Z.tracker(root, doc, { now: () => performance.now(), mainLR: () => wz && wz.main, top: topLimit, hover,
       box: () => (wide && !off && !faded ? { l: x + (S - TW) / 2, t: (mode === 'air' ? feetDoc - scrollY : innerHeight - groundOff) - TH + gy, w: TW, h: TH } : null) }) : null;   // 跟按鈕一樣大
     wzReset();
+
+    /* ---------- 抓起來丟(2026-12-03 站長;算法與指標事件在 js/pet-roam2-util.js 的 toss,快取裡舊版的 util 沒有就沒這個功能) ----------
+       會飛的那隻、看得到、沒在飛、沒在捲動時才抓得到。抓著:換到空中那一層跟著指標走、撲翅膀,晃得快就往那邊斜;
+       放手:沒速度照 fallHome 自己落下來;有速度照 toss.plan 飛(拋物線邊飛邊轉 → 自己撲翅膀落地),沒來得及撲就摔到地面又夠快播 flop。
+       用的都是現有的格(fly、land、flop)。被藏起來、淡出、換主角、直接回地面時放掉(ungrab)。放手後 0.4 秒內的 click 不算點(不開面板) */
+    const TS = UT.toss || null, tossPad = () => Math.round(S * 0.24);   // 左右留邊:轉起來時畫布的外框比平常寬(斜 45 度約多 S 的 0.2 倍),不能超出視窗右緣(頁面會冒出橫向捲軸)
+    function ungrab() { if (!grab) return false; clearInterval(grab.t); grab = null; layer.classList.remove('is-grab'); skipClick = performance.now() + 400; hovered = false; held = keyFocus; return true; }
+    function grabStart(px, py) {
+      abortScript(); clearTimeout(perchTimer); perch = null; btn.classList.remove('is-perch');
+      const f = mode === 'air' ? feetDoc - scrollY : groundLine();
+      toAir(); feetDoc = f + scrollY;
+      grab = { ox: px - x, oy: py - f, k: 0, t: setInterval(() => { if (grab) frame('fly', grab.k = (grab.k + 1) % 4, 0); }, 85) };
+      layer.classList.add('is-grab'); frame('fly', 0, 0); place();
+    }
+    function grabMove(px, py, vx) {
+      if (!grab) return;
+      x = Math.max(tossPad(), Math.min(html.clientWidth - S - tossPad(), px - grab.ox)); feetDoc = Math.max(topLimit() + BOXH, Math.min(groundLine(), py - grab.oy)) + scrollY;
+      lean = Math.max(-25, Math.min(25, vx * 0.025)); place();
+    }
+    function grabEnd(v) {
+      if (!ungrab()) return;
+      lean = 0;
+      if (off || faded || still() || mode !== 'air') { snapGround(); return; }
+      if (!v || Math.hypot(v.vx, v.vy) < TS.CFG.minV) { fallHome(); return; }
+      const P = TS.plan({ x, y: feetDoc - scrollY, vx: v.vx, vy: v.vy, lo: tossPad(), hi: html.clientWidth - S - tossPad(), top: topLimit() + BOXH, ground: groundLine() });
+      if (Math.abs(v.vx) > 40) dir = v.vx > 0 ? 1 : -1;
+      const fly = { dur: P.dur, apply(t) { const s = P.at(t); x = s.x; feetDoc = s.y + scrollY; lean = s.rot; frame('fly', s.flap ? Math.floor(t * 6) % 2 : Math.floor(t * 14) % 4, 0); place(); }, end() { lean = 0; toGround(); place(); } };
+      play([fly, seq(P.hit && P.impact > TS.CFG.hard ? 'flop' : 'land')], () => { settle(); if (!script && !off && !faded) next(); }, true, 'toss');
+    }
+    if (TS) TS.attach(btn, { can: () => FLY && !still() && !off && !faded && !covered && !sheetOpen && !scrolling && !(script && script.air), start: grabStart, move: grabMove, end: grabEnd }, root);
 
     /* ---------- 事件 ---------- */
     let scrollTimer = 0, mutTimer = 0, sizeT = 0;   // sizeT:拖完視窗才換大小(resizeEnd)
@@ -632,7 +663,7 @@
     /* 換主角(「我的」選了另一隻、鵜鶘的圖晚一點才載到):停掉正在播的動作,飛到一半、站在站點或空地上的直接落回地面(不卡在空中),
        換圖、照新的寬重開引擎(S = 0 再 sized())、重量;電腦版到處走用新的大小重量空地,會不會飛不一樣時換規則;畫面上只有一隻那條重看一次 */
     function swap(nA) {
-      abortScript(); if (mode === 'air') toGround();
+      ungrab(); abortScript(); if (mode === 'air') toGround();
       A = nA; M = A.metrics; look(); mark(); S = 0; act = null; turning = 0; lastFrame = '';
       if (Z && wideNow() !== wide) wzReset(); else if (wz) Object.assign(wz, { zones: [], measuredAt: -1e9, dirty: true });
       sized(); syncMove(); measure(); x = clampLane(x); place();
@@ -658,6 +689,7 @@
     function pause() {
       const was = held;
       held = hovered || keyFocus;
+      if (grab) return;   // 抓著的時候不換姿勢(撲翅膀那幾格照播)
       if (held && !script) { if (still()) showStill(); else setPose(U.mood()); } else if (was && !held) next();   // 靜止的小雞停住時也不抖
     }
     btn.addEventListener('focus', () => { keyFocus = focusShown(); pause(); });
@@ -665,7 +697,7 @@
     btn.addEventListener('blur', () => { keyFocus = false; pause(); if (!off && !scrolling) setFaded(twin()); });
     btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { if (tr) tr.stay(); hovered = true; pause(); } });
     btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { if (wide) tr.leave(); else { hovered = false; pause(); } } });
-    btn.addEventListener('click', () => { if (script && script.air) return; mine = true; U.openSheet(btn); });
+    btn.addEventListener('click', () => { if ((script && script.air) || performance.now() < skipClick) return; mine = true; U.openSheet(btn); });   // skipClick:剛抓過、丟過,放手那一下不算點
     root.addEventListener('pet:earn', (e) => { const d = e && e.detail; if (d && d.result === 'got') playOnce(['happy']); });
     measure();
     U.onChange((v, ev) => {

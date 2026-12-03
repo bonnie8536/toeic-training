@@ -600,7 +600,7 @@ run('點小雞(觸控、滑鼠)留下的焦點沒有焦點框,有小雞的卡片
 run('拆檔:node 真的 require pet-roam2.js 會自己去拿 pet-roam2-util.js', () => {
   const real = require(FILE), u = require(path.join(REPO, 'js/pet-roam2-util.js'));
   ok(real.util === u.util && real.CFG === u.CFG, 'pet-roam2.js 匯出的 util、CFG 就是 pet-roam2-util.js 那一份');
-  eq(Object.keys(u).sort(), ['CFG', 'CLICK_UP', 'GAME', 'KEY', 'STATIONS', 'WEB_PAGES', 'util'], 'pet-roam2-util.js 匯出的東西');
+  eq(Object.keys(u).sort(), ['CFG', 'CLICK_UP', 'GAME', 'KEY', 'STATIONS', 'WEB_PAGES', 'toss', 'util'], 'pet-roam2-util.js 匯出的東西');   // toss:抓起來丟(2026-12-03,測試在 tools/test_pet_roam_toss.js)
   eq(Object.keys(u.util).sort(), ['clearAt', 'flyFrames', 'freeSpans', 'isClickable', 'isSurface', 'leanFor', 'obstaclesOf', 'samplePoints', 'shown', 'sideColumns', 'sizeFor'], 'util 的函式一個沒少');
   ok(u.util.flyFrames(100, null) === null && typeof u.util.flyFrames(100, [[1, 0, -20], [2, 0, 10]]).n === 'number', 'flyFrames 一定要傳 plan(步驟 4 起):沒給回 null');
 });

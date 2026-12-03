@@ -45,6 +45,16 @@
     } catch (e) { return false; }
     return false;
   }
+  /* 確認視窗要不要說會換學習包:進階課程開著時照那一列的建議問 ONBOARD_DATA.courseNote(跨進或跨出進階不會從下一堂換,不說);關著照舊給布林 */
+  function courseFor(course) {
+    const D = root.ONBOARD_DATA;
+    if (root.PACKS_ADVANCED !== true || !D || typeof D.courseNote !== 'function') return course;
+    return (s) => {
+      const cur = readLevels();
+      if (!course || !isPlain(cur) || !LEVEL_KEY[s.sec]) return false;
+      return D.courseNote(Object.assign({}, cur, { [LEVEL_KEY[s.sec]]: s.level }));
+    };
+  }
   /* ---------- 改級 ---------- */
   function readLevels() {
     try { /* global store:js/common.js */ return store.get('levels', null); } catch (e) { return null; }
@@ -79,7 +89,7 @@
     function paint() {
       const next = U.card({
         view: view || { ok: false }, testHref: 'placement.html', solid: o.solid,
-        suggest: suggestFor(view, o), hasCourse: course, onLevel,
+        suggest: suggestFor(view, o), hasCourse: courseFor(course), onLevel,
       });
       if (card) card.destroy();
       card = next;

@@ -104,6 +104,20 @@ T['卡片:建議改級:那一科下面一顆文字按鈕「改成進階程度」
   assert.equal(primaries(c).length + primaries(c2).length, 0);
   return 'ok';
 };
+T['卡片:hasCourse 可以是函式(帶建議那一列):回 false 時確認視窗不提學習包,回 true 時照舊提;布林照舊'] = async () => {
+  const v = view(sec(345, 300, 390, 100), sec(290, 245, 335, 86), { est: 635, lo: 545, hi: 725 });
+  const asked = [];
+  const bodyOf = async (hasCourse) => {
+    const c = U.card({ view: v, suggest: [{ sec: 'L', level: 'advanced' }], hasCourse, onLevel: () => null }).el;
+    ctx.UI.confirmAnswer = false; ctx.UI.confirms.length = 0;
+    all(c, '.est-suggest-go')[0].click(); await new Promise((r) => setTimeout(r, 0));
+    return ctx.UI.confirms.map((x) => x.body)[0];
+  };
+  const short = '依目前的預估分數，你的聽力比較接近進階程度。', long = short + '改了之後，學習包會換成進階程度的。';
+  eq([await bodyOf((s) => { asked.push(s.sec + ':' + s.level); return false; }), await bodyOf(() => true), await bodyOf(true), await bodyOf(false)], [short, long, long, short]);
+  eq(asked, ['L:advanced'], '函式拿到那一列的建議');
+  return 'ok';
+};
 T['卡片:用真的資料層算出來的 View 畫(只有刷題 24 題:閱讀有數字、聽力再做 20 題、主按鈕做聽力檢測)'] = () => {
   const fa = { v: 1, i: {} };
   Object.keys(P.b).filter((k) => /^p5-/.test(k)).slice(0, 16).forEach((k, i) => { fa.i[k] = [E.dayNum(NOW) - 1, i % 3 ? 1 : 0, 'p']; });

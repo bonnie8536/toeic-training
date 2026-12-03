@@ -12,7 +12,7 @@
    · 中途離開:24 小時內回來從下一格接著做(activeRun);離開前問一次。
    網址:?sec=L|R 只做一科;?start=1 直接開始(從新用戶設定來,帶 first=R 是先做閱讀);?from=onboard 結果頁主按鈕回新用戶設定;?view=last 看最近一次的結果。
    課程預留題排除:RESERVE_ON 是開關(現在關),打開時讀 LESSON_DATA.placementReserve() 給的題目 id(頁面要另外載課程的檔才有)。
-   打開時 placement.html 要在課程的檔前面一起載 js/packs-config.js(進階課程的開關),預留題才跟課程頁算的一樣。 */
+   placement.html 已經載 js/packs-config.js(進階課程的開關;改程度的確認視窗要看它),打開時課程的檔要放在它後面,預留題才跟課程頁算的一樣。 */
 (function (root) {
   'use strict';
   const SCRIPT = Object.freeze({
@@ -395,7 +395,7 @@
   }
   function levelLinks(lv, view, run) {
     if (lv.suggest) {
-      return { label: STR().applyLevel, onClick: () => root.ESTIMATE_UI.confirmLevel(true).then((ok) => { if (ok && setLevels(lv.suggest)) renderResult(view, run, false); }) };
+      return { label: STR().applyLevel, onClick: () => root.ESTIMATE_UI.confirmLevel(root.ONBOARD_DATA.courseNote(lv.suggest)).then((ok) => { if (ok && setLevels(lv.suggest)) renderResult(view, run, false); }) };
     }
     const U = root.ONBOARD_UI, D = root.ONBOARD_DATA;
     if (st.onboard || S().mode() === 'guest' || !U || typeof U.levelPanel !== 'function' || !D) return null;   // 從新用戶設定來的:級別在設定流程的下一步寫,那裡也能改

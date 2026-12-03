@@ -106,6 +106,31 @@
   /* 新檢測的紀錄(js/estimate-store.js 寫,這裡只讀);有沒有課程進度(課程的 plan,js/lesson-data.js 寫,只讀) */
   function placement() { return store.get('placement_v1', null); }
   function hasCourse() { const p = store.get('plan', null); return !!p && typeof p === 'object' && !Array.isArray(p); }
+  /* 改程度的確認視窗要不要說「學習包會換成…」(js/estimate-ui.js):進階課程關著(window.PACKS_ADVANCED 不是 true)一律 true(呼叫的一方只在有課程進度時問,同以前)。
+     開著時看這一期的課表會不會因為改成 next 從下一堂換(ONBOARD_CORE.courseTable;只有入門、門檻之間會);跨進或跨出進階要到課程總覽換課表,不說 */
+  function courseNote(next) {
+    if (window.PACKS_ADVANCED !== true) return true;
+    const cur = GET.levels(), a = courseAnchor();
+    return ['listening', 'reading'].some((k) => C.courseTable(cur, k, a) !== C.courseTable(next, k, a));
+  }
+  /* 一堂進度裡記的級別(只讀;進度鍵 les_t<期>_<堂> 照 js/common.js 的 store 前綴直接讀,store 的鍵在這支檔一律寫字面字串) */
+  function lessonLevels(term, no) {
+    const pid = window.__PROFILE_ID;
+    if (typeof pid !== 'string' || !pid) return null;
+    try {
+      const raw = localStorage.getItem('tr_u' + pid + '_les_t' + term + '_' + (no < 10 ? '0' : '') + no), s = raw ? JSON.parse(raw) : null;
+      return s && typeof s === 'object' && s.levels && typeof s.levels === 'object' ? { listening: s.levels.listening, reading: s.levels.reading } : null;
+    } catch (e) { return null; }
+  }
+  /* 這一期的錨(同 js/lesson-data.js 的 anchorOf):本期堂號最小、有級別的那份進度;沒有看 plan.packs;都沒有回 null */
+  function courseAnchor() {
+    const plan = store.get('plan', null), ok = !!plan && typeof plan === 'object' && !Array.isArray(plan);
+    const term = ok && Number.isInteger(plan.term) && plan.term >= 1 && plan.term <= 99 ? plan.term : 1;
+    for (let no = 1; no <= 24; no++) { const lv = lessonLevels(term, no); if (lv) return lv; }
+    const lv = (x) => { const m = /^pack-([a-z]+)-v\d+$/.exec(String(x || '')); return m ? m[1] : null; };
+    const p = ok && plan.packs && typeof plan.packs === 'object' ? plan.packs : null;
+    return p && lv(p.listening) && lv(p.reading) ? { listening: lv(p.listening), reading: lv(p.reading) } : null;
+  }
   const blockedNow = () => (window.CLOUD && CLOUD.reloading) || !canKeepProgress();
   /* writes:{ onboard?, self_score?, levels? }。回 ok、blocked(這一頁不能寫)、failed(讀回不符)、guest(沒登入) */
   function writeAll(writes) {
@@ -315,7 +340,7 @@
   window.ONBOARD_DATA = Object.freeze({
     GUEST_KEY, isGuest, guest, saveGuest, clearGuest, startPending, cancelPending, forgetNonce, hasPendingJoin, dropJoin,
     draft, saveDraft, clearDraft,
-    account, diag, placement, hasCourse, answer, chooseEntry, submitScore, startTest, setLegacyLevels, setEstLevels, keepLevelsAfterTest, applyEst,
+    account, diag, placement, hasCourse, courseNote, answer, chooseEntry, submitScore, startTest, setLegacyLevels, setEstLevels, keepLevelsAfterTest, applyEst,
     markDone, applyManual, dismiss, joinedClass,
     resume, confirmImport, applyX1, context, firstPwaVisit,
   });

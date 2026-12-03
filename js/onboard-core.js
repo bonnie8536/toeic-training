@@ -484,6 +484,18 @@
     return rows;
   }
 
+  /* 課程頁上課用的課表(那一科 k):js/lesson-core.js 的 courseLevels 在進階課程開著時的同一條規則(那支檔這幾頁沒載,放一份;tools/test_course_note.js 逐格比對)。
+     anchor 是這一期開期時的課表(沒開期是 null)。沒有錨照程度對的課表(高分上進階);錨跟程度都在入門、門檻之間照程度;其他照錨(錨不是三種課表之一當門檻)。
+     兩科有一科不是四級之一回 null */
+  const COURSE_TABLE = Object.freeze({ entry: 'entry', threshold: 'threshold', advanced: 'advanced', high: 'advanced' });
+  function courseTable(levels, k, anchor) {
+    if (!levels || LEVELS.indexOf(levels.listening) < 0 || LEVELS.indexOf(levels.reading) < 0) return null;
+    const lv = levels[k], a0 = anchor && typeof anchor === 'object' ? anchor[k] : null;
+    if (!a0) return COURSE_TABLE[lv];
+    const a = ['entry', 'threshold', 'advanced'].indexOf(a0) > -1 ? a0 : 'threshold', low = (x) => x === 'entry' || x === 'threshold';
+    return low(lv) && low(a) ? lv : a;
+  }
+
   root.ONBOARD_CORE = Object.freeze({
     LEVELS, TARGETS, levelName, levelsLabel, parseScoreInput, checkSection, checkTotal, bandOf, splitTotal, levelsFromScore,
     draftErrors, scoreFromDraft, cleanDraft, scoreMonths, examMonths, ymLabel, dayLabel, monthsBetween, scoreTooOld,
@@ -493,6 +505,6 @@
     newGuest, readGuest, guestPatch, resumeEligible,
     hasPracticeKeys, hasLocalData, entryRoute, diagRowState, homeState, resultRoute,
     patchOnboard, dismissedOnboard, resumePlan, applyX1,
-    targetLabel, continueHref, homeCard, settingsRows,
+    targetLabel, continueHref, homeCard, settingsRows, courseTable,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

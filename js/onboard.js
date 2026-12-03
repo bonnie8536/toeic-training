@@ -486,7 +486,7 @@
     if (!s || !EU || (s.listening === lv.listening && s.reading === lv.reading)) return null;
     const ask = (e) => {
       const el = e.currentTarget;
-      EU.confirmLevel(true).then((yes) => {
+      EU.confirmLevel(D.courseNote(s)).then((yes) => {
         if (yes && wrote(D.applyEst(s), msg, el)) { suggested = null; render('result', true); }
       });
     };

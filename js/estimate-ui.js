@@ -23,7 +23,7 @@
    · scale(sec, v, opt) → 節點:一科一條 5–495 的刻度尺,範圍塗色;兩端畫 5–150 或 450–495 那一段。opt.ticks:要不要刻度數字(預設 true)。
    · card(opt) → { el, destroy }:個人頁、能力分析頁共用的「預估多益分數」卡(標題旁一個 ⓘ)。
        opt = { view(View), testHref('placement.html'),
-               suggest([{ sec, level }],ESTIMATE_STORE.suggestions 的回傳), hasCourse(有課程進度:確認視窗多說會換學習包),
+               suggest([{ sec, level }],ESTIMATE_STORE.suggestions 的回傳), hasCourse(有課程進度:確認視窗多說會換學習包;可以是函式 (s) => boolean,照那一列的建議判斷),
                onLevel(sec, level)(按了「改成…」而且確認之後呼叫;可以回 Promise) }
        數字還不夠的那一科:分數的位置寫「再做 N 題就有分數」,要做的事只有下面那一顆檢測按鈕。
        建議改級是一顆文字按鈕「改成高分程度」,原因寫在按了之後的確認視窗。
@@ -244,7 +244,7 @@
     btn.addEventListener('click', () => {
       if (btn.disabled) return;
       btn.disabled = true;
-      confirmSuggest(s, !!opt.hasCourse)
+      confirmSuggest(s, typeof opt.hasCourse === 'function' ? !!opt.hasCourse(s) : !!opt.hasCourse)
         .then((ok) => (ok && typeof opt.onLevel === 'function' ? opt.onLevel(s.sec, s.level) : null))
         .then(() => { btn.disabled = false; }, () => { btn.disabled = false; });
     });

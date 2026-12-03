@@ -15,6 +15,9 @@
    有測驗檢討段(test_review)的堂,js/lesson-rules.js 測驗檢討會配的卡(每個 Part 一張)也照同樣的規則查。
    題庫篩不了的條件(legacyWhere 裡 bank.js 不認得的欄位,例如 stemKeyword;P3、P4 指定題型):選題時不篩、可用量會算多。
    區塊標成 needs_tags 的整包列一條提醒;沒標的在開放的堂算錯誤(開放前要在題目索引補欄位,或標成 needs_tags)。
+   開放的堂裡標成 needs_tags 的區塊,另列「開了題型篩選題庫可用幾組」(給要不要開篩選的人看)。
+   區塊寫了 tagFilter: true 的照題型篩(js/pack-core.js bankWhereOf);開了篩選還有篩不了的條件是課表寫錯,不論開放與否都算錯誤。
+   可用量一律用 bankWhereOf 換出來的條件算。
    有錯誤 exit 1。 */
 'use strict';
 const fs = require('fs');
@@ -27,7 +30,6 @@ const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const REPLAY = { p1: 11, p2: 11, p3: 36, p4: 33 };
 const PRACTICE_SLOTS = ['vocab', 'listening', 'reading'];
 const BANK_PART = { p1: '1', p2: '2', p3: '3', p4: '4', p5: '5', p6: '6', p7: '7' };
-const LEGACY_OK = ['difficulty', 'category', 'type', 'format', 'maxWordCount', 'canYou'];   // 跟 js/pack-core.js bankWhereOf 一樣
 const pad = (n) => (n < 10 ? '0' : '') + n;
 const secondsOf = (blocks) => (blocks || []).reduce((a, b) => a + b.count * b.secondsPerUnit, 0);
 
@@ -62,14 +64,16 @@ function loadData() {
     tips: new Set(cards.map((c) => c.id)), reviewTips: reviewTips(ctx.LESSON_RULES) };
 }
 
-function legacyToBank(sel) {
-  const lw = sel.legacyWhere || {}, w = {};
-  ['difficulty', 'category', 'type', 'format'].forEach((k) => { if (lw[k]) w[k] = lw[k].slice(); });
-  if (lw.maxWordCount) w.maxWords = lw.maxWordCount;
-  if (typeof lw.canYou === 'boolean') w.canYou = lw.canYou;
-  if (sel.where && sel.where.setSize) w.size = sel.where.setSize.slice();
-  return w;
+/* 課表區塊的條件 → BANK.pick 的 where(js/pack-core.js 的 bankWhereOf);part 沒給就從 where.part 取 */
+function whereOf(sel, part) {
+  const p = part || String(((sel.where || {}).part || [])[0] || '').replace(/^P/, '');
+  return core().bankWhereOf(sel, p);
 }
+function legacyToBank(sel, part) {
+  return whereOf(sel, part).where;
+}
+/* 開了題型篩選的同一個區塊(算「開了可用幾組」) */
+const tagged = (sel) => Object.assign({}, sel, { tagFilter: true });
 
 /* 結構:每一堂都檢查,錯了一律是錯誤 */
 function checkStructure(pack, out) {
@@ -124,9 +128,19 @@ function checkBlock(b, data, opt) {
     if (b.unit !== want) out.push({ hard: true, msg: b.blockId + ' 的單位要是 ' + want });
     if (b.select) {
       const lw = b.select.legacyWhere || {}, where = b.select.where || {};
-      const cant = Object.keys(lw).filter((k) => LEGACY_OK.indexOf(k) < 0).concat(/^[34]$/.test(part) && where.qType ? ['qType'] : []);
-      if (cant.length) out.push(b.bankStatus === 'needs_tags' ? { group: 'filter', id: b.blockId } : { hard: true, msg: b.blockId + ' 的條件 ' + cant.join('、') + ' 題庫篩不了（選題時不篩，可用量算多了）；在題目索引補欄位，或標成 needs_tags' });
-      const have = opt.count(part, legacyToBank(b.select));
+      const bw = whereOf(b.select, part);
+      if (b.select.tagFilter === true) {
+        if (bw.ignored.length) out.push({ always: true, msg: b.blockId + ' 開了題型篩選，條件 ' + bw.ignored.join('、') + ' 題庫篩不了；拿掉這個條件，或不要開題型篩選' });
+      } else {
+        const LEGACY_OK = core().LEGACY_OK;
+        const cant = Object.keys(lw).filter((k) => LEGACY_OK.indexOf(k) < 0).concat(/^[34]$/.test(part) && where.qType ? ['qType'] : []);
+        if (cant.length) out.push(b.bankStatus === 'needs_tags' ? { group: 'filter', id: b.blockId } : { hard: true, msg: b.blockId + ' 的條件 ' + cant.join('、') + ' 題庫篩不了（選題時不篩，可用量算多了）；在題目索引補欄位，或標成 needs_tags' });
+        if (b.bankStatus === 'needs_tags' && opt.live) {
+          const t = whereOf(tagged(b.select), part);
+          if (!t.ignored.length) out.push({ hard: false, msg: b.blockId + ' 開了題型篩選題庫可用 ' + opt.count(part, t.where) + ' 組（現在 ' + opt.count(part, bw.where) + ' 組）' });
+        }
+      }
+      const have = opt.count(part, bw.where);
       if (have === 0) out.push({ hard: true, msg: b.blockId + ' 題庫裡沒有符合條件的題' });
       else if (have < b.count) out.push({ hard: false, msg: b.blockId + ' 題量不足：要 ' + b.count + '，題庫符合條件的有 ' + have });
     }
@@ -145,17 +159,18 @@ function checkBlock(b, data, opt) {
   return out;
 }
 
-/* 課程引擎選得到的模組(js/pack-core.js 的 MODULES) */
-let MODULES = null;
-function engineModules() {
-  if (!MODULES) {
+/* 課程引擎(js/pack-core.js):選得到的模組 MODULES、條件換算 bankWhereOf */
+function core() {
+  if (!global.PACK_CORE) {
     global.window = global;
     require('../js/lesson-rules.js');
     require('../js/pack-util.js');
     require('../js/pack-core.js');
-    MODULES = global.PACK_CORE.MODULES.slice();
   }
-  return MODULES;
+  return global.PACK_CORE;
+}
+function engineModules() {
+  return core().MODULES.slice();
 }
 /* 開放的堂的單字區塊:「這一週」的字表(opt.wordWeeks 是字表有的週)沒有那一週算錯誤 */
 function checkWeeks(l, b, opt, out, at) {
@@ -170,7 +185,7 @@ function checkContent(pack, data, out, opt) {
   (pack.lessons || []).forEach((l) => {
     const live = l.no <= pack.liveThrough;
     const at = '第 ' + l.no + ' 堂：';
-    const put = (x) => (x.group && !(live && x.hard) ? missing[x.group].add(x.id) : (live && x.hard ? out.errors : out.warnings).push(at + x.msg));
+    const put = (x) => (x.always ? out.errors.push(at + x.msg) : x.group && !(live && x.hard) ? missing[x.group].add(x.id) : (live && x.hard ? out.errors : out.warnings).push(at + x.msg));
     if ((l.segments || []).some((s) => s.slot === 'test_review')) {
       data.reviewTips.filter((id) => !data.tips.has(id)).forEach((id) => put({ group: 'tips', id, hard: true, msg: '測驗檢討會配的技巧卡 ' + id + ' 還沒有' }));
     }
@@ -179,28 +194,24 @@ function checkContent(pack, data, out, opt) {
         const sec = secondsOf(s.blocks) + addReplay(s.slot, s.blocks), all = s.minutes * 60;
         if (sec < all * 0.85 || sec > all) put({ hard: true, msg: s.slot + ' 練習 ' + sec + ' 秒，占段時間 ' + Math.round(sec / all * 100) + '%（要 85–100%）' });
       }
-      (s.blocks || []).forEach((b) => { checkBlock(b, data, opt).forEach(put); if (live) checkWeeks(l, b, opt, out, at); });
+      (s.blocks || []).forEach((b) => { checkBlock(b, data, Object.assign({}, opt, { live })).forEach(put); if (live) checkWeeks(l, b, opt, out, at); });
     });
     if (l.checkpoint) {
       const sec = l.checkpoint.answerSeconds + 60 + secondsOf(l.checkpoint.fill);
       if (sec < 918 || sec > 1080) put({ hard: true, msg: '小檢核 ' + sec + ' 秒（含說明 60 秒要 918–1,080）' });
-      (l.checkpoint.fill || []).forEach((b) => checkBlock(b, data, opt).forEach(put));
+      (l.checkpoint.fill || []).forEach((b) => checkBlock(b, data, Object.assign({}, opt, { live })).forEach(put));
       if (live && !opt.pool) out.warnings.push(at + '小檢核只從可用題清單選題，清單還沒有時上課會停在這一段');
     }
   });
   /* 還沒做的內容(技巧卡、每週新字表)整包列一次 */
   if (missing.tips.size) out.warnings.push('之後的堂用到的技巧卡還沒有 ' + missing.tips.size + ' 張：' + [...missing.tips].sort().join('、'));
   if (missing.words.size) out.warnings.push('每週新字表還沒有（' + missing.words.size + ' 個單字區塊用到）');
-  if (missing.filter.size) out.warnings.push('有 ' + missing.filter.size + ' 個區塊的條件題庫篩不了、標成 needs_tags（選題時不篩，可用量算多了）：' + [...missing.filter].sort().join('、'));
+  if (missing.filter.size) out.warnings.push('有 ' + missing.filter.size + ' 個區塊的條件題庫篩不了、標成 needs_tags、沒開題型篩選（選題時不篩，可用量算多了）：' + [...missing.filter].sort().join('、'));
 }
 
 /* 兩包互相拼:聽力段跟一包、單字與閱讀段跟另一包,每堂仍是 60 分 */
 function checkMix(packs, out) {
-  global.window = global;
-  require('../js/lesson-rules.js');
-  require('../js/pack-util.js');
-  require('../js/pack-core.js');
-  const PC = global.PACK_CORE;
+  const PC = core();
   const by = {};
   packs.forEach((p) => { by[p.level] = Object.assign({}, p, { status: 'live', liveThrough: 24 }); });
   const levels = Object.keys(by);
@@ -230,8 +241,12 @@ async function bankCounts(packs, bank) {
       for (const b of blocks) {
         const part = BANK_PART[b.module];
         if (!part || !b.select) continue;
-        const w = legacyToBank(b.select), k = part + JSON.stringify(w);
-        if (!map.has(k)) map.set(k, (await bank.pick({ part, n: 100000, where: w, records: {}, order: 'listed' })).length);
+        const ws = [legacyToBank(b.select, part)];
+        if (b.select.tagFilter !== true && b.bankStatus === 'needs_tags') ws.push(legacyToBank(tagged(b.select), part));
+        for (const w of ws) {
+          const k = part + JSON.stringify(w);
+          if (!map.has(k)) map.set(k, (await bank.pick({ part, n: 100000, where: w, records: {}, order: 'listed' })).length);
+        }
       }
     }
   }

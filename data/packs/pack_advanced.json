@@ -2256,9 +2256,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -2640,9 +2641,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L07-listening-5",
@@ -2671,9 +2673,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -3592,9 +3595,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L09-listening-6",
@@ -3620,9 +3624,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -3686,9 +3691,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L09-reading-3",
@@ -3720,9 +3726,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L09-reading-4",
@@ -4013,9 +4020,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L10-reading-2",
@@ -4295,7 +4303,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -4322,7 +4331,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -4349,7 +4359,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             }
@@ -4644,7 +4655,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -4739,13 +4751,11 @@
                 "legacyWhere": {
                   "format": [
                     "single"
-                  ],
-                  "stemKeyword": [
-                    "NOT"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -5159,9 +5169,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L14-listening-2",
@@ -5186,9 +5197,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L14-listening-3",
@@ -5265,9 +5277,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L14-reading-2",
@@ -5553,9 +5566,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L15-listening-5",
@@ -5581,9 +5595,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -5647,9 +5662,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L15-reading-3",
@@ -5677,9 +5693,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L15-reading-4",
@@ -5864,9 +5881,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L16-checkpoint-2",
@@ -5891,9 +5909,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L16-checkpoint-3",
@@ -5925,9 +5944,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L16-checkpoint-4",
@@ -5963,9 +5983,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -6001,9 +6022,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             },
             {
               "blockId": "advanced-L16-listening-2",
@@ -6425,7 +6447,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -6452,7 +6475,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -6480,7 +6504,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             }
@@ -6732,7 +6757,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -6760,7 +6786,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -6855,9 +6882,10 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -7106,7 +7134,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -7134,7 +7163,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -7162,7 +7192,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             }
@@ -7417,7 +7448,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -7445,7 +7477,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -7473,7 +7506,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -7903,7 +7937,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -7984,7 +8019,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -8012,7 +8048,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             }
@@ -8233,9 +8270,10 @@
                   "format": [
                     "single"
                   ]
-                }
+                },
+                "tagFilter": true
               },
-              "bankStatus": "needs_tags"
+              "bankStatus": "available"
             }
           ]
         },
@@ -8392,7 +8430,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -8419,7 +8458,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -8446,7 +8486,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -8474,7 +8515,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -8830,7 +8872,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -8858,7 +8901,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },
@@ -8885,7 +8929,8 @@
                   "seenWithinDays": 14,
                   "usedInLesson": true,
                   "sameScenarioInLesson": true
-                }
+                },
+                "tagFilter": true
               },
               "bankStatus": "needs_items"
             },

@@ -598,6 +598,10 @@
         "legacyWhere": {
           "$ref": "#/$defs/legacyWhere"
         },
+        "tagFilter": {
+          "type": "boolean",
+          "description": "true 時照題目索引的題型欄位篩（qType、speakerCount、graphic、genre）；沒寫照舊只看 legacyWhere"
+        },
         "levelMix": {
           "description": "pack：照包的 difficultyMix；none：不套配比（非題庫模組）；或寫明配比",
           "oneOf": [

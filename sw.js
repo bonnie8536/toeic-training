@@ -14,7 +14,7 @@ const OFFLINE = '/offline.html';
 const TIMEOUT = 4000;
 const IMG_MAX = 80;
 const PACK_JSON = /^\/data\/packs\/[a-z0-9_]+\.json$/;
-const AUTH_QS =/[?&](code|error|error_code|error_description|access_token|refresh_token|token_hash)=/;
+const AUTH_QS = /[?&](code|error|error_code|error_description|access_token|refresh_token|token_hash)=/;
 const noop = () => {};
 const cachedPages = new Set();   // 這次拿的是快取版 HTML 的頁面(client id)
 /* 搬家:舊網址轉址期第一次回來、有資料還沒搬的裝置,在離開之前先看到搬家頁。

@@ -183,6 +183,10 @@ T['鵜鶘七種:各建出振盪器、每一聲的包絡從 0 開始收回 0、�
     if (['peliA', 'peliC', 'peliHappy', 'gulp'].indexOf(name) >= 0) assert.ok(last > first, name + ' 往上');
     else assert.ok(last < first, name + ' 往下收');
     if (name === 'peliHappy') assert.ok(fs2.every((f, i) => i === 0 || f[0] > fs2[i - 1][0]), '開心一聲比一聲高');
+    if (name === 'gulp') {   // 2026-12-03 站長:吃飯沒有音效。原本是 190~430 Hz 的正弦波,手機喇叭放不出來(收掉 500 Hz 以下之後比叫聲小 18 dB):音高至少 380 Hz、要有泛音
+      assert.ok(fs2.every((f) => f.every((hz) => hz >= 380)), 'gulp 音高太低,手機喇叭放不出來 ' + JSON.stringify(fs2));
+      assert.ok(voice.every((n) => typeof n.type === 'string' && n.type !== 'sine'), 'gulp 是正弦波,沒有泛音 ' + voice.map((n) => n.type));
+    }
     const envs = nodes.filter((n) => n.kind === 'gain' && n.gain.ev[0][1] === 0);   // 每一聲最後那個 gain(包絡)
     assert.strictEqual(envs.length, calls[name], name + ' 每一聲一個從 0 開始的包絡');
     envs.forEach((g) => {

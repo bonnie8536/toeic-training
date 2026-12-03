@@ -110,7 +110,9 @@ T['每日堂數跨期合算:上一期今天開過 1 堂 → 新一期第 1 堂�
   const today = (e, no) => e.store.set(e.P.lessonKey(1, no), done(TT, no, NOW - 3600 * (5 - no)));
   const one = student({}, AA, 3); today(one, 3);
   await one.D.newTerm(1, NOW, AA);
-  eq([one.D.unlockOpt(AA), (await unlockOf(one)).lessons[0].status], [{ startedElsewhere: 1 }, 'open']);
+  eq([one.D.unlockOpt(AA), (await unlockOf(one)).lessons[0].status], [{ dailyMax: 1, termWait: true, startedElsewhere: 1 }, 'daily_limit']);
+  one.store.set('levels', TT); one.store.set('plan', Object.assign({}, one.store.get('plan'), { packs: { listening: packOf('threshold'), reading: packOf('threshold') } }));
+  eq([one.D.unlockOpt(TT), (await unlockOf(one)).lessons[0].status], [{ startedElsewhere: 1 }, 'open'], '新課表沒有進階:一天 2 堂、跨期合算');
   const f = await one.D.packs({ lite: true });
   one.store.set(one.P.lessonKey(2, 1), finished(one, f.packs, AA, 1, NOW - 60));
   eq((await unlockOf(one)).lessons[1].status, 'daily_limit');
@@ -129,6 +131,55 @@ T['每日堂數跨期合算:上一期今天開過 1 堂 → 新一期第 1 堂�
   const first = student({}, AA, 3); today(first, 3);
   first.ctx.CLOUD.user.created_at = new Date((NOW - 3 * DAY) * 1000).toISOString();
   eq([first.D.unlockOpt(TT), first.D.unlockOpt(AA), student({}, AA, 2).D.unlockOpt(AA)], [{}, { dailyMax: 1 }, {}], '第 1 期跟以前一樣');
+};
+
+T['換到進階課表後 7 天內一天 1 堂(termWait,上課頁的說明用換課表那一句);滿 7 天恢復 2 堂;換到門檻不限;新帳號照舊用註冊那一句'] = async () => {
+  const e = student({}, AA, 4);
+  await e.D.newTerm(1, NOW, AA);
+  eq(e.D.unlockOpt(AA), { dailyMax: 1, termWait: true });
+  const f = await e.D.packs({ lite: true });
+  e.store.set(e.P.lessonKey(2, 1), finished(e, f.packs, AA, 1, NOW - 60));
+  eq((await unlockOf(e)).lessons[1].status, 'daily_limit');
+  e.clock.set(NOW + 7 * DAY + 60);
+  eq(e.D.unlockOpt(AA), {}, '滿 7 天');
+  const down = student({}, TT, 2, 'advanced');
+  await down.D.newTerm(1, NOW, TT);
+  eq(down.D.unlockOpt(TT), {}, '換到門檻');
+  const young = student({}, AA, 4);
+  young.ctx.CLOUD.user.created_at = new Date((NOW - 3 * DAY) * 1000).toISOString();
+  await young.D.newTerm(1, NOW, AA);
+  eq(young.D.unlockOpt(AA), { dailyMax: 1 }, '新帳號');
+  assert.ok(/termWait \? C\.TERM_TEXT\.limitTerm : T\.empty\.limitNew/.test(K.read('js/lesson.js')), '上課頁的說明');
+  eq(e.C.TERM_TEXT.limitTerm, '換課表滿 7 天後，每天可以上 2 堂');
+};
+
+T['換課表當天換到另一台:上一期今天開過的堂數記在 plan(previous.started),另一台本機沒有那幾堂也照樣算進今天'] = async () => {
+  const cloud = K.cloudOf();
+  const a = student({ cloud, upload: true }, TT, 2, 'advanced');
+  [1, 2].forEach((no) => a.store.set(a.P.lessonKey(1, no), done(AA, no, NOW - 3600 * (3 - no))));
+  a.store.set('levels', TT);
+  eq((await a.D.newTerm(1, NOW, TT)).ok, true);
+  eq(a.store.get('plan').previous.started, 2);
+  const b = student({ cloud }, TT, 0);
+  b.store.set('plan', a.store.get('plan'));
+  eq([b.D.unlockOpt(TT), (await unlockOf(b)).lessons[0].status], [{ startedElsewhere: 2 }, 'daily_limit']);
+  b.clock.set(NOW + DAY);
+  eq(b.D.unlockOpt(TT), {}, '隔天不算');
+  const twice = student({}, AA, 4);
+  twice.store.set(twice.P.lessonKey(1, 4), done(TT, 4, NOW - 600));
+  await twice.D.newTerm(1, NOW, AA);
+  twice.store.mem.delete(twice.P.lessonKey(1, 4));   // 第二次在另一台換:本機沒有第 1 期今天那一堂
+  twice.store.set('levels', TT);
+  await twice.D.newTerm(2, NOW + 60, TT);
+  eq(twice.store.get('plan').previous.started, 1, '同一天換兩次:上一期記的也算進去');
+};
+
+T['換課表前先讀雲端的第 1 堂定錨:另一台已經照進階開了第 1 堂 → 不用換(same)'] = async () => {
+  const cloud = K.cloudOf();
+  const e = student({ cloud }, AA, 0);
+  cloud.put(e.P.lessonKey(1, 1), done(AA, 1));
+  eq(await e.D.newTerm(1, NOW, AA), { ok: false, why: 'same' });
+  eq(e.store.get('plan').term, 1);
 };
 
 T['往下:這一期是進階、程度改門檻 → 這一期照進階上完;入口要換門檻,換了從門檻第 1 堂開始'] = async () => {

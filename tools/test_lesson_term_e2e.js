@@ -88,6 +88,28 @@ T['開著:課程總覽有入口 → 確認框取消不動 → 確定後新一期
   await q.close();
 };
 
+T['開著、上一期今天已經開了 2 堂:換完卡片是第 1 堂明天開放;上課頁第 1 堂寫換課表滿 7 天後每天可以上 2 堂'] = async () => {
+  const c = cloudOn();
+  const u = learner(c, 304, '借門檻丙');
+  const t = Math.floor(nowMs() / 1000), at = new Date(nowMs()).toISOString();
+  [3, 4].forEach((no, i) => c.put(u.id, 'les_t1_0' + no, { v: 1, startedAt: t - 120 + i * 60, doneAt: t - 90 + i * 60, levels: TT, seg: {}, pk: {}, a: [] }, at));
+  const p = await tab(u, { url: 'lessons.html', mobile: true });
+  await p.wait("document.querySelector('.lsn-switch')", '換課表的入口', 20000);
+  await p.click('.lsn-switch button');
+  await p.wait("document.querySelector('.ui-dialog-ok')", '確認框');
+  await p.click('.ui-dialog-ok');
+  await p.wait("store.get('plan', null).term === 2 && !document.querySelector('.lsn-switch') && document.querySelectorAll('.lsn-row').length === 24", '換完重畫', 20000);
+  const card = await p.eval("(document.querySelector('.lsn-home') || {}).innerText || ''");
+  assert.ok(/第 1 堂/.test(card) && /明天開放/.test(card), card);
+  assert.strictEqual(await p.eval("store.get('plan', null).previous.started"), 2);
+  await shot(p, '03b_換完當天已滿_課程列表');
+  await p.go('lesson.html?no=1', 1500);
+  await p.wait("document.querySelector('.ui-empty-text')", '第 1 堂', 20000);
+  assert.ok(/換課表滿 7 天後，每天可以上 2 堂/.test(await p.eval('document.body.innerText')), '上課頁的說明');
+  noErrors(p, '借門檻丙');
+  await p.close();
+};
+
 T['關著:同一個學生的課程總覽沒有入口'] = async () => {
   const c = cloudOn({ off: true });
   const u = learner(c, 303, '借門檻乙');

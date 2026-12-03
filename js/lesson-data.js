@@ -149,22 +149,40 @@
     return !!a && (a.listening === level || a.reading === level);
   }
   /* 新帳號(註冊未滿 7 天,跟伺服器的每日上限同一個時間 CLOUD.user.created_at)的進階學生一天只開一堂:
-     課程題的每日上限是新帳號比較少;進階課程開著、課表任一科是進階時回 { dailyMax: 1 }(給 PACK_CORE.unlockState),其他回 {} */
+     課程題的每日上限是新帳號比較少;進階課程開著、課表任一科是進階時回 { dailyMax: 1 }(給 PACK_CORE.unlockState),其他回 {}。
+     換到有進階的課表後 7 天內也一天一堂(上一期剛做過的題庫題 14 天內不選,新一期前幾堂多取課程題),回 { dailyMax: 1, termWait: true } */
   function unlockOpt(lv) {
-    const C = root.CLOUD, at = C && C.user ? Date.parse(C.user.created_at) : NaN;
-    const adv = isPlain(lv) && (lv.listening === 'advanced' || lv.reading === 'advanced');
-    const base = advOn() && adv && Number.isFinite(at) && Date.now() - at < 7 * 864e5 ? { dailyMax: 1 } : {};
+    const C = root.CLOUD, at = C && C.user ? Date.parse(C.user.created_at) : NaN, prev = previousOf();
+    const adv = advOn() && isPlain(lv) && (lv.listening === 'advanced' || lv.reading === 'advanced');
+    const young = Number.isFinite(at) && Date.now() - at < 7 * 864e5, moved = !!prev && Date.now() - Date.parse(prev.at) < 7 * 864e5;
+    const base = adv && young ? { dailyMax: 1 } : adv && moved ? { dailyMax: 1, termWait: true } : {};
     const n = elsewhereToday();
     return n ? Object.assign({}, base, { startedElsewhere: n }) : base;
   }
-  /* 換課表當天:比目前小的各期今天開過幾堂(本機的進度;PACK_CORE.unlockState 的 startedElsewhere)。第 1 期是 0 */
+  /* 這一期是換課表開的:plan.previous(at 是換的時間);第 1 期、舊格式回 null */
+  function previousOf() {
+    const p = readPlan(), x = isPlain(p) && termOf(p) > 1 && isPlain(p.previous) ? p.previous : null;
+    return x && Number.isFinite(Date.parse(x.at)) ? x : null;
+  }
+  /* 第 term 期今天開過幾堂(本機的進度) */
+  function startedToday(term) {
+    const P = pack(), today = P.dayOf(nowSec());
+    let n = 0;
+    for (let no = 1; no <= 24; no++) { const s = localLesson(term, no); if (isPlain(s) && s.startedAt && P.dayOf(s.startedAt) === today) n++; }
+    return n;
+  }
+  /* 換課表那天換的那一台記下的「之前各期今天開過幾堂」(plan.previous.started,跟 plan 一起同步);不是今天換的是 0 */
+  function carriedToday() {
+    const x = previousOf(), n = x ? x.started : 0;
+    return Number.isInteger(n) && n > 0 && pack().dayOf(Math.floor(Date.parse(x.at) / 1000)) === pack().dayOf(nowSec()) ? n : 0;
+  }
+  /* 換課表當天:比目前小的各期今天開過幾堂(本機的進度與 plan 記的取大的;PACK_CORE.unlockState 的 startedElsewhere)。第 1 期是 0 */
   function elsewhereToday() {
     const term = curTerm();
     if (term < 2 || !hasStore()) return 0;
-    const P = pack(), today = P.dayOf(nowSec());
     let n = 0;
-    for (let t = 1; t < term; t++) for (let no = 1; no <= 24; no++) { const s = localLesson(t, no); if (isPlain(s) && s.startedAt && P.dayOf(s.startedAt) === today) n++; }
-    return n;
+    for (let t = 1; t < term; t++) n += startedToday(t);
+    return Math.max(n, carriedToday());
   }
   /* 換裝置:有 plan、本機還沒有本期任何進度時,先合併雲端的第 1 堂再決定上課的級別(錨照第 1 堂的進度,不只看 plan)。
      只在進階課程開著時讀雲端;關著不讀 */
@@ -741,7 +759,8 @@
     if (expect !== undefined && JSON.stringify(expect) !== JSON.stringify(target)) return { ok: false, why: 'moved' };
     await packs({ lite: true });
     const l1 = pack().compose(mem.packs, target, 1);
-    const next = need('LESSON_PLAN').nextTerm(readPlan(), { table: target, packVersions: l1.packVersion, today: pack().dayOf(now), nowMs: now * 1000 });
+    const started = elsewhereToday() + startedToday(fromTerm);   // 這一天在之前各期開過的堂,記進新 plan(另一台本機沒有也算得到)
+    const next = need('LESSON_PLAN').nextTerm(readPlan(), { table: target, packVersions: l1.packVersion, today: pack().dayOf(now), nowMs: now * 1000, started });
     if (!next) return { ok: false, why: 'max' };
     store.set('plan', next);
     return { ok: true, plan: next };

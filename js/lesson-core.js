@@ -126,7 +126,7 @@
   const TERM_TEXT = freeze({
     offer: offerOf, offerOne: (sec, t) => SEC_NAME[sec] + offerOf(t), offerTwo: (tl, tr) => '聽力' + offerOf(tl) + '　閱讀' + offerOf(tr),
     go: '換課表', title: (t) => (TABLE_NAME[t] ? '換成' + TABLE_NAME[t] + '課表？' : '換成新課表？'), body: '新課表從第 1 堂開始，原本的課表不能再接著上',
-    ok: '換課表', cancel: '取消', calibDown: '從進階降下的科目這一期也照原課表',
+    ok: '換課表', cancel: '取消', calibDown: '從進階降下的科目這一期也照原課表', limitTerm: '換課表滿 7 天後，每天可以上 2 堂',
   });
 
   const VERDICT = freeze({

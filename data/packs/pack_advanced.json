@@ -3619,7 +3619,12 @@
                     "detail"
                   ]
                 },
-                "levelMix": "pack",
+                "levelMix": {
+                  "D1": 0.1,
+                  "D2": 0.3,
+                  "D3": 0.6,
+                  "D4": 0
+                },
                 "exclude": {
                   "seenWithinDays": 14,
                   "usedInLesson": true,
@@ -3937,7 +3942,12 @@
                     "P4"
                   ]
                 },
-                "levelMix": "pack",
+                "levelMix": {
+                  "D1": 0.1,
+                  "D2": 0.3,
+                  "D3": 0.6,
+                  "D4": 0
+                },
                 "exclude": {
                   "seenWithinDays": 14,
                   "usedInLesson": true,
@@ -5590,7 +5600,12 @@
                     "next"
                   ]
                 },
-                "levelMix": "pack",
+                "levelMix": {
+                  "D1": 0.1,
+                  "D2": 0.3,
+                  "D3": 0.6,
+                  "D4": 0
+                },
                 "exclude": {
                   "seenWithinDays": 14,
                   "usedInLesson": true,
@@ -6071,22 +6086,19 @@
           "blocks": [
             {
               "blockId": "advanced-L16-reading-1",
-              "labelZh": "句子插入單篇",
-              "module": "p7",
+              "labelZh": "句子插入（Part 6）",
+              "module": "p6",
               "unit": "set",
               "count": 1,
-              "secondsPerUnit": 360,
+              "secondsPerUnit": 240,
               "timing": "timed",
               "select": {
                 "where": {
                   "part": [
-                    "P7"
+                    "P6"
                   ],
                   "qType": [
                     "insertion"
-                  ],
-                  "passages": [
-                    1
                   ]
                 },
                 "levelMix": "pack",
@@ -6096,19 +6108,19 @@
                   "sameScenarioInLesson": true
                 },
                 "legacyWhere": {
-                  "format": [
-                    "single"
+                  "type": [
+                    "句子插入"
                   ]
                 }
               },
-              "bankStatus": "needs_items"
+              "bankStatus": "available_legacy"
             },
             {
               "blockId": "advanced-L16-reading-2",
               "labelZh": "字彙題交錯",
               "module": "p5",
               "unit": "item",
-              "count": 3,
+              "count": 6,
               "secondsPerUnit": 40,
               "timing": "timed",
               "select": {

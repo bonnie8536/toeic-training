@@ -5,7 +5,7 @@
   "nameZh": "入門",
   "packVersion": "1.0.0",
   "status": "live",
-  "liveThrough": 4,
+  "liveThrough": 8,
   "specRefs": [
     "00-v1.2"
   ],

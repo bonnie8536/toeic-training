@@ -10,8 +10,9 @@
    進階(advanced)另一套:文章單字依序取中級再中高級,入門、門檻字表收過的字(比原形,不分詞性)不收;
    文章單字另外略過 skipArticles 列的文章(科普、生活主題,不是職場情境)與 skip 列的字(對這一級偏簡單);中高級不夠時接高級;
    片語照 phrases 列的 id 依序取(從 data/phrases.js 挑職場常用的,不收入門程度的;入門、門檻收過的、進階文章單字已有的算錯誤);
-   每週文章單字 24、片語 6(片語排在後面),
-   只產 weeks 列的週(開放的堂用到的週);字源不夠就停,不寫檔。
+   fullWeeks 列的週每週文章單字 24、片語 6(片語排在後面);之後的週文章單字不夠每週 24,
+   跟入門、門檻一樣把剩下的等量分給各週(多的放前面),不補新字,片語照舊每週 6;
+   只產 weeks 列的週;字源不夠就停,不寫檔。
    字的 id 是字序(從 1 起的整數,字串寫法),一堂的進度鍵用它。 */
 'use strict';
 const fs = require('fs');
@@ -22,10 +23,16 @@ const REPO = path.join(__dirname, '..');
 const PLAN = {
   entry: { weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], perWeek: 20, levels: ['初級'], verbs: true, verbsByWeek: { 1: 10, 3: 13 } },
   threshold: { weeks: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11], perWeek: 25, levels: ['初級', '中級'], verbs: false, verbsByWeek: {} },
-  advanced: { weeks: [1, 2, 3, 4], perWeek: 30, vocabPerWeek: 24, phrasePerWeek: 6, levels: ['中級', '中高級', '高級'], after: ['entry', 'threshold'],
+  advanced: { weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], fullWeeks: [1, 2, 3, 4], perWeek: 30, vocabPerWeek: 24, phrasePerWeek: 6,
+    levels: ['中級', '中高級', '高級'], after: ['entry', 'threshold'],
     skipArticles: ['art-18b', 'art-19a', 'art-19b'], skip: ['artificial intelligence', 'customer service'],
     phrases: ['ph-224', 'ph-228', 'ph-213', 'ph-222', 'ph-208', 'ph-128', 'ph-110', 'ph-111', 'ph-108', 'ph-218', 'ph-225', 'ph-210',
-      'ph-203', 'ph-408', 'ph-415', 'ph-419', 'ph-405', 'ph-411', 'ph-307', 'ph-315', 'ph-317', 'ph-319', 'ph-423', 'ph-429'] },
+      'ph-203', 'ph-408', 'ph-415', 'ph-419', 'ph-405', 'ph-411', 'ph-307', 'ph-315', 'ph-317', 'ph-319', 'ph-423', 'ph-429',
+      // 第 5 週起:其餘片語依 id 排序取,不收入門程度的、跟入門門檻進階文章單字同形的
+      'ph-102', 'ph-104', 'ph-105', 'ph-106', 'ph-107', 'ph-112', 'ph-113', 'ph-114', 'ph-115', 'ph-119', 'ph-120', 'ph-122',
+      'ph-124', 'ph-125', 'ph-126', 'ph-127', 'ph-129', 'ph-130', 'ph-201', 'ph-202', 'ph-204', 'ph-205', 'ph-206', 'ph-207',
+      'ph-209', 'ph-211', 'ph-212', 'ph-214', 'ph-215', 'ph-216', 'ph-217', 'ph-219', 'ph-220', 'ph-221', 'ph-223', 'ph-226',
+      'ph-227', 'ph-229', 'ph-230', 'ph-301', 'ph-302', 'ph-303', 'ph-304', 'ph-305', 'ph-306', 'ph-308', 'ph-309', 'ph-310'] },
 };
 const DEFAULT_LEVELS = ['entry', 'threshold'];
 
@@ -97,11 +104,17 @@ function buildAdvanced(level, src) {
     if (used.has(p.phrase.toLowerCase()) || asVocab.has(p.phrase.toLowerCase())) throw new Error('片語 ' + id + ' 已經收過');
     return { kind: 'phrase', id };
   });
+  /* fullWeeks 列的週每週文章單字照規劃取足(字序已經在用,不能變);之後的週把剩下的文章單字等量分,片語照舊每週 phrasePerWeek */
+  const full = plan.weeks.filter((w) => plan.fullWeeks.indexOf(w) > -1), rest = plan.weeks.filter((w) => plan.fullWeeks.indexOf(w) < 0);
+  const restSizes = rest.length ? weekSizes(vocab.length - full.length * plan.vocabPerWeek, rest, plan.vocabPerWeek) : [];
+  const sizes = full.map(() => plan.vocabPerWeek).concat(restSizes);
   const words = [], weeks = {};
+  let vi = 0;
   plan.weeks.forEach((w, i) => {
     const from = words.length + 1;
-    const v = vocab.slice(i * plan.vocabPerWeek, (i + 1) * plan.vocabPerWeek), p = phrases.slice(i * plan.phrasePerWeek, (i + 1) * plan.phrasePerWeek);
-    if (v.length < plan.vocabPerWeek || p.length < plan.phrasePerWeek) throw new Error('第 ' + w + ' 週字源不夠');
+    const v = vocab.slice(vi, vi + sizes[i]), p = phrases.slice(i * plan.phrasePerWeek, (i + 1) * plan.phrasePerWeek);
+    if (sizes[i] < 1 || v.length < sizes[i] || p.length < plan.phrasePerWeek) throw new Error('第 ' + w + ' 週字源不夠');
+    vi += sizes[i];
     v.concat(p).forEach((x) => words.push(Object.assign({ n: words.length + 1 }, x)));
     weeks[w] = { from, to: words.length };
   });

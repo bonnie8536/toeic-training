@@ -73,12 +73,16 @@ T['A5 三包互拼(含入門配進階)每堂都是 60 分'] = () => {
   assert.deepEqual(out.errors, []);
 };
 
-T['A6 進階字表:第 1–4 週各 30 字(文章字 24＋片語 6)、通過檢查、跟產生器的結果相同;入門、門檻重產不變'] = () => {
+T['A6 進階字表:第 1–4 週各 30 字(文章字 24＋片語 6)、第 5 週 15 字、第 6–12 週各 14 字(文章字 9/8/8/8/8/8/8/8＋片語 6)、通過檢查、跟產生器的結果相同;入門、門檻重產不變'] = () => {
   assert.ok(WORDS, '還沒有 data/packs/words_advanced.json');
   const src = L.loadSources();
   assert.deepEqual(L.checkWords(WORDS, ADV, src).errors, []);
-  assert.deepEqual(Object.keys(WORDS.weeks).map((w) => [Number(w), WORDS.weeks[w].to - WORDS.weeks[w].from + 1]), [[1, 30], [2, 30], [3, 30], [4, 30]]);
-  assert.deepEqual([1, 2, 3, 4].map((w) => WORDS.words.slice(WORDS.weeks[w].from - 1, WORDS.weeks[w].to).filter((x) => x.kind === 'phrase').length), [6, 6, 6, 6]);
+  const weeks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  assert.deepEqual(Object.keys(WORDS.weeks).map((w) => [Number(w), WORDS.weeks[w].to - WORDS.weeks[w].from + 1]), weeks.map((w) => [w, w <= 4 ? 30 : w === 5 ? 15 : 14]));
+  const kinds = (w, k) => WORDS.words.slice(WORDS.weeks[w].from - 1, WORDS.weeks[w].to).filter((x) => x.kind === k).length;
+  assert.deepEqual(weeks.map((w) => kinds(w, 'phrase')), weeks.map(() => 6));
+  assert.deepEqual(weeks.map((w) => kinds(w, 'vocab')), [24, 24, 24, 24, 9, 8, 8, 8, 8, 8, 8, 8]);
+  assert.equal(WORDS.planned, 30);
   const G = require('./gen_words.js'), s = G.loadSource();
   assert.deepEqual(copy(G.build('advanced', s)), WORDS);
   ['entry', 'threshold'].forEach((lv) => assert.equal(G.render(G.build(lv, s)), read('data/packs/words_' + lv + '.json').replace(/\r\n/g, '\n'), lv));
@@ -88,13 +92,36 @@ T['A6 進階字表:第 1–4 週各 30 字(文章字 24＋片語 6)、通過檢�
 
 T['A6b 進階字表的片語照產生器指定的清單(職場常用),不收入門程度的片語;不收單篇文章特有、偏簡單的字'] = () => {
   const G = require('./gen_words.js'), plan = G.PLAN.advanced;
-  assert.ok(Array.isArray(plan.phrases) && plan.phrases.length === 24, '產生器要指定 24 個片語');
+  assert.ok(Array.isArray(plan.phrases) && plan.phrases.length === 72, '產生器要指定 72 個片語');
+  assert.equal(new Set(plan.phrases).size, 72, '片語不重複');
   assert.deepEqual(WORDS.words.filter((w) => w.kind === 'phrase').map((w) => w.id), plan.phrases);
   const basic = ['ph-101', 'ph-103', 'ph-109', 'ph-116', 'ph-117', 'ph-118', 'ph-121', 'ph-123'];
   assert.deepEqual(WORDS.words.filter((w) => basic.indexOf(w.id) > -1).map((w) => w.id), []);
   const skip = ['artificial intelligence', 'customer service', 'microplastic', 'microscope'];
   assert.deepEqual(WORDS.words.filter((w) => w.base && skip.indexOf(w.base.toLowerCase()) > -1).map((w) => w.base), []);
   assert.deepEqual(WORDS.words.filter((w) => ['art-18b', 'art-19a', 'art-19b'].indexOf(w.article) > -1).map((w) => w.base), [], '科普、生活主題的文章不收');
+};
+
+T['A6c 進階字表字序 1–120 跟上線前的版本逐項相同(學生進度鍵存字序)'] = () => {
+  const r = spawnSync('git', ['-C', REPO, 'show', '15c3c43:data/packs/words_advanced.json'], { encoding: 'utf8' });
+  if (r.status !== 0 || !r.stdout) return 'SKIP 找不到起點版本';
+  const before = JSON.parse(r.stdout);
+  assert.equal(before.words.length, 120);
+  assert.deepEqual(WORDS.words.slice(0, 120), before.words);
+  [1, 2, 3, 4].forEach((w) => assert.deepEqual(WORDS.weeks[w], before.weeks[w], '第 ' + w + ' 週'));
+};
+
+T['A6d 每一堂「這一週」單字區塊的題數不超過那一週字表的字數'] = () => {
+  const over = [];
+  ADV.lessons.forEach((l, i) => {
+    const need = l.segments.reduce((a, s) => a + (s.blocks || []).filter((b) => b.module === 'article_vocab' && b.select && (b.select.where.weekWords || []).indexOf('this_week') > -1)
+      .reduce((x, b) => x + b.count, 0), 0);
+    if (!need) return;
+    const wk = WORDS.weeks[l.week];
+    const have = wk ? wk.to - wk.from + 1 : 0;
+    if (need > have) over.push('第 ' + (i + 1) + ' 堂(第 ' + l.week + ' 週)要 ' + need + ' 字、只有 ' + have);
+  });
+  assert.deepEqual(over, []);
 };
 
 T['A7 gen_words --level advanced --out:只寫那一級的字表,內容跟 repo 的相同'] = () => {

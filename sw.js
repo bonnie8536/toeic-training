@@ -1,6 +1,7 @@
 /* 衝衝英文 service worker(2026-10)
    只處理同網域的 GET:頁面網路優先,4 秒沒回應改給快取;JS、CSS、題庫資料等網路,真的連不上才用快取;
    拿快取版頁面的那一頁,它的 JS、CSS 也先拿快取,而且那次晚到的新版頁面不存(頁面和 JS 要一起更新)。圖片先給快取、背景更新。
+   課表與字表(/data/packs/*.json,頁面用 fetch 讀)跟 JS 一樣:網路優先、連不上才用快取,拿快取版頁面的那一頁也先拿快取;其他 /data/*.json 不經手。
    快取以檔名為準,不同頁面共用的 JS、CSS 只會留最後抓到的那一版:所以**每次上線只要改到網頁檔案就把 V 換新**
    (node tools/check_release.js 會檢查,--fix 自動換),舊快取整批作廢,不會拿新版共用檔配舊版頁面。
    不經手:跨網域(Supabase、jsDelivr、Google Fonts、Cloudflare)、非 GET、Range 請求、音檔、/media/(課程題的音檔與照片)、帶登入參數的頁面。
@@ -12,7 +13,8 @@ const IMAGES = 'ss-img-' + V;
 const OFFLINE = '/offline.html';
 const TIMEOUT = 4000;
 const IMG_MAX = 80;
-const AUTH_QS = /[?&](code|error|error_code|error_description|access_token|refresh_token|token_hash)=/;
+const PACK_JSON = /^\/data\/packs\/[a-z0-9_]+\.json$/;
+const AUTH_QS =/[?&](code|error|error_code|error_description|access_token|refresh_token|token_hash)=/;
 const noop = () => {};
 const cachedPages = new Set();   // 這次拿的是快取版 HTML 的頁面(client id)
 /* 搬家:舊網址轉址期第一次回來、有資料還沒搬的裝置,在離開之前先看到搬家頁。
@@ -76,6 +78,9 @@ self.addEventListener('fetch', (event) => {
     }
     event.respondWith(ON_OLD ? moveOnRedirect(networkFirst(event, PAGES, pageKey(url), true)) : networkFirst(event, PAGES, pageKey(url), true));
   } else if (req.destination === 'script' || req.destination === 'style' || req.destination === 'manifest') {
+    const key = url.origin + url.pathname;
+    event.respondWith(event.clientId && cachedPages.has(event.clientId) ? cacheFirst(event, ASSETS, key) : networkFirst(event, ASSETS, key, false));
+  } else if (PACK_JSON.test(url.pathname)) {   // 課表與字表:頁面用 fetch 讀(destination 是空字串),跟 JS 同一套
     const key = url.origin + url.pathname;
     event.respondWith(event.clientId && cachedPages.has(event.clientId) ? cacheFirst(event, ASSETS, key) : networkFirst(event, ASSETS, key, false));
   } else if (req.destination === 'image') {

@@ -321,6 +321,59 @@ async function t(name, fn) {
     const k = W.caches.dump()['ss-assets-' + SWV]; assert.ok(k.includes('/css/style.css') && k.includes('/manifest.json'));
   });
 
+  // 課表與字表(data/packs/*.json,頁面用 fetch 讀,destination 是空字串)
+  await t('packs json online: network-first, stored under pathname key', async () => {
+    net = { online: true, delay: 0, routes: { '/data/packs/pack_entry.json': () => mkRes('pack v1') } };
+    const ev = await fire(mkReq('/data/packs/pack_entry.json?r=1', { destination: '' }));
+    assert.ok(ev.responded, 'packs json handled');
+    assert.strictEqual(await (await ev.responded).text(), 'pack v1'); await settle(ev);
+    const k = W.caches.dump()['ss-assets-' + SWV];
+    assert.ok(k.includes('/data/packs/pack_entry.json') && !k.some((x) => x.includes('?')));
+  });
+  await t('packs json offline, cached: cached copy; never cached: rejects', async () => {
+    net = { online: false, delay: 0, routes: {} };
+    let ev = await fire(mkReq('/data/packs/pack_entry.json', { destination: '' }));
+    assert.strictEqual(await (await ev.responded).text(), 'pack v1'); await settle(ev);
+    ev = await fire(mkReq('/data/packs/words_never.json', { destination: '' }));
+    await assert.rejects(ev.responded); await settle(ev);
+  });
+  await t('packs json after a new version is on the network: online gets the new file (cache not preferred)', async () => {
+    net = { online: true, delay: 0, routes: { '/data/packs/pack_entry.json': () => mkRes('pack v2') } };
+    const ev = await fire(mkReq('/data/packs/pack_entry.json', { destination: '' }), { clientId: 'fresh-pack-page' });
+    assert.strictEqual(await (await ev.responded).text(), 'pack v2'); await settle(ev);
+    const c = await W.caches.open('ss-assets-' + SWV);
+    assert.strictEqual(await (await c.match(ORIGIN + '/data/packs/pack_entry.json')).text(), 'pack v2');
+  });
+  await t('packs json from a page served from cache: comes from cache (same version as its JS)', async () => {
+    net = { online: true, delay: 0, routes: { '/lessons.html': () => mkRes('old lessons'), '/data/packs/pack_threshold.json': () => mkRes('old pack') } };
+    for (const [p, o] of [['/lessons.html', { mode: 'navigate', destination: 'document' }], ['/data/packs/pack_threshold.json', { destination: '' }]]) { const e = await fire(mkReq(p, o)); await e.responded; await settle(e); }
+    net = { online: true, delay: 120, routes: { '/lessons.html': () => mkRes('new lessons'), '/data/packs/pack_threshold.json': () => mkRes('new pack') } };
+    const nav = await fire(mkReq('/lessons.html', { mode: 'navigate', destination: 'document' }), { resultingClientId: 'pack-page-A' });
+    assert.strictEqual(await (await nav.responded).text(), 'old lessons');
+    net.delay = 0;
+    const j = await fire(mkReq('/data/packs/pack_threshold.json', { destination: '' }), { clientId: 'pack-page-A' });
+    assert.strictEqual(await (await j.responded).text(), 'old pack');
+    const other = await fire(mkReq('/data/packs/pack_threshold.json', { destination: '' }), { clientId: 'pack-page-B' });
+    assert.strictEqual(await (await other.responded).text(), 'new pack');
+    await settle(nav); await settle(j); await settle(other);
+  });
+  await t('other /data/*.json with empty destination still passthrough', async () => {
+    for (const p of ['/data/q.json', '/data/packs/sub/x.json', '/data/packs/Pack.json', '/data/packs/pack_entry.js', '/data/packs.json']) {
+      const ev = await fire(mkReq(p, { destination: '' })); assert.strictEqual(ev.responded, null, 'responded to ' + p);
+    }
+    const post = await fire(mkReq('/data/packs/pack_entry.json', { method: 'POST', destination: '' }));
+    assert.strictEqual(post.responded, null);
+  });
+  await t('activate deletes the old ASSETS cache that held an old pack json', async () => {
+    const W5 = loadWorker(REPO + '/sw.js');
+    (await W5.caches.open('ss-assets-v0')).map.set(ORIGIN + '/data/packs/pack_entry.json', mkRes('stale pack'));
+    const ins = mkEvent(); W5.listeners.install(ins); await settle(ins);
+    const ev = mkEvent(); W5.listeners.activate(ev); await settle(ev);
+    const names = Object.keys(W5.caches.dump());
+    assert.ok(!names.includes('ss-assets-v0') && names.includes('ss-assets-' + SWV), names.join(','));
+    assert.strictEqual(await W5.caches.match(ORIGIN + '/data/packs/pack_entry.json'), undefined);
+  });
+
   // 搬家:舊網址轉址期第一次回來的人
   const redirectRes = () => mkRes(null, { status: 200, type: 'opaqueredirect' });
   await t('move: 舊網址安裝時存好搬家頁與它載入的每個檔案(清單跟 move-out.html 一樣)', async () => {

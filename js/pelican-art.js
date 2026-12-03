@@ -130,6 +130,8 @@
        格數、速度、靜止格、停拍都跟原本一樣;原本的側面版 12/03 整段刪掉(站長:否決的圖就是廢棄)。96 px 以上跟站長看過的草稿逐像素相同,
        更小時嘴袋的碗底往上收一點(skPouchLow),不碰畫布最下面一排。
      - 網站不再看 version 判斷能不能走或飛(js/pet-mascot.js 看姿勢和欄位在不在)。
+     - 2026-12-03:animate 多一個 o.bridge(走動那隻用):走路、待機跟肚子餓互換時不淡入淡出,改播一串用筆重畫的過場格(TURN,說明在那裡);
+       沒給 o.bridge 時跟以前一樣。drawTurn、turnCount、turnSteps、turnGeom、turnMs 是給測試和印格子表用的。姿勢清單、種子、version 都沒變。
    用法:const a = PelicanArt.animate(canvas, { size: 180, fps: 8, pose: 'idle', onTick }); a.setPose('happy'); a.setFps(6); a.stop();
    onTick 收到 { pose, frame, tick, travel }(travel 是這一拍該往前搬幾個螢幕 px,走跑以外是 0)。
    pad(CSS px,選用,最多 8):畫布上、左、右多留一圈空白(走動的鵜鶘 75~98 px 時用 3:舊 happy 的呆毛、run 的尾巴、小尺寸的左緣筆畫會碰到最外一排像素,姿勢有指紋鎖不能改圖)。
@@ -2178,6 +2180,235 @@
     { eyes: 'blink' },
   ].map((f) => Object.assign({ pet: true, front: true }, f));
 
+  /* ---------- 過場:側面站著 ↔ 正面攤平(肚子餓)----------
+     2026-12-03 站長:照動畫補幀的方式做,不能拿別的圖插進去;否決的圖(原本側面坐扁的餓肚子格)就是廢棄。做法(pose to pose):
+     - 兩張關鍵格:A 側面站著(走路、待機的站姿)、B 正面攤平(hungry 第 0 格)。
+     - 中間格是兩張關鍵格「之間」的畫,用同一支筆重畫:身體一圈、上嘴、嘴袋、眉眼、兩邊翅膀、呆毛、腳各自從 A 的位置移到 B 的位置,
+       每個部位在兩張圖上取同樣多的點、一點對一點移過去(不是把畫好的圖縮放,也不是淡入淡出)。
+     - 先轉過來、再沉下去(TURN_T):嘴先往臉這邊縮短(嘴尖橫著移,像把頭轉向你;turn 0→0.6),嘴和嘴袋之後才往下掉(drop 0.25→0.9),臉也是左右先動、上下後動;
+       腳要到 0.5 才開始收、0.9 收完。所以前半段每一格都是「站著、正在轉過來」,不會出現側面坐在地上、頭垂到地的樣子(那是被否決的那張)。
+       嘴尖走的是先橫後直的弧線;上嘴的上端一直接在臉上、下端跟著嘴袋,途中上嘴只會比兩張關鍵格短,不會變成一條長線。
+     - 另一邊的翅膀從身體後面、跟這一邊翅膀對稱的位置滑出來,兩邊一起往下攤平;呆毛慢一點(0.2→0.95),根一直長在頭頂上。
+     - 眼睛:預備的第二格閉上,整段中間格都閉著(線的位置從 A 的眨眼移到 B 的閉眼),落地回彈時才張開——只閉一次、張一次,不閃。
+     - 前後各有預備與過頭:往下 = 先洩氣往下沉 → 往後仰拉高(閉眼)→ 掉(每格多掉一點)→ 著地壓扁 → 回彈 → 落定;
+       往上 = 往下壓 → 撐 → 站起來(先快後慢)→ 拉過頭 → 回一點。預備與站起來用側面的畫法、著地與撐用正面的畫法,只改伸縮與角度。 */
+  const mix = (a, b, u) => a + (b - a) * u;
+  const mixP = (A, B, u) => [mix(A[0], B[0], u), mix(A[1], B[1], u)];
+  const mixL = (A, B, u) => A.map((p, i) => mixP(p, B[i], u));
+  const win = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  /* 把折線照長度平均取 n 個點(closed:頭尾相接的一圈,不重複起點) */
+  function resample(pts, n, closed) {
+    const P = closed ? pts.concat([pts[0]]) : pts, L = [0];
+    for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const T = L[L.length - 1], out = [];
+    for (let k = 0, j = 1; k < n; k++) {
+      const d = T * k / (closed ? n : n - 1);
+      while (j < L.length - 1 && L[j] < d) j++;
+      out.push(mixP(P[j - 1], P[j], (d - L[j - 1]) / ((L[j] - L[j - 1]) || 1)));
+    }
+    return out;
+  }
+  const TURN_N = 72;                                 // 身體一圈取幾個點
+  const TURN_CHEST = [[86.5, 213], [82.5, 197], [80.5, 179], [81.5, 159], [85, 139], [91, 119], [100, 99]];   // 胸口到額頭那一段(站著時藏在嘴袋和上嘴後面,轉過來才露出來)
+  const TURN_T = { turn: [0, 0.6], drop: [0.25, 0.9], body: [0, 1], faceX: [0, 0.6], faceY: [0.2, 0.9], legs: [0.5, 0.9], wing: [0.1, 0.85], tuft: [0.2, 0.95] };
+  const TURN_MIRROR = 185;                           // 另一邊翅膀一開始藏在哪:這一邊的翅膀對這條直線翻過去(整個在身體裡面,看不到)
+  const TURN_BEHIND = 0.75;                          // t 過了這裡,這一邊的翅膀也改成先畫(根被身體蓋住,跟正面那張一樣)
+  let TK = null;
+  function turnKeys() {
+    if (TK) return TK;
+    const up = ([x, y]) => [x, y + DROP];            // 站著(不伸縮、不轉)時的畫面座標;整隻挪的 dx 畫的時候再加
+    const B0 = skBody({});
+    const bodyA = resample(spline(OUT_REST.concat(TURN_CHEST), 6).map(up), TURN_N, true);
+    const ring = resample(spline(skRing(B0), 6), TURN_N, true);
+    /* 兩圈的起點對齊:各自縮到同樣大小後,找點對點距離總和最小的那個起點 */
+    const unit = (L) => {
+      const xs = L.map((p) => p[0]), ys = L.map((p) => p[1]), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      return L.map(([x, y]) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)]);
+    };
+    const uA = unit(bodyA), uB = unit(ring);
+    let best = 0, bestD = Infinity;
+    for (let s = 0; s < TURN_N; s++) {
+      let d = 0;
+      for (let i = 0; i < TURN_N; i++) { const q = uB[(i + s) % TURN_N]; d += (uA[i][0] - q[0]) * (uA[i][0] - q[0]) + (uA[i][1] - q[1]) * (uA[i][1] - q[1]); }
+      if (d < bestD) { bestD = d; best = s; }
+    }
+    const bodyB = bodyA.map((_, i) => ring[(i + best) % TURN_N]);
+    /* 嘴和嘴袋:用「嘴的下緣」當尺(S 嘴尖那頭、E 另一頭),上嘴、下緣、碗都換成相對於這把尺的座標再一點對一點移 */
+    const local = (S, E) => { const L = Math.hypot(E[0] - S[0], E[1] - S[1]), a = Math.atan2(E[1] - S[1], E[0] - S[0]); return (p) => { const v = rot([p[0] - S[0], p[1] - S[1]], -a); return [v[0] / L, v[1] / L]; }; };
+    const SA = up(BEAK_LOW_PTS[0]), EA = up(BEAK_LOW_PTS[3]), SB = SK_POUCH[0], EB = SK_POUCH[7];
+    const lA = local(SA, EA), lB = local(SB, EB);
+    const m = affine3([SK_WING_PTS[0], SK_WING_TIP, SK_WING_U], SK_WING.R);
+    const flip = ([x, y]) => [2 * WING_PIVOT[0] - x, y];
+    const mL = affine3([SK_WING_PTS[0], SK_WING_TIP, SK_WING_U].map(flip), SK_WING.L);
+    TK = {
+      bodyA, bodyB, SA, EA, SB, EB,
+      rimA: resample(BEAK_LOW.map(up), 12).map(lA), rimB: resample(spline(SK_POUCH.slice(0, 8), 5), 12).map(lB),
+      bowlA: resample(BOWL.map(up), 24).map(lA), bowlB: resample(spline(SK_POUCH.slice(7).reverse(), 5), 24).map(lB),   // 碗:左上 → 碗底 → 右上
+      topA: resample(BEAK_TOP.map(up), 10).map(lA), topB: resample(spline(SK_BEAK.slice().reverse(), 5), 10).map(lB),   // 上嘴:嘴尖 → 接臉的那頭
+      wingA: WING.map(up), wingB: SK_WING_PTS.map(m),
+      wingLA: WING.map(up).map(([x, y]) => [2 * TURN_MIRROR - x, y]), wingLB: SK_WING_PTS.map((p) => mL(flip(p))),
+      tuftB: skTuftBase(B0),
+    };
+    return TK;
+  }
+  /* 一圈折線在 x 這條直線上最高的那一點(呆毛的根要一直長在頭頂上);x 在圈外時回最高點的高度 */
+  function topAt(ring, x) {
+    let y = Infinity;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      if ((a[0] - x) * (b[0] - x) > 0 || a[0] === b[0]) continue;
+      y = Math.min(y, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]));
+    }
+    return y === Infinity ? Math.min.apply(null, ring.map((p) => p[1])) : y;
+  }
+  /* 中間格的臉:眉毛從 A 的 V 字移到 B 的八字;眼睛整段閉著,那條線的位置、彎度、粗細從 A 的眨眼移到 B 的閉眼。
+     96 以下每隻眼睛一筆粗線(同兩張關鍵格的小臉),一樣從 A 移到 B */
+  function turnFace(ctx, r, ux, uy, dx) {
+    const k = 1 + (INKW - 1) * 0.5, bw = 6 * PEN_W * (1 + (INKW - 1) * 0.6), u = (ux + uy) / 2;
+    const mixP = (A, B) => [mix(A[0], B[0], ux), mix(A[1], B[1], uy)], mixL = (A, B) => A.map((p, i) => mixP(p, B[i]));   // 左右跟著轉、上下跟著沉
+    ctx.fillStyle = INK; ctx.strokeStyle = INK;
+    if (SMALL) {
+      const lw = Math.max(2.8 * 300 / SIZE, 6 * PEN_W * INKW * 0.6);
+      SMALL_EYES.forEach(([o, n], i) => {
+        const sd = i ? 1 : -1;
+        const a = mixP([o[0] + dx, o[1] + DROP + 4], [SKF.x + sd * (SKF.lid[2][0] - 2), SKF.lid[2][1]]);
+        const b = mixP([n[0] + dx, n[1] + DROP + 2], [SKF.x + sd * (SKF.lid[0][0] - 3), SKF.lid[0][1] - 6]);
+        ctx.lineWidth = lw * 0.9;
+        curve(ctx, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 4 * u], b].map(([x, y]) => [x + (r() - 0.5) * 0.6, y + (r() - 0.5) * 0.6]));
+        ctx.stroke();
+      });
+      return;
+    }
+    [0, 1].forEach((i) => {
+      const sd = i ? 1 : -1, [[x0, y0], [x1, y1]] = BROWS[i], slope = (y1 - y0) / (x1 - x0);
+      const ex = EYES[i] + dx, bl = browUnder(i, EYES[i], bw) + DROP + 3, o6 = -sd * 6 * k;
+      const [li, lm, lo] = SKF.lid.map(([d, y]) => [SKF.x + sd * d, y]);
+      const A3 = [[ex + o6, bl + o6 * slope], [ex, bl + 3.5 * k], [ex - o6, bl - o6 * slope]];   // A 的眨眼線:外側 → 中間 → 內側
+      const B3 = [lo, [lm[0], lm[1] + 3.2], [li[0], li[1] + 1.5]];                               // B 的閉眼線
+      line(ctx, mixL(A3, B3), r, mix(3.2, 4.4, u), 0.4);
+      const inA = i ? [x0, y0] : [x1, y1], outA = i ? [x1, y1] : [x0, y0];
+      const inB = [SKF.x + sd * SKF.brow[0][0], SKF.brow[0][1]], outB = [SKF.x + sd * SKF.brow[1][0], SKF.brow[1][1]];
+      taper(ctx, r, mixP([inA[0] + dx, inA[1] + DROP], inB), mixP([outA[0] + dx, outA[1] + DROP], outB), bw, bw * 0.72);
+    });
+  }
+  /* 中間格各部位的位置(只算點,不畫;測試也量這裡)。t:0 = A(站著)、1 = B(攤平);dx:A 那一格整隻挪多少 */
+  function turnGeom(t, dx) {
+    const K = turnKeys(), sh = ([x, y]) => [x + dx, y], U = (name) => win(t, TURN_T[name][0], TURN_T[name][1]);
+    const uB = U('body'), uTurn = U('turn'), uDrop = U('drop'), uK = (uTurn + uDrop) / 2, uFx = U('faceX'), uFy = U('faceY'), uW = U('wing');
+    const ring = mixL(K.bodyA.map(sh), K.bodyB, uB);
+    /* 下緣這把尺:嘴尖那頭 S 先橫著往臉這邊移(轉過來,嘴變短)、之後才往下掉;另一頭 E 跟著往下掉 */
+    const SA = sh(K.SA), EA = sh(K.EA);
+    const S = [mix(SA[0], K.SB[0], uTurn), mix(SA[1], K.SB[1], uDrop)], E = mixP(EA, K.EB, uDrop);
+    const L = Math.hypot(E[0] - S[0], E[1] - S[1]), ang = Math.atan2(E[1] - S[1], E[0] - S[0]);
+    const put = ([x, y]) => { const q = rot([x * L, y * L], ang); return [S[0] + q[0], S[1] + q[1]]; };
+    const rim = mixL(K.rimA, K.rimB, uK).map(put), bowl = mixL(K.bowlA, K.bowlB, uK).map(put);
+    let top = mixL(K.topA, K.topB, uK).map(put);
+    const base = [mix(J[0] + dx, SK_BEAK[0][0], uFx), mix(J[1] + DROP, SK_BEAK[0][1], uFy)], n = top.length - 1, off = [base[0] - top[n][0], base[1] - top[n][1]];
+    top = top.map(([x, y], i) => { const w = Math.pow(i / n, 1.5); return [x + off[0] * w, y + off[1] * w]; });   // 上端接在臉上
+    return {
+      uB, uK, uFx, uFy, uTurn, uDrop, uL: U('legs'), uT: U('tuft'), uW, ring, rim, bowl, top, base,
+      wing: mixL(K.wingA.map(sh), K.wingB, uW), wingL: mixL(K.wingLA.map(sh), K.wingLB, uW),
+      tuftX: mix(TUFT_BASE[0] + dx, K.tuftB[0], uB),
+    };
+  }
+  /* 畫一張中間格。C = { dx, legs: [[髖 x, 髖 y, 腳掌 x], …] }(A 那一格的腳在哪) */
+  function drawTurnMid(ctx, t, C, seed, size) {
+    const rb = rng(seed), rp = rng(seed + 7919), rw = rng(seed + 15887), rl = rng(seed + 23869);
+    const dx = C.dx || 0, G = turnGeom(t, dx), { ring, rim, bowl, top, base, uK } = G;
+    setScale(size);
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK; ctx.fillStyle = INK;
+    XF = ID;
+    /* 腳:最後才縮進肚子下面(腳踝往上收、腳趾縮短),上半段被身體的白蓋住 */
+    const uL = G.uL;
+    if (uL < 0.97) (C.legs || []).forEach(([hx, hy, fx]) => {
+      const A = [fx, GROUND - 15 * uL], s = 1 - uL, T = ([x, y]) => [A[0] + x * s, A[1] + y * s];
+      line(ctx, [[hx, hy], A], rl, LEG_W, 0.8);
+      if (SMALL) { line(ctx, [T(TOES[0]), A, T(TOES[1])], rl, TOE_W, 0.5); return; }
+      line(ctx, [T(TOES[0]), A, T(TOES[1])], rl, TOE_W, 0.8);
+      line(ctx, [A, T(TOES[2])], rl, TOE2_W, 0.6);
+    });
+    const wingDraw = (pts, closed) => {
+      ctx.fillStyle = WHITE; fillPoly(ctx, pts);
+      ctx.strokeStyle = INK; line(ctx, closed ? spline(pts.concat([pts[0]]), 5) : spline(pts, 6), rw, mix(3.5, 3.4, G.uW), mix(0.8, 0.7, G.uW), true);
+    };
+    /* 另一邊的翅膀先畫(根被身體蓋住);快到底時這一邊的也先畫,跟正面那張一樣 */
+    wingDraw(G.wingL, true);
+    if (t >= TURN_BEHIND) wingDraw(G.wing, true);
+    /* 身體:塗白、一筆繞一圈、頭頂多描一次 */
+    ctx.fillStyle = WHITE; fillPoly(ctx, ring);
+    ctx.strokeStyle = INK;
+    line(ctx, spline(ring.concat(ring.slice(0, 3)), 8), rb, 4.4, 1.0, true);
+    if (!TINY) {
+      const hd = ring.slice(2, 13), n = hd.length - 1;
+      line(ctx, hd.map(([x, y], i) => { const w = 0.3 + 0.7 * Math.sin(Math.PI * i / n); return [x + 0.8 * w, y - 2.8 * w]; }), rb, 2.8, 0.9, true);
+    }
+    if (t < TURN_BEHIND) wingDraw(G.wing, false);     // 這一邊的翅膀:還貼在身體前面
+    /* 呆毛:根一直長在頭頂上;兩個圈從立著慢慢倒下去、攤成帽子(矩陣一格一格移) */
+    const uT = G.uT, g = SMALL ? 1.2 : 1, kA = TUFT_K * (SMALL ? 1.3 : 1), kB = TUFT_K * g, co = Math.cos(TUFT_TILT * RAD), si = Math.sin(TUFT_TILT * RAD);
+    const M1 = [kA * co, -kA * si, 0, kA * si, kA * co, 0].map((v, i) => mix(v, [SK_TUFT.M1[0] * kB, SK_TUFT.M1[1] * kB, 0, SK_TUFT.M1[2] * kB, SK_TUFT.M1[3] * kB, 0][i], uT));
+    const M2 = [kA * co, -kA * si, 0, kA * si, kA * co, 0].map((v, i) => mix(v, [SK_TUFT.A2[0][0] * kB, SK_TUFT.A2[0][1] * kB, SK_TUFT.A2[0][2] * g, SK_TUFT.A2[1][0] * kB, SK_TUFT.A2[1][1] * kB, SK_TUFT.A2[1][2] * g][i], uT));
+    const bx = G.tuftX, by = topAt(ring, bx) + 0.4;
+    const loop = (pts, M) => pts.map(([x, y]) => [bx + M[0] * x + M[1] * y + M[2], by + M[3] * x + M[4] * y + M[5]]);
+    const ta = spline(loop(TUFT1, M1), 7), tb = spline(loop(TUFT2, M2), 6), wk = TINY ? 0.6 : SMALL ? 0.78 : 1;
+    ctx.fillStyle = WHITE; fillPoly(ctx, ta); fillPoly(ctx, tb);
+    ctx.strokeStyle = INK;
+    line(ctx, extend(ta, 3 + rb() * 2, 0), rb, 3.5 * wk, 0.9, true);
+    line(ctx, tb, rb, 3.3 * wk, 0.8, true);
+    /* 上嘴那一片先塗白(蓋住後面的身體外框),再畫臉,再畫嘴袋和嘴的線 */
+    let j = 0;
+    rim.forEach((p, i) => { if (Math.abs(p[0] - base[0]) < Math.abs(rim[j][0] - base[0])) j = i; });
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, top.concat(rim.slice(0, j + 1).reverse()));
+    turnFace(ctx, rb, G.uFx, G.uFy, dx);
+    const spA = (i) => (i < 3 ? 0 : i < 10 ? 0.7 : i < 12 ? 2 : i < 15 ? 3.5 : 9);
+    const area = rim.slice(1).map(([x, y]) => [x, y, 0.35]).concat(bowl.slice().reverse().map(([x, y], i) => [x, y, mix(spA(i), SK_POUCH_SPILL[7 + Math.round(i * 13 / 23)], uK)]));
+    ctx.fillStyle = WHITE;
+    fillPoly(ctx, area);
+    pouchFill(ctx, rp, size, area, mix(SWEEP.cell, 10.5, uK), bowl.slice(1, 11 - Math.round(5 * uK)));
+    ctx.strokeStyle = INK;
+    line(ctx, extend(top, 0, 2.5 + rb() * 2), rb, 4.4, 1.0, true);
+    line(ctx, extend(rim, 0, 0.5 + rb()), rb, mix(4.6, 4.2, uK), 0.7, true);
+    line(ctx, bowl, rb, 4.1, 0.9, true);
+    ctx.restore();
+  }
+  /* 過場的格子表。a:側面的畫法(只給伸縮、角度…,腳和 dx 由 C 補)、m:中間格的 t、b:正面的畫法。一格 TURN_MS 毫秒 */
+  const TURN_MS = 80, TURN_EDGE = 11;
+  const TURN = {
+    down: [
+      { a: { sq: 0.93, sx: 1.05, tilt: -2, tuft: 7, pouch: [0, 2.5] } },                          // 預備一:洩氣,往下沉
+      { a: { sq: 1.06, sx: 0.95, tilt: 6, tuft: -10, pouch: [2, -4], eyes: 'blink' } },           // 預備二:往後仰、拉高,眼睛閉上
+      { m: 0.08 }, { m: 0.24 }, { m: 0.44 }, { m: 0.67 }, { m: 0.9 },                            // 轉過來、沉下去:頭頂每格多掉一點(5、9、12、13、13)
+      { b: { sx: 1.08, sy: 0.88, spread: 0.05, wing: -1, tuft: -10, eyes: 'blink' } },            // 著地壓扁
+      { b: { sx: 0.99, sy: 1.045, lift: 2, wing: 2, tuft: 14, eyes: 'meh' } },                    // 回彈,眼睛張開
+      { b: { sx: 1.012, sy: 0.985, tuft: -5, eyes: 'meh' } },                                     // 落定
+    ],
+    up: [
+      { b: { sx: 1.07, sy: 0.88, spread: 0.04, wing: -1.5, tuft: 12, eyes: 'blink' } },           // 預備:閉眼往下壓
+      { b: { sy: 0.98, lift: 2, wing: -1, tuft: -4, eyes: 'blink' } },                            // 撐
+      { m: 0.78 }, { m: 0.52 }, { m: 0.28 }, { m: 0.08 },                                         // 站起來、轉回側面:先快後慢
+      { a: { sq: 1.07, sx: 0.94, tilt: 5, tuft: 14, pouch: [0, 5] } },                            // 拉過頭,眼睛張開
+      { a: { sq: 0.975, sx: 1.02, tilt: -1, tuft: -5, pouch: [0, -2] } },                         // 回一點
+    ],
+  };
+  /* A 那一頭的站法:walk 用走路的髖、腳掌踩在 feet 給的位置(都放到地上);其他用待機的腳 */
+  function turnStance(pose, feet) {
+    if (pose === 'walk') {
+      const fa = (feet || walk[0].feetAt).map(([x]) => [x, 0]);
+      return { dx: WALK_DX, feetAt: fa, legs: STRIDE_HIPS.map(([hx, hy], i) => [hx + WALK_DX, hy + DROP, fa[i][0]]) };
+    }
+    return { dx: 0, feetAt: null, legs: LEGS.map(([hip, F]) => [hip[0], hip[1] + DROP, F[0]]) };
+  }
+  function drawTurnStep(ctx, step, C, seed, size) {
+    if (step.m !== undefined) { drawTurnMid(ctx, step.m, C, seed, size); return; }
+    if (step.b) { drawPet(ctx, Object.assign({ pet: true, front: true }, step.b), seed, size); return; }
+    const f = Object.assign({ pet: true, eyes: 'open', dx: C.dx }, C.feetAt ? { feetAt: C.feetAt } : {}, step.a);
+    const tip = bodyXF(f).affine(BEAK_TIP)[0];
+    if (tip < TURN_EDGE) f.dx += TURN_EDGE - tip;     // 壓扁變寬時嘴尖會往左伸:整隻往右讓,嘴尖離畫布左緣至少 TURN_EDGE(腳掌不跟著動)
+    drawPet(ctx, f, seed, size);
+  }
+
   /* 畫一格寵物姿勢。順序:遠的飛翅膀 → 腳 → 身體(塗白、嘴袋、外框)→ 小翅膀、呆毛、臉 → 近的飛翅膀 → 特效。
      外框和呆毛、臉,嘴袋,翅膀,腳,特效各用一串亂數(同一個種子畫出同一張):
      兩格共用種子時(跑步、飛)外框真的一樣,不會因為嘴袋或腳的形狀不同整串錯開 */
@@ -2355,24 +2586,64 @@
       const fr = framesOf(pose);
       if (reduce) { paint(fr(CALM[pose] || 0, 0)); return; }
       const [k, j] = seq[i % seq.length];
+      lastK = k;
       paint(fr(k, one ? 0 : (Math.floor(i / seq.length) + j) % 2));
       // 第九版:多回 travel(這一拍該往前搬幾個螢幕 px = travel[pose] × size / 300;走跑以外是 0)
       if (typeof o.onTick === 'function') o.onTick({ pose, frame: k, tick: i, travel: (TRAVEL[pose] || 0) * o.size / W });
       i++;
     }
+    /* o.bridge(走動那隻用;2026-12-03 重做):走路、待機跟肚子餓(正面攤平)互換時不淡入淡出,改播 TURN 那一串格子(說明在 TURN 上面)。
+       每一格都是當場用筆重畫的一張圖(畫在一張新的離屏畫布上再貼過來),不是把別的圖縮放。一格 TURN_MS 毫秒,用計時器推
+       (不用 requestAnimationFrame:分頁不在前景時它會停,過場會卡住、新姿勢一直不開始);計時器被拖慢時照經過的時間跳格。
+       過場中不叫 onTick(走動那隻這段時間不前進);stop()、show() 會中斷;過場還沒播完又設同一個姿勢時不重來;
+       播到一半要換回去時,從反方向差不多的那一格接著播。減少動態、還沒畫過任何一格、沒給 o.bridge 時不做,照舊 */
+    const TURN_SIDE = { walk: 1, idle: 1 };
+    let bridge = null, lastK = 0;
+    function turnPlan(p) {
+      if (!o.bridge || reduce || !last || p === pose) return null;
+      const n = (d) => TURN[d].length - 1, from = bridge ? Math.round((1 - bridge.k / n(bridge.dir)) * n(bridge.dir === 'down' ? 'up' : 'down')) : 0;
+      if (p === 'hungry' && TURN_SIDE[pose]) return { dir: 'down', k: from, C: bridge ? bridge.C : turnStance(pose, pose === 'walk' ? (walk[lastK] || walk[0]).feetAt : null) };
+      if (pose === 'hungry' && TURN_SIDE[p]) return { dir: 'up', k: from, C: turnStance(p, null) };
+      return null;
+    }
+    function turnImg(plan) {
+      const c = document.createElement('canvas');                       // 每一格一張新的離屏畫布(畫完貼上去就丟,last 只留最後一張)
+      c.width = canvas.width; c.height = canvas.height;
+      const x = c.getContext('2d');
+      if (padD) x.translate(padD, padD);
+      x.scale(px, px);
+      drawTurnStep(x, TURN[plan.dir][plan.k], plan.C, frameSeed(o.seed * 1000 + TURN_SEED * 97, plan.k + (plan.dir === 'up' ? 20 : 0), 0), o.size);
+      return c;
+    }
+    function runTurn(plan) {
+      const n = TURN[plan.dir].length, k0 = plan.k, t0 = now();
+      bridge = plan;
+      paint(turnImg(plan));
+      timer = setInterval(() => {
+        plan.k = Math.max(plan.k + 1, k0 + Math.floor((now() - t0) / TURN_MS));
+        if (plan.k >= n) { start(); return; }
+        paint(turnImg(plan));
+      }, TURN_MS);
+    }
     // 先開計時器再畫第一拍:onTick 裡又呼叫 setPose 時,裡面那次 start() 的 stop() 清得到這個計時器
     function start() { stop(); if (!reduce) timer = setInterval(tick, 1000 / fpsFor(pose, fps)); tick(); }
-    function stop() { if (timer) clearInterval(timer); timer = null; }
+    function stop() { if (timer) clearInterval(timer); timer = null; bridge = null; }
     start();
     return {
-      setPose(p) { if (POSES[p]) { fadeFrom(p); pose = p; seq = sequence(p); i = 0; start(); } },
+      setPose(p) {
+        if (!POSES[p] || (bridge && p === pose)) return;
+        const plan = turnPlan(p);
+        if (plan) { if (timer) clearInterval(timer); timer = null; fade = null; pose = p; seq = sequence(p); i = 0; runTurn(plan); return; }
+        fadeFrom(p); pose = p; seq = sequence(p); i = 0; start();
+      },
       setFps(n) { fps = n; start(); },
       // 停掉計時器,只畫指定的那一格;減少動態時一律畫該姿勢的靜止格
       show(k, variant, p) {
         if (p && POSES[p] && p !== pose) { pose = p; seq = sequence(p); i = 0; }
         stop();
         const n = POSES[pose].length;
-        paint(framesOf(pose)(reduce ? (CALM[pose] || 0) : (((k | 0) % n) + n) % n, reduce || one ? 0 : (variant ? 1 : 0)));
+        lastK = reduce ? (CALM[pose] || 0) : (((k | 0) % n) + n) % n;   // 之後從這一格接過場時,腳照這一格踩
+        paint(framesOf(pose)(lastK, reduce || one ? 0 : (variant ? 1 : 0)));
       },
       stop,
       get pose() { return pose; },
@@ -2387,10 +2658,23 @@
     draw(ctx, POSES[pose][k], frameSeed(poseSeed(o.seed, pose), seedIndex(pose, k), o.variant), o.size);
   }
 
+  /* 給測試和印格子表用:過場的第 k 格(dir 'down' 站著 → 攤平、'up' 攤平 → 站著;opt.pose 是側面那一頭的姿勢,opt.k 是走路當時的那一格、腳掌照那一格的位置踩)。opt.t 有給時改畫那個 t 的中間格 */
+  const TURN_SEED = 15;
+  function drawTurn(ctx, dir, k, opt) {
+    const o = Object.assign({ seed: 7, variant: 0, size: 180, pose: 'walk' }, opt || {});
+    const step = o.t === undefined ? TURN[dir][k] : { m: o.t };
+    drawTurnStep(ctx, step, turnStance(o.pose, o.pose === 'walk' && o.k !== undefined ? walk[o.k].feetAt : null), frameSeed(o.seed * 1000 + TURN_SEED * 97, k + (dir === 'up' ? 20 : 0), o.variant), o.size);
+  }
+
   window.PelicanArt = {
     animate,
     poses: Object.keys(POSES),
     drawFrame,
+    drawTurn,
+    turnCount: (dir) => (TURN[dir] ? TURN[dir].length : 0),
+    turnSteps: (dir) => (TURN[dir] || []).map((st) => (st.m !== undefined ? { m: st.m } : st.a ? { a: Object.assign({}, st.a) } : { b: Object.assign({}, st.b) })),
+    turnGeom: (t, pose) => turnGeom(t, turnStance(pose || 'walk', null).dx),   // 中間格各部位的點(測試量位置用)
+    turnMs: TURN_MS,
     frameCount: (p) => (POSES[p] ? POSES[p].length : 0),
     holds: (p) => (POSES[p] ? POSES[p].map((f) => f.hold || 1) : []),
     calm: Object.assign({}, CALM),

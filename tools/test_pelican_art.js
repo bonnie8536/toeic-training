@@ -854,6 +854,160 @@ T['第九版:腳不滑(量線條抖動後的實際位置):走、跑著地那隻�
   return { ok: !d.length, detail: JSON.stringify(worst) + ' ' + d.slice(0, 5).join('、') };
 };
 
+/* ---------- 過場:側面站著 ↔ 正面攤平(2026-12-03 重做)----------
+   站長:照動畫補幀的方式做;否決的圖(原本的側面餓肚子格)就是廢棄,不能拿來補。
+   這裡檢查:那批圖真的不在程式裡;每一格都是用筆重畫的(不貼圖、不縮放整張圖、不淡入淡出);中間格的位置真的在兩張關鍵格之間、
+   一路往同一個方向移;先轉過來再沉下去(前半段還站著,不會出現側面坐在地上、頭垂到地的樣子);上嘴途中不會變成一條長線;
+   掉下去每格多掉一點;播放照 80 ms 一格、可中斷、可半路折返 */
+const TURN_SIZES = [64, 84, 98, 138, 300];
+const turnLog = (A, dir, k, o) => { const c = makeCanvas(); A.drawTurn(c.getContext('2d'), dir, k, o); return c.log; };
+const ND = ART.turnCount('down'), NU = ART.turnCount('up');
+T['否決的側面餓肚子格不在程式裡;過場往下 10 格(預備 2、中間 5、著地回彈落定 3)、往上 8 格(預備與撐 2、中間 4、站起來 2),一格 80 ms'] = () => {
+  if (/hungrySide|HUNGRY_SOFT|slumpImg/.test(SRC)) return { ok: false, detail: '程式裡還有被否決的側面餓肚子格' };
+  const d = ART.turnSteps('down'), u = ART.turnSteps('up'), kind = (L) => L.map((s) => (s.m !== undefined ? 'm' : s.a ? 'a' : 'b')).join('');
+  if (kind(d) !== 'aammmmmbbb' || kind(u) !== 'bbmmmmaa') return { ok: false, detail: kind(d) + ' / ' + kind(u) };
+  const md = d.filter((s) => s.m !== undefined).map((s) => s.m), mu = u.filter((s) => s.m !== undefined).map((s) => s.m);
+  if (!md.every((v, i) => v > 0 && v < 1 && (!i || v > md[i - 1])) || !mu.every((v, i) => v > 0 && v < 1 && (!i || v < mu[i - 1]))) return { ok: false, detail: '中間格的 t 沒有一路往同一邊走 ' + md + ' / ' + mu };
+  return { ok: ND === 10 && NU === 8 && ART.turnMs === 80, detail: [ND, NU, ART.turnMs].join(',') };
+};
+T['過場的眼睛只閉一次、張一次:往下從預備第二格閉到著地,回彈才張開;往上從第一格閉到中間格結束,站起來才張開'] = () => {
+  const shut = (s) => (s.m !== undefined ? true : s.b ? s.b.eyes === 'blink' : s.a.eyes === 'blink');
+  const d = ART.turnSteps('down').map(shut), u = ART.turnSteps('up').map(shut), flips = (L) => L.filter((v, i) => i && v !== L[i - 1]).length;
+  // 往下:張(走路)→ 張、閉 … 閉、張、張;往上:張(餓扁)→ 閉 … 閉、張、張
+  return { ok: !d[0] && d[1] && flips(d) === 2 && u[0] && flips(u) === 1 && !u[u.length - 1], detail: JSON.stringify([d, u]) };
+};
+T['過場每一格都是用筆重畫的:有墨線、不貼圖、不改透明度;畫兩次一樣;點都在畫布裡;只用墨黑、黃、純白(64~300 各種大小、從走路或待機)'] = () => {
+  const bad = [];
+  for (const dir of ['down', 'up']) for (let k = 0; k < ART.turnCount(dir); k++) for (const size of TURN_SIZES) for (const pose of ['walk', 'idle']) {
+    const o = { size, pose, k: pose === 'walk' ? (k * 3) % 8 : undefined }, log = turnLog(ART, dir, k, o), tag = [dir, k, size, pose].join(' ');
+    if (log.filter((l) => l === 'stroke()').length < 12) bad.push(tag + ' 墨線太少');
+    if (log.some((l) => /^(drawImage|scale|setTransform)\(|^globalAlpha=/.test(l))) bad.push(tag + ' 有貼圖、縮放或透明度');
+    if (!eq(log, turnLog(ART, dir, k, o))) bad.push(tag + ' 畫兩次不一樣');
+    if (log.some((l) => /NaN|Infinity/.test(l))) bad.push(tag + ' 有算不出來的數字');
+    const out = points(log).filter(([x, y]) => x < 0 || x > 300 || y < 0 || y > 280);
+    if (out.length) bad.push(tag + ' 出畫布 ' + JSON.stringify(out[0].map((v) => Math.round(v))));
+    const colors = new Set(log.filter((l) => /^(fillStyle|strokeStyle)=/.test(l)).map((l) => l.split('=')[1].toLowerCase()));
+    if (![...colors].every((c) => ['#151515', '#ffe100', '#ffffff'].includes(c))) bad.push(tag + ' 顏色 ' + [...colors]);
+  }
+  return { ok: !bad.length, detail: bad.slice(0, 6).join(';') };
+};
+T['中間格真的在兩張關鍵格之間:t=0 是站著的位置、t=1 是攤平的位置;頭頂、嘴尖一路往下,嘴尖一路往臉這邊移,身體一路變矮'] = () => {
+  const G = (t) => ART.turnGeom(t, 'walk'), box = (L) => { const xs = L.map((p) => p[0]), ys = L.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const near = (p, q, tol) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol;
+  const g0 = G(0), g1 = G(1), b0 = box(g0.ring), b1 = box(g1.ring), bad = [];
+  // A:走路時整隻往右挪 12.5、身體往下放 3.5;B:hungry 第 0 格(身體 61~239、121.5~244.5;嘴尖 105.2,246.9;上嘴接臉 130.7,186.7)
+  if (!near(g0.top[0], [14 + 12.5, 111.7 + 3.5], 1) || !near(g0.rim[0], [10.5 + 12.5, 112.6 + 3.5], 1) || Math.abs(b0[1] - 64) > 1.5 || Math.abs(b0[2] - (254 + 12.5)) > 2) bad.push('t=0 不是站著的位置 ' + JSON.stringify([g0.top[0], b0].map((v) => v.map(Math.round))));
+  if (!near(g1.top[0], [105.2, 246.9], 1) || !near(g1.top[g1.top.length - 1], [130.7, 186.7], 1) || !near(g1.rim[0], [108.3, 235.7], 1)) bad.push('t=1 嘴不在攤平的位置');
+  if (Math.abs(b1[0] - 61) > 2 || Math.abs(b1[2] - 239) > 2 || Math.abs(b1[1] - 121.5) > 2 || Math.abs(b1[3] - 244.5) > 2) bad.push('t=1 身體不是攤平的大小 ' + b1.map(Math.round));
+  // 兩邊翅膀:t=0 另一邊那隻整個藏在身體裡(看不到),t=1 兩邊都在攤平的位置
+  if (!g0.wingL.every(([x, y]) => x > b0[0] + 8 && x < b0[2] - 8 && y > b0[1] + 8 && y < b0[3] - 8)) bad.push('t=0 另一邊的翅膀沒有藏在身體裡');
+  if (Math.abs(Math.min(...g1.wingL.map((p) => p[0])) - 15) > 1.5 || Math.abs(Math.max(...g1.wing.map((p) => p[0])) - 281) > 1.5) bad.push('t=1 翅膀不在攤平的位置');
+  let prev = null;
+  for (let i = 0; i <= 20; i++) {
+    const g = G(i / 20), b = box(g.ring), cur = { top: b[1], h: b[3] - b[1], tipY: g.rim[0][1], tipX: g.rim[0][0] };
+    if (prev && (cur.top < prev.top - 1e-6 || cur.h > prev.h + 1e-6 || cur.tipY < prev.tipY - 1e-6 || cur.tipX < prev.tipX - 1e-6)) bad.push('t=' + i / 20 + ' 往回走了 ' + JSON.stringify(cur));
+    prev = cur;
+  }
+  return { ok: !bad.length, detail: bad.slice(0, 4).join(';') };
+};
+T['先轉過來、再沉下去:t 0.25 以前嘴尖只橫著移(高度不變);t 0.5 以前腳還踩著、嘴尖離地 80 以上(不會是側面坐在地上、頭垂到地);上嘴途中只會比站著時短;嘴尖走弧線'] = () => {
+  const G = (t) => ART.turnGeom(t, 'walk'), bad = [], len = (g) => Math.hypot(g.top[0][0] - g.top[g.top.length - 1][0], g.top[0][1] - g.top[g.top.length - 1][1]);
+  const g0 = G(0), g25 = G(0.25), g1 = G(1);
+  if (Math.abs(g25.rim[0][1] - g0.rim[0][1]) > 0.5 || !(g25.rim[0][0] - g0.rim[0][0] >= 30)) bad.push('t=0.25 嘴尖不是只橫著移 ' + g25.rim[0].map(Math.round));
+  for (let i = 0; i <= 10; i++) { const g = G(i / 20); if (g.uL !== 0 || 258 - g.rim[0][1] < 80) bad.push('t=' + i / 20 + ' 腳已經在收,或嘴尖快到地上'); }
+  if (!(G(0.9).uL === 1 && G(0.9).uDrop === 1)) bad.push('t=0.9 腳或嘴袋還沒到位');
+  const L0 = len(g0), L1 = len(g1);
+  for (let i = 1; i < 20; i++) { const L = len(G(i / 20)); if (L > L0 + 0.5) bad.push('t=' + i / 20 + ' 上嘴比站著時長 ' + L.toFixed(0)); }
+  if (!(len(G(0.5)) < L0 * 0.6 && L1 < L0)) bad.push('上嘴沒有先變短 ' + [L0, len(G(0.5)), L1].map(Math.round));
+  // 弧線:嘴尖走到 t=0.4 時,離「A 到 B 的直線」至少 8,在直線的右上那一側(先橫後直)
+  const a = g0.rim[0], b = g1.rim[0], m = G(0.4).rim[0], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const side = ((b[0] - a[0]) * (m[1] - a[1]) - (b[1] - a[1]) * (m[0] - a[0])) / L;
+  if (!(side <= -8)) bad.push('嘴尖沒有走弧線,離直線 ' + side.toFixed(1));
+  return { ok: !bad.length, detail: bad.slice(0, 4).join(';') };
+};
+T['重的先到、輕的慢到:嘴袋 t=0.9 到地上時身體還沒沉到底、呆毛還沒攤平;掉下去每格掉的不比前一格少;站起來先快後慢'] = () => {
+  const G = (t) => ART.turnGeom(t, 'walk'), top = (t) => Math.min(...G(t).ring.map((p) => p[1])), bad = [];
+  const g9 = G(0.9), g1 = G(1);
+  if (Math.hypot(g9.rim[0][0] - g1.rim[0][0], g9.rim[0][1] - g1.rim[0][1]) > 0.5) bad.push('t=0.9 嘴袋還沒到地上');
+  if (!(top(0.9) < top(1) - 4)) bad.push('t=0.9 身體已經沉到底');
+  if (G(0.2).uT !== 0 || !(g9.uT < 1) || g1.uT !== 1) bad.push('呆毛沒有慢一拍,或最後沒攤平');
+  const md = ART.turnSteps('down').filter((s) => s.m !== undefined).map((s) => s.m), dd = [0].concat(md).map(top), gaps = dd.slice(1).map((v, i) => v - dd[i]);
+  if (!gaps.every((v, i) => v > 0 && (!i || v >= gaps[i - 1] - 0.1))) bad.push('掉下去的間距有變小 ' + gaps.map((v) => v.toFixed(1)));
+  const mu = ART.turnSteps('up').filter((s) => s.m !== undefined).map((s) => s.m), du = mu.concat([0]).map(top), gu = du.slice(1).map((v, i) => du[i] - v);
+  if (!gu.every((v) => v > 0) || !(gu[gu.length - 1] < gu[0])) bad.push('站起來沒有先快後慢 ' + gu.map((v) => v.toFixed(1)));
+  return { ok: !bad.length, detail: bad.join(';') };
+};
+T['o.bridge:走路換肚子餓播完往下那一串、肚子餓換走路播完往上那一串(80 ms 一格,每一格是新畫的一張、不縮放不淡入淡出),過場中不叫 onTick,播完才開始新姿勢'] = () => {
+  const env = makeEnv({ raf: true }), A = env.A, canvas = makeCanvas(), ticks = [], px = 84 / A.metrics.width;
+  const a = A.animate(canvas, { size: 84, pose: 'walk', bridge: true, onTick: (t) => ticks.push(t.pose + t.frame) });
+  for (let i = 0; i < 5; i++) env.intervals()[0].fn();                    // 走到第 5 格(0 是開頭那一下)
+  const want = (dir, k, o) => 'img:' + digest(['scale(' + px + ',' + px + ')'].concat(turnLog(A, dir, k, Object.assign({ size: 84 }, o))).join('\n'));
+  const n0 = painted(canvas).length, t0 = ticks.length, bad = [];
+  a.setPose('hungry');
+  if (env.intervals().length !== 1 || env.intervals()[0].ms !== 80) bad.push('過場的計時器不是 80 ms');
+  for (let k = 1; k < ND; k++) { env.clock.t += 80; env.intervals()[0].fn(); }
+  const got = painted(canvas).slice(n0), exp = Array.from({ length: ND }, (_, k) => want('down', k, { pose: 'walk', k: 5 }));
+  if (!eq(got, exp)) bad.push('往下那一串不是照走路第 5 格的腳重畫的 ' + got.length);
+  if (new Set(got).size !== ND) bad.push('往下有重複的格');
+  if (ticks.length !== t0) bad.push('過場中叫了 onTick');
+  if (canvas.log.some((l) => /^globalAlpha=/.test(l)) || canvas.log.filter((l) => /^scale\(/.test(l)).length) bad.push('主畫布上有透明度或縮放');
+  env.clock.t += 80; env.intervals()[0].fn();                             // 再一下:過場播完,開始 hungry
+  if (a.pose !== 'hungry' || env.intervals()[0].ms !== 250 || ticks[ticks.length - 1] !== 'hungry0') bad.push('播完沒有開始 hungry ' + ticks.slice(-1));
+  const n1 = painted(canvas).length;
+  a.setPose('walk');
+  for (let k = 1; k < NU; k++) { env.clock.t += 80; env.intervals()[0].fn(); }
+  if (!eq(painted(canvas).slice(n1), Array.from({ length: NU }, (_, k) => want('up', k, { pose: 'walk', k: 0 })))) bad.push('往上那一串不對');
+  env.clock.t += 80; env.intervals()[0].fn();
+  if (ticks[ticks.length - 1] !== 'walk0' || env.intervals()[0].ms !== 125) bad.push('站起來後沒有從走路第 0 格開始');
+  return { ok: !bad.length, detail: bad.join(';') };
+};
+T['o.bridge:過場中再設同一個姿勢不重來;計時器被拖慢時照時間跳格;半路折返從反方向差不多的那一格接;stop、show 會中斷;待機也有過場'] = () => {
+  const env = makeEnv({ raf: true }), A = env.A, canvas = makeCanvas(), px = 84 / A.metrics.width, bad = [];
+  const want = (dir, k, o) => 'img:' + digest(['scale(' + px + ',' + px + ')'].concat(turnLog(A, dir, k, Object.assign({ size: 84 }, o))).join('\n'));
+  const a = A.animate(canvas, { size: 84, pose: 'idle', bridge: true });
+  let n = painted(canvas).length;
+  a.setPose('hungry');
+  env.clock.t += 80; env.intervals()[0].fn();
+  a.setPose('hungry');                                                     // 再設一次:不重來
+  env.clock.t += 80; env.intervals()[0].fn();
+  if (!eq(painted(canvas).slice(n), [0, 1, 2].map((k) => want('down', k, { pose: 'idle' })))) bad.push('再設同一個姿勢時重來了,或待機的過場不對');
+  env.clock.t += 240; env.intervals()[0].fn();                             // 拖慢:一次跳到第 5 格
+  if (painted(canvas).slice(-1)[0] !== want('down', 5, { pose: 'idle' })) bad.push('拖慢時沒有跳格');
+  n = painted(canvas).length;
+  a.setPose('idle');                                                       // 折返:往下第 5 格 → 往上從對應的那一格接
+  const back = Math.round((1 - 5 / (ND - 1)) * (NU - 1));
+  if (painted(canvas).slice(n)[0] !== want('up', back, { pose: 'idle' })) bad.push('折返沒有從往上的第 ' + back + ' 格接');
+  a.stop();
+  if (env.intervals().length) bad.push('stop 後計時器還在');
+  a.setPose('hungry'); a.show(0, 0, 'hungry');
+  if (env.intervals().length) bad.push('show 後計時器還在');
+  return { ok: !bad.length, detail: bad.join(';') };
+};
+T['o.bridge:用 show 停在走路某一格之後換肚子餓,腳照那一格踩、不會出錯(待機播到第 9 格再 show 走路也一樣)'] = () => {
+  const env = makeEnv({ raf: true }), A = env.A, canvas = makeCanvas(), px = 84 / A.metrics.width, bad = [];
+  const want = (dir, k, o) => 'img:' + digest(['scale(' + px + ',' + px + ')'].concat(turnLog(A, dir, k, Object.assign({ size: 84 }, o))).join('\n'));
+  const a = A.animate(canvas, { size: 84, pose: 'idle', bridge: true });
+  for (let i = 0; i < 30; i++) env.intervals()[0].fn();                    // 待機播一陣子(格的編號會超過走路的 8 格)
+  a.show(6, 0, 'walk');
+  const n = painted(canvas).length;
+  try { a.setPose('hungry'); } catch (e) { return { ok: false, detail: '丟例外 ' + e.message }; }
+  if (painted(canvas).slice(n)[0] !== want('down', 0, { pose: 'walk', k: 6 })) bad.push('腳不是照 show 的那一格踩');
+  return { ok: !bad.length, detail: bad.join(';') };
+};
+T['沒給 o.bridge 時跟以前一樣淡入淡出;減少動態、吃東西換肚子餓都不播過場'] = () => {
+  const bad = [];
+  { const env = makeEnv({ raf: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'walk' });
+    a.setPose('hungry'); env.flush(50);
+    if (env.intervals()[0].ms !== 250 || !c.log.some((l) => /^globalAlpha=0\./.test(l))) bad.push('沒給 bridge 時沒有照舊淡入淡出'); }
+  { const env = makeEnv({ raf: true, reduce: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'walk', bridge: true });
+    const n = painted(c).length; a.setPose('hungry');
+    if (env.intervals().length || painted(c).length !== n + 1) bad.push('減少動態時播了過場'); }
+  { const env = makeEnv({ raf: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'eat', bridge: true });
+    a.setPose('hungry');
+    if (env.intervals()[0].ms !== 250) bad.push('吃東西換肚子餓播了過場'); }
+  return { ok: !bad.length, detail: bad.join(';') };
+};
+
 (async () => {
   let pass = 0;
   const names = Object.keys(T);

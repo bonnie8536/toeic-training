@@ -7,7 +7,10 @@
      加 --check:只比對、不寫,跟現在的檔不同就結束碼 1;只寫 --check:檢查現在的檔格式對不對
      加 --out <檔>:寫到別的地方(測試用)
    檢查:題號格式、不跟 data/bank-meta.js 與 data/retired.json 重複、自己不重複、組的小題數(P3、P4 是 3,P6 是 4,P7 是 2 到 5)、
-   P6 空格號是 1 起照順序、輸出只有允許的欄位;P1–P5 的來源可以多一欄 level(D1–D4,要跟 difficulty 對得上:D1 基礎、D2 中級、D3 與 D4 進階),有才帶進索引。錯誤訊息只寫題號與欄位名,不印題文。 */
+   P6 空格號是 1 起照順序、輸出只有允許的欄位;P1–P5 的來源可以多一欄 level(D1–D4,要跟 difficulty 對得上:D1 基礎、D2 中級、D3 與 D4 進階),有才帶進索引。錯誤訊息只寫題號與欄位名,不印題文。
+   題型欄位(課表區塊寫 tagFilter 時用,見 js/pack-core.js):P3、P4、P7 來源每一小題都有合法的 qType(代碼見 TAG_CODES)才帶 qtypes(照小題順序);
+   有帶 qtypes 或來源寫了 speakers、graphic 時,P3 帶 speakers(speakers 陣列的長度,沒有就數 dialogue[].s 不重複的人)、P3 P4 帶 graphic(來源 graphic 有沒有值)。
+   沒帶 qtypes 的課程題組,在開了題型篩選的區塊選不到:匯入題組時每小題都要寫 qType。 */
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -21,14 +24,18 @@ const FIELDS = {
   '4': ['id', 'part', 'difficulty', 'type', 'size'], '5': ['id', 'part', 'difficulty', 'category'], '6': ['id', 'part', 'types', 'size'],
   '7': ['id', 'part', 'format', 'size', 'words', 'ptypes'],
 };
-/* 可以有、可以沒有的欄位:level 是題目的級別(D1–D4,D4 是最難一級;difficulty 仍是三級),來源有才帶 */
-const OPTIONAL = { '1': ['level'], '2': ['level'], '3': ['level'], '4': ['level'], '5': ['level'] };
+/* 可以有、可以沒有的欄位:level 是題目的級別(D1–D4,D4 是最難一級;difficulty 仍是三級),來源有才帶;題型欄位見檔頭。
+   哪些 Part 能帶 level 看 LEVEL_PARTS(OPTIONAL 只列選填欄位) */
+const OPTIONAL = { '1': ['level'], '2': ['level'], '3': ['level', 'qtypes', 'speakers', 'graphic'], '4': ['level', 'qtypes', 'graphic'], '5': ['level'], '7': ['qtypes'] };
+const LEVEL_PARTS = ['1', '2', '3', '4', '5'];
+const LIS_CODES = ['gist', 'speaker_place', 'detail', 'inference', 'problem', 'request', 'next', 'intent', 'graphic'];
+const TAG_CODES = { '3': LIS_CODES, '4': LIS_CODES, '7': ['gist', 'detail', 'indicated', 'not', 'inference', 'synonym', 'intent', 'insertion'] };
 const LEVEL_RE = /^D[1-4]$/;
 const LEVEL_DIFF = { D1: '基礎', D2: '中級', D3: '進階', D4: '進階' };
 /* level 的問題(沒有 level 回空陣列) */
 function levelProblems(part, x) {
   if (!('level' in x)) return [];
-  if (!OPTIONAL[part]) return ['level'];
+  if (LEVEL_PARTS.indexOf(part) < 0) return ['level'];
   if (typeof x.level !== 'string' || !LEVEL_RE.test(x.level)) return ['level'];
   return LEVEL_DIFF[x.level] === x.difficulty ? [] : ['level 跟 difficulty 不一致'];
 }
@@ -41,7 +48,20 @@ const flat = (v) => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(flat).
   : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => ['t', 'header', 'time'].indexOf(k) < 0).map(([, x]) => flat(x)).join(' ') : '');
 function rowOf(x) {
   const row = rowBase(x);
-  return OPTIONAL[row.part] && typeof x.level === 'string' ? Object.assign(row, { level: x.level }) : row;
+  if (LEVEL_PARTS.indexOf(row.part) > -1 && typeof x.level === 'string') row.level = x.level;
+  return Object.assign(row, tagsOf(row.part, x));
+}
+/* 題型欄位(見檔頭) */
+function tagsOf(part, x) {
+  const codes = TAG_CODES[part];
+  if (!codes || !Array.isArray(x.questions)) return {};
+  const qs = x.questions.map((q) => q && q.qType);
+  const tagged = qs.length > 0 && qs.every((t) => typeof t === 'string' && codes.indexOf(t) > -1);
+  const out = tagged ? { qtypes: qs } : {};
+  const extra = tagged || 'speakers' in x || 'graphic' in x;
+  if (part === '3' && extra) out.speakers = Array.isArray(x.speakers) ? x.speakers.length : new Set((x.dialogue || []).map((d) => d && d.s)).size;
+  if (part !== '7' && extra) out.graphic = !!x.graphic;
+  return out;
 }
 function rowBase(x) {
   const part = x.id.charAt(1);
@@ -81,7 +101,10 @@ function rowProblems(r) {
   const allow = need.concat(OPTIONAL[r.part] || []);
   Object.keys(r).forEach((k) => { if (allow.indexOf(k) < 0) out.push('多了欄位 ' + k); });
   need.forEach((k) => { if (!(k in r)) out.push('少了欄位 ' + k); });
-  if (OPTIONAL[r.part]) levelProblems(r.part, r).forEach((p) => out.push(p));
+  if (LEVEL_PARTS.indexOf(r.part) > -1) levelProblems(r.part, r).forEach((p) => out.push(p));
+  if ('qtypes' in r && (!Array.isArray(r.qtypes) || r.qtypes.length !== r.size || r.qtypes.some((t) => (TAG_CODES[r.part] || []).indexOf(t) < 0))) out.push('qtypes');
+  if ('speakers' in r && !(Number.isInteger(r.speakers) && r.speakers >= 1 && r.speakers <= 3)) out.push('speakers');
+  if ('graphic' in r && typeof r.graphic !== 'boolean') out.push('graphic');
   ['difficulty', 'category', 'type', 'format'].forEach((k) => { if (k in r && (typeof r[k] !== 'string' || !CODE.test(r[k]))) out.push(k); });
   ['types', 'ptypes'].forEach((k) => { if (k in r && (!Array.isArray(r[k]) || r[k].some((v) => typeof v !== 'string' || !CODE.test(v)))) out.push(k); });
   ['size', 'words'].forEach((k) => { if (k in r && !Number.isInteger(r[k])) out.push(k); });
@@ -161,7 +184,7 @@ function loadSources(list) {
   return items;
 }
 
-module.exports = { rowOf, build, render, readFile, loadSources, usedIds, rowProblems, FIELDS, OPTIONAL };
+module.exports = { rowOf, build, render, readFile, loadSources, usedIds, rowProblems, FIELDS, OPTIONAL, LEVEL_PARTS, TAG_CODES };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

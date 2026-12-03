@@ -4,7 +4,8 @@
    課程題的索引沒有任何一筆時,每個函式的結果跟只有靜態題庫時一模一樣。
    window.BANK = {
      meta(part)  → 索引陣列(Part 1 到 7;同一個 Part 先是題庫原順序,再來課程題,課程題帶 db: true)。每筆 { id, part, difficulty, category,
-                   type, types, size, format, words, canYou }(課程題的 P7 另有 ptypes),只有該 Part 有的欄位(見 tools/bank_meta.py);
+                   type, types, size, format, words, canYou, qtypes, speakers, graphic, ptypes },只有該 Part 有的欄位(見 tools/bank_meta.py;
+                   qtypes 是 P3、P4、P7 各小題的題型,判不出是 null;speakers 是 P3 人數;graphic 是 P3、P4 有沒有圖表;ptypes 是 P7 各篇文章類型);
                    part('1'–'7')有給就只回那個 Part。回傳的陣列與每筆都凍結。
                    有載 js/bank-db.js 或 js/bank-config.js、卻沒載到 data/bank-meta-db.js 時失敗(不當成沒有課程題)
      get(ids, opt) → 題目陣列,跟 ids 同順序、同長度:P1、P2、P5 是那一題,P3、P4、P6、P7 是整組;題庫裡沒有的 id(例如已淘汰)那一格是 null。
@@ -25,11 +26,13 @@
   const RECORD_KEY = { '1': 'listen_p1', '2': 'listen_p2', '3': 'listen_p3', '4': 'listen_p4', '5': 'drill_p5', '6': 'drill_p6', '7': 'drill_p7' };
   const KEY = p => RECORD_KEY[p];
   const ID_PART = /^(?:l([1-4])|p([5-7]))-/;   // 聽力 l1-、閱讀 p5- 開頭
-  /* where 的欄位:陣列是「任一符合」;P6 的 type 看各小題(有一題的題型符合就算)。
+  /* where 的欄位:陣列是「任一符合」;P6 的 type 看各小題(有一題的題型符合就算);qtypes、ptypes 也看各小題(各篇),有一個在 want 裡就算,null 不算。
      level 是題目的級別(D1–D4):課程題有 level 欄位就用它,沒有(含題庫題)照難度換(基礎 D1、中級 D2、進階 D3) */
   const WHERE = {
     difficulty: 'list', category: 'list', type: 'list', format: 'list', size: 'list', maxWords: 'number', canYou: 'boolean', level: 'list',
+    qtypes: 'list', speakers: 'list', graphic: 'boolean', ptypes: 'list',
   };
+  const ROW_LISTS = { qtypes: true, ptypes: true };
   const LEVEL_OF = { 基礎: 'D1', 中級: 'D2', 進階: 'D3' };
   const ORDERS = ['fresh', 'random', 'listed'];
 
@@ -48,7 +51,7 @@
 
   const FULL_ID = /^(l[1-4]|p[5-7])-[a-z0-9][a-z0-9_-]{0,46}$/;   // 雲端題庫的題號格式
   const freezeRow = (r, extra) => Object.freeze(Object.assign({}, r, r.types ? { types: Object.freeze(r.types.slice()) } : {},
-    r.ptypes ? { ptypes: Object.freeze(r.ptypes.slice()) } : {}, extra || {}));
+    r.ptypes ? { ptypes: Object.freeze(r.ptypes.slice()) } : {}, r.qtypes ? { qtypes: Object.freeze(r.qtypes.slice()) } : {}, extra || {}));
   /* 這一頁要用課程題(載了取題程式或設定):索引一定要在 */
   const wantDb = () => !!(window.BANK_DB || window.BANK_CONFIG);
 
@@ -183,8 +186,9 @@
      spec = {
        part:    '1'–'7'(必填)
        n:       要幾個(P1、P2、P5 是題,其他是組),0 以上的整數(必填)
-       where:   { difficulty: [], category: [], type: [], format: [], size: [], maxWords: 225, canYou: false, level: [] }(選填,見 WHERE)
-                沒有該欄位的題不符合那個條件(例如 P6、P7 沒有 difficulty)
+       where:   { difficulty: [], category: [], type: [], format: [], size: [], maxWords: 225, canYou: false, level: [],
+                qtypes: [], speakers: [], graphic: true, ptypes: [] }(選填,見 WHERE)
+                沒有該欄位的題不符合那個條件(例如 P6、P7 沒有 difficulty;課程題的 P3、P4、P7 沒帶 qtypes 時,where.qtypes 選不到)
        within:  只從這些 id 裡選(選填)
        exclude: 不選這些 id(選填)
        order:   'fresh'(預設,跟練習頁一樣:沒做過的先,再來答錯過的,最後答對過的,各組內隨機)、'random'、'listed'(題庫順序)
@@ -220,7 +224,8 @@
     return Object.keys(where).every(k => {
       const want = where[k];
       if (k === 'maxWords') return typeof row.words === 'number' && row.words <= want;
-      if (k === 'canYou') return typeof row.canYou === 'boolean' && row.canYou === want;
+      if (k === 'canYou' || k === 'graphic') return typeof row[k] === 'boolean' && row[k] === want;
+      if (ROW_LISTS[k]) return Array.isArray(row[k]) && row[k].some(t => t !== null && want.indexOf(t) > -1);
       if (k === 'type' && row.types) return row.types.some(t => want.indexOf(t) > -1);
       if (k === 'level') { const lv = row.level || LEVEL_OF[row.difficulty]; return lv !== undefined && want.indexOf(lv) > -1; }
       return row[k] !== undefined && want.indexOf(row[k]) > -1;

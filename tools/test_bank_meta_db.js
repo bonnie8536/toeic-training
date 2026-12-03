@@ -28,14 +28,14 @@ function load(files) {
 }
 const T = {};
 
-T['用現有題庫跑同一套算法,每一筆跟 data/bank-meta.js 一樣(P7 多 ptypes),輸出格式也一樣'] = () => {
+T['用現有題庫跑同一套算法,每一筆跟 data/bank-meta.js 一樣(題庫題的題型欄位是題幹規則判的,課程題要來源帶,所以不比),輸出格式也一樣'] = () => {
   const c = load(['data/part5.js', 'data/part6.js', 'data/part7.js', 'data/listening.js', 'data/bank-meta.js']);
   const L = c.TOEIC.listening;
   const all = [].concat(L.p1, L.p2, L.p3, L.p4, c.TOEIC.part5, c.TOEIC.part6, c.TOEIC.part7);
   const rows = all.map(M.rowOf);
-  const strip = rows.map((r) => { const o = Object.assign({}, r); delete o.ptypes; return o; });
-  const same = J(strip) === J(c.BANK_META.items);
-  const text = M.render(strip).replace('window.BANK_META_DB = ', 'window.BANK_META = ');
+  const meta = c.BANK_META.items.map((r) => { const o = Object.assign({}, r); delete o.qtypes; delete o.speakers; delete o.graphic; return o; });
+  const same = J(rows) === J(meta);
+  const text = M.render(c.BANK_META.items).replace('window.BANK_META_DB = ', 'window.BANK_META = ');
   const fmt = text === read('data/bank-meta.js').replace(/\r\n/g, '\n');
   const bad = rows.filter((r) => M.rowProblems(r).length);
   const pt = rows.filter((r) => r.part === '7').every((r, i) => J(r.ptypes) === J(c.TOEIC.part7[i].passages.map((p) => p.type)));
@@ -159,9 +159,51 @@ T['level:索引檔手改出不一致的 level 時 --check 不通過;OPTIONAL 有
   const bad = run('--check', '--out', out).status;
   fs.writeFileSync(out, 'window.BANK_META_DB = {"v": 1, "items": [\n{"id":"p5-zz01","part":"5","difficulty":"進階","category":"分詞","level":"' + LV(4) + '"}\n]};\n');
   const good = run('--check', '--out', out).status;
-  const opt = M.OPTIONAL && ['1', '2', '3', '4', '5'].every((p) => J(M.OPTIONAL[p]) === J(['level'])) && !M.OPTIONAL['6'] && !M.OPTIONAL['7'];
+  const opt = M.OPTIONAL && ['1', '2', '5'].every((p) => J(M.OPTIONAL[p]) === J(['level'])) && J(M.OPTIONAL['3']) === J(['level', 'qtypes', 'speakers', 'graphic'])
+    && J(M.OPTIONAL['4']) === J(['level', 'qtypes', 'graphic']) && !M.OPTIONAL['6'] && J(M.OPTIONAL['7']) === J(['qtypes'])
+    && J(M.LEVEL_PARTS) === J(['1', '2', '3', '4', '5']);
   return { ok: bad === 1 && good === 0 && !!opt, detail: J([bad, good, M.OPTIONAL]) };
 });
+
+/* 題型欄位:來源每小題都有合法 qType 才帶 qtypes;P3 帶 speakers、P3 P4 帶 graphic */
+const q3 = (types) => types.map((t) => Object.assign({ q: '測試', options: ['a', 'b', 'c', 'd'], answer: 0 }, t ? { qType: t } : {}));
+const p3 = (id, extra) => Object.assign({ id, difficulty: '中級', title: '測試', dialogue: [{ s: 'M', t: '測試' }, { s: 'W', t: '測試' }, { s: 'M2', t: '測試' }], questions: q3(['detail', 'intent', 'next']) }, extra || {});
+T['題型:P3 來源帶 qType、speakers、graphic 時收進索引;每小題都有合法 qType 才帶 qtypes'] = () => {
+  const items = [
+    p3('l3-zz61'),
+    p3('l3-zz62', { speakers: ['M', 'W'], graphic: { kind: 'table' }, questions: q3(['graphic', 'detail', 'detail']) }),
+    p3('l3-zz63', { questions: q3(['detail', null, 'next']) }),
+    { id: 'l4-zz64', difficulty: '中級', type: '廣告', speaker: 'M', talk: '測試', questions: q3(['gist', 'detail', 'next']) },
+    { id: 'p7-zz65', format: 'single', passages: [{ type: 'text message chain', content: '測試 測試' }], questions: q3(['detail', 'intent']) },
+  ];
+  const r = M.build(items, M.usedIds(REPO));
+  const by = new Map(r.rows.map((x) => [x.id, x]));
+  const a = by.get('l3-zz61'), b = by.get('l3-zz62'), c = by.get('l3-zz63'), d = by.get('l4-zz64'), e = by.get('p7-zz65');
+  const ok = !r.errors.length && J(a.qtypes) === J(['detail', 'intent', 'next']) && a.speakers === 3 && a.graphic === false
+    && J(b.qtypes) === J(['graphic', 'detail', 'detail']) && b.speakers === 2 && b.graphic === true
+    && !('qtypes' in c) && !('speakers' in c) && !('graphic' in c)
+    && J(d.qtypes) === J(['gist', 'detail', 'next']) && d.graphic === false && !('speakers' in d)
+    && J(e.qtypes) === J(['detail', 'intent']) && !('speakers' in e) && !('graphic' in e);
+  const back = tmp((dd) => { const f = path.join(dd, 'm.js'); fs.writeFileSync(f, M.render(r.rows)); return M.readFile(f).errors; });
+  return { ok: ok && !back.length, detail: J({ errors: r.errors, back, rows: r.rows }) };
+};
+T['題型:索引列的 qtypes 不在代碼表、長度不對、speakers 不是 1–3、graphic 不是布林都算錯;P7 不能有 speakers'] = () => {
+  const base3 = { id: 'l3-zz71', part: '3', difficulty: '中級', size: 3 };
+  const bad = [
+    Object.assign({}, base3, { qtypes: ['detail', 'what', 'next'] }),
+    Object.assign({}, base3, { qtypes: ['detail', 'next'] }),
+    Object.assign({}, base3, { speakers: 4 }),
+    Object.assign({}, base3, { graphic: 'no' }),
+    { id: 'p7-zz72', part: '7', format: 'single', size: 2, words: 10, ptypes: ['email'], qtypes: ['detail', 'graphic'] },
+    { id: 'p7-zz73', part: '7', format: 'single', size: 2, words: 10, ptypes: ['email'], speakers: 2 },
+  ].map((x) => M.rowProblems(x));
+  const good = M.rowProblems(Object.assign({}, base3, { qtypes: ['detail', 'intent', 'next'], speakers: 3, graphic: true }));
+  return { ok: bad.every((x) => x.length > 0) && !good.length, detail: J({ bad, good }) };
+};
+T['level:P7 來源帶 level 跟原本一樣不能放進索引(加了 P7 的選填欄位也不收 level)'] = () => {
+  const r = M.build([{ id: 'p7-zz66', format: 'single', level: 'D3', passages: [{ type: 'email', content: '測試' }], questions: q3(['detail', 'detail']) }], M.usedIds(REPO));
+  return { ok: r.errors.length === 1 && /^p7-zz66:.*level/.test(r.errors[0]) && !r.rows.length, detail: J(r) };
+};
 
 (() => {
   let pass = 0;

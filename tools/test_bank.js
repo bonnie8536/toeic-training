@@ -51,12 +51,15 @@ function expected(part, x) {
   const base = { id: x.id, part };
   if (part === '1') return Object.assign(base, { difficulty: x.difficulty });
   if (part === '2') return Object.assign(base, { difficulty: x.difficulty, category: x.category, canYou: /^(can|could) you\b/i.test(x.question.trim()) });
-  if (part === '3') return Object.assign(base, { difficulty: x.difficulty, size: x.questions.length });
-  if (part === '4') return Object.assign(base, { difficulty: x.difficulty, type: x.type, size: x.questions.length });
+  if (part === '3') return Object.assign(base, { difficulty: x.difficulty, size: x.questions.length, speakers: new Set(x.dialogue.map((d) => d.s)).size, graphic: !!x.graphic });
+  if (part === '4') return Object.assign(base, { difficulty: x.difficulty, type: x.type, size: x.questions.length, graphic: !!x.graphic });
   if (part === '5') return Object.assign(base, { difficulty: x.difficulty, category: x.category });
   if (part === '6') return Object.assign(base, { types: x.questions.map((q) => q.type), size: x.questions.length });
-  return Object.assign(base, { format: x.format, size: x.questions.length, words: x.passages.reduce((a, p) => a + words(p.content || flat(p.blocks || [])), 0) });
+  return Object.assign(base, { format: x.format, size: x.questions.length, words: x.passages.reduce((a, p) => a + words(p.content || flat(p.blocks || [])), 0),
+    ptypes: x.passages.map((p) => p.type) });
 }
+/* 題型 qtypes 是題幹規則判的,在 tools/test_bank_tags.js 逐項驗;這裡比其他欄位 */
+const noQtypes = (r) => { const o = Object.assign({}, r); delete o.qtypes; return o; };
 
 /* 固定種子的亂數 */
 function rng(seed) {
@@ -73,12 +76,12 @@ T_['B1 data/bank-meta.js:window.BANK_META = {v:1, items};Part 1 到 7 依序、�
   const got = ITEMS.map((r) => r.part + ' ' + r.id);
   return { ok: BASE.BANK_META.v === 1 && J(got) === J(want) && new Set(ITEMS.map((r) => r.id)).size === ITEMS.length, detail: got.length + ' / ' + want.length };
 };
-T_['B2 每筆的欄位跟題庫算出來的一樣(難度、分類、P4 類型、P6 各小題題型、組大小、P7 格式與字數、P2 Can you 開頭),沒有別的欄位'] = () => {
+T_['B2 每筆的欄位跟題庫算出來的一樣(難度、分類、P4 類型、P6 各小題題型、組大小、P7 格式與字數與文章類型、P2 Can you 開頭、P3 人數、P3 P4 圖表),沒有別的欄位(題型另驗)'] = () => {
   const bad = [];
   ITEMS.forEach((r, i) => {
     const x = LISTS[r.part] && LISTS[r.part].find((y) => y.id === r.id);
     if (!x) { bad.push(r.id + ' 不在題庫'); return; }
-    if (J(r) !== J(expected(r.part, x))) bad.push(i + ' ' + J(r) + ' ≠ ' + J(expected(r.part, x)));
+    if (J(noQtypes(r)) !== J(expected(r.part, x))) bad.push(i + ' ' + J(r) + ' ≠ ' + J(expected(r.part, x)));
   });
   return { ok: !bad.length, detail: bad.slice(0, 3).join(' | ') || ITEMS.length + ' 筆' };
 };
@@ -92,7 +95,7 @@ T_['B3 索引不放題文:題目、選項、詳解、翻譯、對話稿、文章
   };
   Object.values(LISTS).forEach((list) => list.forEach((x) => walk(x, '')));
   const keys = new Set(ITEMS.flatMap((r) => Object.keys(r)));
-  const allowed = ['id', 'part', 'difficulty', 'category', 'type', 'types', 'size', 'format', 'words', 'canYou'];
+  const allowed = ['id', 'part', 'difficulty', 'category', 'type', 'types', 'size', 'format', 'words', 'canYou', 'qtypes', 'speakers', 'graphic', 'ptypes'];
   const extra = [...keys].filter((k) => allowed.indexOf(k) < 0);
   const long = ITEMS.filter((r) => ['difficulty', 'category', 'type', 'format'].some((k) => typeof r[k] === 'string' && r[k].length > 12));
   return { ok: !leak.length && !extra.length && !long.length, detail: J({ leak: leak.slice(0, 3), extra, long: long.length }) };

@@ -244,6 +244,17 @@ T['T15 課程題 P3 列有 qtypes 的選得到、沒有的選不到(假索引)']
   assert.deepStrictEqual(s.ids, ['l3-zz91']);
   return 'ok';
 };
+T['T16 題型條件換算放在 js/pack-util.js(課程引擎沿用同一份),js/pack-core.js 不超過 800 行'] = () => {
+  const U = C0.PACK_UTIL;
+  assert.strictEqual(typeof U.bankWhereOf, 'function');
+  assert.strictEqual(P.bankWhereOf, U.bankWhereOf);
+  assert.strictEqual(P.TAG_CODES, U.TAG_CODES);
+  assert.strictEqual(P.GENRE_PTYPES, U.GENRE_PTYPES);
+  assert.strictEqual(P.LEGACY_OK, U.LEGACY_OK);
+  const lines = read('js/pack-core.js').split('\n').length;
+  assert.ok(lines <= 800, 'js/pack-core.js ' + lines + ' 行');
+  return lines + ' 行';
+};
 
 (async () => {
   let pass = 0;

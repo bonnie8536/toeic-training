@@ -413,12 +413,12 @@ function texts(obj, at) {
   }, []);
 }
 const BUTTONS = ['home.start', 'home.resume', 'home.daily', 'home.retry', 'home.setWeekly', 'weekly.later', 's8.first', 's8.start', 's8.resume', 'empty.setLevels', 'empty.retry', 'empty.reload', 'empty.home', 'empty.back',
-  'empty.goTo', 'empty.daily', 'lesson.start', 'lesson.resume', 'lesson.skipSeg', 'lesson.skipOk', 'lesson.cancel', 'tip.next', 'words.start', 'words.next', 'words.done', 'bridge.start',
+  'empty.goTo', 'empty.daily', 'empty.admin', 'lesson.start', 'lesson.resume', 'lesson.skipSeg', 'lesson.skipOk', 'lesson.cancel', 'tip.next', 'words.start', 'words.next', 'words.done', 'bridge.start',
   'block.next', 'grammar.next', 'test.start', 'test.next', 'test.submit', 'test.keepGoing', 'test.play', 'pretest.next', 'testReview.next', 'checkpoint.start', 'wrapup.next'];
 const FIXED = ['home.start', 'home.resume', 's8.first', 's8.start', 's8.resume', 'empty.goTo', 'test.play'];
 const VERBS = ['開始', '繼續', '重試', '設定', '重新', '回', '前往', '略過', '取消', '下一', '完成', '交卷', '每日', '之後'];
 const NOTES = ['test.oncePlay', 'test.noBack', 'bridge.note', 'checkpoint.note', 'checkpoint.soloNote', 'lesson.skipBody', 'test.blankBody', 'pretest.note', 'testReview.note'];
-const EMPTY_TITLES = ['empty.off', 'empty.unknown', 'empty.noLevels', 'empty.failed', 'empty.itemsFailed', 'empty.badData', 'empty.notFound', 'empty.locked', 'empty.limit', 'empty.notLive', 'home.notLive'];
+const EMPTY_TITLES = ['empty.off', 'empty.teacher', 'empty.unknown', 'empty.noLevels', 'empty.failed', 'empty.itemsFailed', 'empty.badData', 'empty.notFound', 'empty.locked', 'empty.limit', 'empty.notLive', 'home.notLive'];
 const BANNED = /\u4fdd\u8b49|\u4e00\u5b9a|\u63d0\u5206|\u885d\u5230|\u9032\u6b65|\u547d\u4e2d|\u5b98\u65b9\u984c|\u771f\u984c|\u8003\u53e4\u984c|\u9810\u4f30|\u5206\u6578/;
 T['TEXT:全部字串全形標點、沒有驚嘆號破折號括號補充與句號、12 字以內不用逗號;按鈕 2–5 字動詞開頭;說明 18 字內;空狀態標題 10 字內;不承諾分數;前測改字'] = () => {
   const all = texts(C.TEXT);

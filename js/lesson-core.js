@@ -68,7 +68,7 @@
     s8: { first: '開始第 1 堂', start: (n) => '開始' + lessonNo(n), resume: (n) => '繼續' + lessonNo(n) },
     list: { h1: '課程', done: doneOf, label: '24 堂', complete: '完成', segs: segsOf, todo: '未開始', closed: '未開放', optional: '課後練習' },
     empty: {
-      off: '課程尚未開放', unknown: '讀不到班級資料', noLevels: '還沒設定起始程度', setLevels: '設定程度',
+      off: '課程尚未開放', teacher: '課程限學生使用', admin: '前往後台', unknown: '讀不到班級資料', noLevels: '還沒設定起始程度', setLevels: '設定程度',
       failed: '載入失敗', retry: '重試', itemsFailed: '題目載入失敗', reload: '重新整理', badData: '課程資料有誤', home: '回首頁',
       notFound: '找不到這一堂', back: '回課程', locked: (m) => '先完成' + lessonNo(m), goTo: (m) => '前往' + lessonNo(m),
       limit: (n) => lessonNo(n) + '明天開放', notLive: (n) => lessonNo(n) + '尚未開放', daily: '每日練習',

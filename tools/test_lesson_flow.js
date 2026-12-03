@@ -277,12 +277,17 @@ T['開頁 3:班級還在查 → 一行「載入中…」(role=status),不搶焦�
   const p = await page({ kit: { membership: 'hang' } });
   eq([p.text('.lsn-loading'), p.$('.lsn-loading').getAttribute('role'), p.active()], ['載入中…', 'status', null]);
 };
-T['開頁 4:開關關著、不在試行班、老師 → 課程尚未開放＋實色每日練習'] = async () => {
-  for (const kit of [{ ui: 'off' }, { pilot: [] }, { teacher: true }, { membership: { ok: true, classes: [{ id: 'other' }] } }]) {
+T['開頁 4:開關關著、不在試行班 → 課程尚未開放＋實色每日練習'] = async () => {
+  for (const kit of [{ ui: 'off' }, { pilot: [] }, { membership: { ok: true, classes: [{ id: 'other' }] } }]) {
     const p = await page({ kit });
     const go = p.$('.ui-empty-go');
     eq([p.emptyText(), go.textContent, go.getAttribute('href'), go.className.indexOf('primary') > -1, p.h1.textContent], ['課程尚未開放', '每日練習', 'daily.html', true, '第 3 堂']);
   }
+};
+T['開頁 4b:老師 → 課程限學生使用＋實色前往後台(admin.html)'] = async () => {
+  const p = await page({ kit: { teacher: true } });
+  const go = p.$('.ui-empty-go');
+  eq([p.emptyText(), go.textContent, go.getAttribute('href'), go.className.indexOf('primary') > -1, p.$$('.ui-empty-go').length], ['課程限學生使用', '前往後台', 'admin.html', true, 1]);
 };
 T['開頁 5:查不到班級 → 讀不到班級資料＋重試＋每日練習;按重試再查一次,焦點到空狀態的字'] = async () => {
   const p = await page({ kit: { membership: { ok: false } } });

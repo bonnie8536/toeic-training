@@ -82,6 +82,7 @@
     if (p.state === 'guest') { drawn = ''; root.replaceChildren(); return; }   // 登入卡由 js/profile.js 出(body 帶 data-require-profile)
     if (p.state === 'checking') return;                                     // 正要灌雲端資料重載
     if (p.state === 'unknown') { empty(T.empty.unknown, retry(), [daily(false)], focus); return; }
+    if (p.state === 'teacher') { empty(T.empty.teacher, { label: T.empty.admin, href: 'admin.html', primary: true }, null, focus); return; }
     if (p.state !== 'pilot') { empty(T.empty.off, daily(true), null, focus); return; }
     if (!LESSON_DATA.levels()) { empty(T.empty.noLevels, { label: T.empty.setLevels, href: 'start.html' }, null, focus); return; }
     const W = window.LESSON_WEEK;

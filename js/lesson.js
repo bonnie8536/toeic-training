@@ -168,6 +168,7 @@
     if (p.state === 'checking') return;
     if (p.state === 'guest') { host().replaceChildren(); return; }   // 登入卡由 js/profile.js 畫
     if (p.state === 'unknown') return empty('unknown', focus, { retry: () => open(true).catch(fail) });
+    if (p.state === 'teacher') return empty('teacher', focus);
     if (p.state !== 'pilot') return empty('off', focus);
     S.classId = p.classId;
     await D.anchorSync();   // 換裝置時先合併第 1 堂,再決定上課的級別(進階課程開著才讀雲端)

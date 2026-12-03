@@ -478,13 +478,13 @@ T['課程總覽:沒開始的那一堂寫「未開始」(空心點);明天開放�
   eq([go.textContent, go.getAttribute('href'), go.className, lim.root.querySelectorAll('.primary').length], ['每日練習', 'daily.html', 'btn primary lsn-home-go', 1]);
   eq([rows(lim)[2].tag, rows(lim)[2].cur, rows(lim)[2].text.slice(-3)], ['DIV', 'step', '未開放']);
 };
-T['課程總覽的空狀態:沒加入試行班與老師「課程尚未開放」＋實色「每日練習」;查不到「讀不到班級資料」＋「重試」＋連結;沒有 levels;讀不到學習包'] = async () => {
+T['課程總覽的空狀態:沒加入試行班「課程尚未開放」＋實色「每日練習」;老師「課程限學生使用」＋實色「前往後台」;查不到「讀不到班級資料」＋「重試」＋連結;沒有 levels;讀不到學習包'] = async () => {
   const lv = Object.assign(SEED_DONE(), { levels: LV_EE });
   const view = (e) => [textOf(e.root, '.ui-empty-text'), e.root.querySelectorAll('.ui-empty-go').map((x) => [x.textContent, x.className, x.getAttribute('href')]),
     e.root.querySelectorAll('.ui-empty-link').map((x) => x.textContent), e.empties[e.empties.length - 1].pose];
   const offE = ['課程尚未開放', [['每日練習', 'btn ui-empty-go primary', 'daily.html']], [], 'sleep'];
   eq(view(await open({ page: 'lessons', seed: lv, membership: { ok: true, classes: [{ id: 'class-b' }] } })), offE);
-  eq(view(await open({ page: 'lessons', seed: lv, teacher: true })), offE);
+  eq(view(await open({ page: 'lessons', seed: lv, teacher: true })), ['課程限學生使用', [['前往後台', 'btn ui-empty-go primary', 'admin.html']], [], 'sleep']);
   eq(view(await open({ page: 'lessons', seed: lv, ui: 'off' })), offE);
   const u = await open({ page: 'lessons', seed: lv, membership: { ok: false, classes: [] } });
   eq(view(u), ['讀不到班級資料', [['重試', 'btn ui-empty-go', null]], ['每日練習'], 'sleep']);

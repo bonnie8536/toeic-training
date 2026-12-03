@@ -279,7 +279,7 @@
   function loading() {
     return el('p', { class: 'result-note lsn-loading', role: 'status' }, [TX().home.loading]);
   }
-  /* kind:notFound、off、unknown、noLevels、failed、itemsFailed、badData、notLive、locked、limit。
+  /* kind:notFound、off、teacher(老師帳號:課程給學生上,改去教師後台)、unknown、noLevels、failed、itemsFailed、badData、notLive、locked、limit。
      extra = { no, m(先完成的堂), retry(e), reload(e) } */
   const DAILY = 'daily.html', LESSONS = 'lessons.html';
   function emptyOpt(kind, x) {
@@ -290,6 +290,7 @@
     return {
       notFound: { text: E.notFound, action: { label: E.back, href: LESSONS } },
       off: { text: E.off, action: daily },
+      teacher: { text: E.teacher, action: { label: E.admin, href: 'admin.html', primary: true } },
       unknown: { text: E.unknown, action: retry, links: [{ label: E.daily, href: DAILY }] },
       noLevels: { text: E.noLevels, action: { label: E.setLevels, href: 'start.html' } },
       failed: { text: E.failed, action: retry, links: [{ label: E.daily, href: DAILY }] },

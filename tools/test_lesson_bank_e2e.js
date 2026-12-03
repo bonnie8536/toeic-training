@@ -47,10 +47,12 @@ function makeBank(counts) {
 const FAKE = makeBank({ '1': 6, '2': 30, '5': 30 });
 const MEDIA_BASE = 'http://127.0.0.1:' + PORT + '/media/';
 const CONFIG = "window.BANK_CONFIG = Object.freeze({ mediaBase: '" + MEDIA_BASE + "', pickDb: true });";
+/* 沒設媒體位置的情境自己帶空白設定,不靠 js/bank-config.js 當下的內容 */
+const BLANK_CONFIG = "window.BANK_CONFIG = Object.freeze({ mediaBase: '', pickDb: true });";
 const ids = (p, from, n) => Array.from({ length: n }, (_, i) => PREFIX[p] + '-zz' + String(from + i).padStart(2, '0'));
 function bankCloud(o) {
   SV.bankMeta = FAKE.meta;
-  SV.bankConfig = o && o.blankMedia ? null : CONFIG;
+  SV.bankConfig = o && o.blankMedia ? BLANK_CONFIG : CONFIG;
   SV.bankDelay = 0;
   return freshCloud({ bank: Object.assign({ items: FAKE.items }, o && o.bank) });
 }

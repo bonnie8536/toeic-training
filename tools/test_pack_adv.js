@@ -19,6 +19,8 @@ const ADV = HAVE ? JSON.parse(read('data/packs/pack_advanced.json')) : null;
 const WORDS = fs.existsSync(path.join(REPO, 'data/packs/words_advanced.json')) ? JSON.parse(read('data/packs/words_advanced.json')) : null;
 const PACKS = { entry: JSON.parse(read('data/packs/pack_entry.json')), threshold: JSON.parse(read('data/packs/pack_threshold.json')) };
 const DATA = CP.loadData();
+/* 進階課程的開關(js/packs-config.js):關著時進階包是 draft、開放到第 0 堂;開著時是 live、至少開放到第 1 堂 */
+const ADV_ON = (() => { const c = { window: {} }; c.window = c; require('vm').runInNewContext(read('js/packs-config.js'), c); return c.PACKS_ADVANCED === true; })();
 const live = (p, n) => Object.assign(copy(p), { status: 'live', liveThrough: n });
 const blocksOf = (l, slot) => l.segments.filter((s) => s.slot === slot)[0].blocks;
 async function check(pack, opt) {
@@ -27,10 +29,11 @@ async function check(pack, opt) {
 }
 const T = {};
 
-T['A1 進階包:schema 通過、24 堂、draft 開放到第 0 堂、版號 1.0.0;check_packs 錯誤 0'] = async () => {
+T['A1 進階包:schema 通過、24 堂、開放狀態跟開關一致(關著 draft 開放到第 0 堂、開著 live 至少開放到第 1 堂)、版號 1.0.0;check_packs 錯誤 0'] = async () => {
   assert.ok(HAVE, '還沒有 data/packs/pack_advanced.json');
   assert.deepEqual(CP.checkPack(ADV, DATA, { schema: SCHEMA, words: true, count: await CP.bankCounts([ADV], DATA.bank) }).errors, []);
-  assert.deepEqual([ADV.level, ADV.packId, ADV.status, ADV.liveThrough, ADV.packVersion, ADV.lessons.length], ['advanced', 'pack-advanced-v1', 'draft', 0, '1.0.0', 24]);
+  assert.deepEqual([ADV.level, ADV.packId, ADV.packVersion, ADV.lessons.length], ['advanced', 'pack-advanced-v1', '1.0.0', 24]);
+  assert.ok(ADV_ON ? ADV.status === 'live' && ADV.liveThrough >= 1 : ADV.status === 'draft' && ADV.liveThrough === 0, '開關 ' + ADV_ON + ' 跟進階包 ' + ADV.status + '／' + ADV.liveThrough + ' 不一致');
   const text = read('data/packs/pack_advanced.json');
   assert.ok(!/[A-Za-z]:[\\/]|\/Users\//.test(text), '有本機路徑');
   const P = require('./private_patterns.js').loadPrivatePatterns();
@@ -147,9 +150,9 @@ T['A8 check_pack_lists:級別清單從 data/packs 讀(入門、門檻在前);片
   assert.deepEqual(L.checkPool(pool, src, ADV).errors, []);
 };
 
-T['A9 lesson_kit:PACKS 有進階(draft)、PACKS_LIVE 的進階開到第 8 堂;AA、AT、TA、AE、EA 組合拼得出第 1–8 堂'] = () => {
+T['A9 lesson_kit:PACKS 有進階(開放狀態跟開關一致)、PACKS_LIVE 的進階開到第 8 堂;AA、AT、TA、AE、EA 組合拼得出第 1–8 堂'] = () => {
   const K = require('./lesson_kit.js');
-  assert.equal(K.PACKS.advanced.status, 'draft');
+  assert.equal(K.PACKS.advanced.status, ADV_ON ? 'live' : 'draft');
   assert.deepEqual([K.PACKS_LIVE.advanced.status, K.PACKS_LIVE.advanced.liveThrough], ['live', 8]);
   const e = K.env();
   [K.AA, K.AT, K.TA, K.AE, K.EA].forEach((lv) => { for (let no = 1; no <= 8; no++) e.P.compose(K.PACKS_LIVE, lv, no); });

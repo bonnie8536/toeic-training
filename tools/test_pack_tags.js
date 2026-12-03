@@ -106,7 +106,7 @@ T['T3 tagFilter:evidenceScope、P7 qType cross_text、不在代碼表的值、�
 T['T4 check_packs:tagFilter 開著又有篩不了的條件是錯誤(未開放的堂也是)'] = async () => {
   const CP = require('./check_packs.js');
   const data = CP.loadData();
-  const pack = JSON.parse(J(PACKS.advanced));
+  const pack = Object.assign(JSON.parse(J(PACKS.advanced)), { liveThrough: 0 });   // 未開放的堂也要報錯:不管目前開放到第幾堂,先當作都沒開放
   const l20 = pack.lessons[19];
   const b = [].concat(...l20.segments.map((s) => s.blocks || [])).find((x) => x.blockId === 'advanced-L20-reading-1');
   b.select.tagFilter = true;
@@ -186,7 +186,7 @@ T['T10 進階整包 P3、P4 一般組區塊用 allocate 都分不到 D4(第 7 �
 
 T['T11 check_packs 進階錯誤 0;L16-reading-1 不再有「標成需要補題」'] = () => {
   const out = checkPacks().stdout;
-  const sum = /data[\\/]packs[\\/]pack_advanced\.json：開放到第 0 堂；錯誤 (\d+)/.exec(out);
+  const sum = /data[\\/]packs[\\/]pack_advanced\.json：開放到第 \d+ 堂；錯誤 (\d+)/.exec(out);
   assert.ok(sum, out.slice(-500));
   assert.strictEqual(+sum[1], 0);
   assert.ok(!/L16-reading-1 標成需要補題/.test(out));

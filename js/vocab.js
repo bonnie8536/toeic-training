@@ -686,7 +686,7 @@
     document.title = '掉落消除 - 衝衝英文';
     root.innerHTML = '';
 
-    const BASE_SPEED = { slow: 15, normal: 23, fast: 34 }[speedKey];
+    const BASE_SPEED = { slow: 13, normal: 20, fast: 30 }[speedKey];   // 每秒往下幾 px。2026-12-03 站長:每一級再慢一點點(原本 15、23、34,各慢約 12%)
     const missPool = store.get('vgame_miss', {});
     const bestKey = src.key + (dir === 'e2z' ? ':e2z' : '');
     let score = 0, lives = 3, combo = 0;

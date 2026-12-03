@@ -164,20 +164,20 @@
     const p = readPlan(), x = isPlain(p) && termOf(p) > 1 && isPlain(p.previous) ? p.previous : null;
     return x && Number.isFinite(Date.parse(x.at)) ? x : null;
   }
-  /* 本機比 term 早的各期開堂的時間(epoch 秒) */
+  /* 本機比 term 早的各期開堂紀錄 [期, 堂號, 開堂時間(epoch 秒)] */
   function earlierStarts(term) {
     const out = [];
-    for (let t = 1; t < term; t++) for (let no = 1; no <= 24; no++) { const s = localLesson(t, no); if (isPlain(s) && Number.isInteger(s.startedAt)) out.push(s.startedAt); }
+    for (let t = 1; t < term; t++) for (let no = 1; no <= 24; no++) { const s = localLesson(t, no); if (isPlain(s) && Number.isInteger(s.startedAt)) out.push([t, no, s.startedAt]); }
     return out;
   }
-  /* 換課表的那一台帶過來的開堂時間(plan.previous.startedAt,跟 plan 一起同步;壞的值略過) */
+  /* 換課表的那一台帶過來的開堂紀錄(plan.previous.startedAt,跟 plan 一起同步;壞的值略過) */
   const carried = () => { const x = previousOf(); return need('LESSON_PLAN').startTimes(x && x.startedAt); };
-  /* 比目前小的各期今天開過幾堂(本機的進度與 plan 帶的聯集,同一個時間只算一堂;用這一台的日期;PACK_CORE.unlockState 的 startedElsewhere)。第 1 期是 0 */
+  /* 比目前小的各期今天開過幾堂(本機近兩天的進度與 plan 帶的聯集,同一期同一堂只算一次、取早的開堂時間;用這一台的日期;PACK_CORE.unlockState 的 startedElsewhere)。第 1 期是 0 */
   function elsewhereToday() {
     const term = curTerm();
     if (term < 2 || !hasStore()) return 0;
-    const P = pack(), today = P.dayOf(nowSec());
-    return Array.from(new Set(earlierStarts(term).concat(carried()))).filter((s) => P.dayOf(s) === today).length;
+    const P = pack(), now = nowSec(), today = P.dayOf(now), mine = earlierStarts(term).filter((x) => Math.abs(x[2] - now) <= 2 * 86400);
+    return need('LESSON_PLAN').startTimes(mine.concat(carried()), 64).filter((x) => P.dayOf(x[2]) === today).length;
   }
   /* 換裝置:有 plan、本機還沒有本期任何進度時,先合併雲端的第 1 堂再決定上課的級別(錨照第 1 堂的進度,不只看 plan)。
      只在進階課程開著時讀雲端;關著不讀 */
@@ -754,7 +754,7 @@
     if (expect !== undefined && JSON.stringify(expect) !== JSON.stringify(target)) return { ok: false, why: 'moved' };
     await packs({ lite: true });
     const l1 = pack().compose(mem.packs, target, 1);
-    const LP = need('LESSON_PLAN'), near = (s) => Math.abs(s - now) <= 36 * 3600;   // 之前各期換課表前後 36 小時內開堂的時間記進新 plan,讀的那一台用自己的日期算今天
+    const LP = need('LESSON_PLAN'), near = (x) => Math.abs(x[2] - now) <= 36 * 3600;   // 之前各期換課表前後 36 小時內的開堂紀錄記進新 plan,讀的那一台用自己的日期算今天
     const startedAt = LP.startTimes(earlierStarts(fromTerm + 1).filter(near).concat(carried()).filter(near));
     const next = LP.nextTerm(readPlan(), { table: target, packVersions: l1.packVersion, today: pack().dayOf(now), nowMs: now * 1000, startedAt });
     if (!next) return { ok: false, why: 'max' };

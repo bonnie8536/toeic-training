@@ -104,7 +104,7 @@ T['開著、上一期今天已經開了 2 堂:換完卡片是第 1 堂明天開�
   await p.wait("store.get('plan', null).term === 2 && !document.querySelector('.lsn-switch') && document.querySelectorAll('.lsn-row').length === 24", '換完重畫', 20000);
   const card = await p.eval("(document.querySelector('.lsn-home') || {}).innerText || ''");
   assert.ok(/第 1 堂/.test(card) && /明天開放/.test(card), card);
-  assert.strictEqual(await p.eval("JSON.stringify(store.get('plan', null).previous.startedAt)"), JSON.stringify([t - 120, t - 60]));
+  assert.strictEqual(await p.eval("JSON.stringify(store.get('plan', null).previous.startedAt)"), JSON.stringify([[1, 3, t - 120], [1, 4, t - 60]]));
   await shot(p, '03b_換完當天已滿_課程列表');
   await p.go('lesson.html?no=1', 1500);
   await p.wait("document.querySelector('.ui-empty-text')", '第 1 堂', 20000);

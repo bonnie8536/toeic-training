@@ -221,9 +221,12 @@ T['L11 nextTerm:開新一期的 plan(新物件;輸入凍結也能跑);期數加�
   const fresh = L.nextTerm(planOf({ term: 3, updatedAt: 5 }), opt);
   eq([fresh.term, fresh.perWeek, fresh.lessonsPerWeek, fresh.weeklyAskedAt, fresh.updatedAt, fresh.previous.term], [4, [], null, null, opt.nowMs, 3]);
   eq([L.nextTerm(planOf({ term: 99 }), opt), L.nextTerm(planOf({ term: 'x' }), opt).term], [null, 2]);
-  const big = new Array(1e5).fill('x').concat([7, 8]);
-  eq([[3, 1, 2, 2], 'x', null, [1.5, -1, '5', NaN, null, [9], 9, 10, 11, 12, 13], big].map((s) => L.nextTerm(old, Object.assign({}, opt, { startedAt: s })).previous.startedAt),
-    [[1, 2, 3], [], [], [10, 11, 12, 13], [7, 8]], '之前各期開堂的時間:去重、由小到大、最多 4 個,壞的略過');
+  const big = new Array(1e5).fill('x');
+  const bad = [[1, 1, 1.5], [1, 1, -1], [1, 1, '5'], [1, 1, NaN], null, [9], 9, [0, 1, 9], [100, 1, 9], [1, 0, 9], [1, 25, 9], [1.5, 1, 9]];
+  eq([[[1, 1, 3], [1, 2, 1], [1, 3, 2], [1, 3, 2]], [[1, 1, 5], [1, 1, 3], [2, 1, 4]], 'x', null, bad.concat([[1, 1, 10], [1, 2, 11], [1, 3, 12], [1, 4, 13], [2, 5, 14]]),
+    big.concat([[1, 1, 7], [1, 2, 8]])].map((s) => L.nextTerm(old, Object.assign({}, opt, { startedAt: s })).previous.startedAt),
+  [[[1, 2, 1], [1, 3, 2], [1, 1, 3]], [[1, 1, 3], [2, 1, 4]], [], [], [[1, 2, 11], [1, 3, 12], [1, 4, 13], [2, 5, 14]], [[1, 1, 7], [1, 2, 8]]],
+  '之前各期的開堂紀錄 [期, 堂號, 時間]:同一期同一堂只留早的、照時間由小到大、最多 4 個,壞的略過');
   assert.ok(!('started' in n.previous), '不留開過幾堂的整數');
   assert.throws(() => L.nextTerm(null, opt));
   return 'ok';

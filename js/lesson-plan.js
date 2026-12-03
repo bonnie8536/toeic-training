@@ -196,12 +196,18 @@
 
   /* ---------- 換課表(開新一期) ---------- */
   const termOf = (plan) => (Number.isInteger(plan.term) && plan.term >= 1 && plan.term <= 99 ? plan.term : 1);
-  /* 開堂時間(epoch 秒)的清單:不是陣列當空的;只看最後 64 個、略過不是正整數的;去重、由小到大、留最後 max 個(預設 4) */
+  /* 開堂紀錄 [期, 堂號, 開堂時間(epoch 秒)] 的清單:不是陣列當空的;只看最後 64 個、略過格式不對的;
+     同一期同一堂只留一筆(取早的,跟兩台合併同一堂時一樣,兩台各開過一次也只算一堂),照時間由小到大、留最後 max 個(預設 4) */
   function startTimes(list, max) {
-    const ok = (Array.isArray(list) ? list.slice(-64) : []).filter((s) => Number.isInteger(s) && s > 0);
-    return Array.from(new Set(ok)).sort((x, y) => x - y).slice(-(max || 4));
+    const pos = (n, hi) => Number.isInteger(n) && n > 0 && n <= hi, best = new Map();
+    (Array.isArray(list) ? list.slice(-64) : []).forEach((x) => {
+      if (!Array.isArray(x) || !pos(x[0], 99) || !pos(x[1], 24) || !pos(x[2], Infinity)) return;
+      const k = x[0] * 100 + x[1], o = best.get(k);
+      if (!o || x[2] < o[2]) best.set(k, [x[0], x[1], x[2]]);
+    });
+    return Array.from(best.values()).sort((x, y) => x[2] - y[2] || x[0] * 100 + x[1] - y[0] * 100 - y[1]).slice(-(max || 4));
   }
-  /* 新一期的 plan(新物件,不改 plan):opt = { table: { listening, reading }(新課表的級別), packVersions, today: 'YYYY-MM-DD', nowMs, startedAt(之前各期開堂的時間,epoch 秒) }。
+  /* 新一期的 plan(新物件,不改 plan):opt = { table: { listening, reading }(新課表的級別), packVersions, today: 'YYYY-MM-DD', nowMs, startedAt(之前各期的開堂紀錄 [期, 堂號, epoch 秒]) }。
      期數加一、v 2、從今天開始;上一期記在 previous(只留一層);每週堂數沿用上一期最後的選擇、不再問;第 99 期不能再開(回 null) */
   function nextTerm(plan, opt) {
     if (!isPlain(plan) || !isPlain(opt) || !isPlain(opt.table)) throw new TypeError('要給 plan 與新課表');

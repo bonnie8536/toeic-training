@@ -155,13 +155,13 @@ T['換到進階課表後 7 天內一天 1 堂(termWait,上課頁的說明用換�
   eq(e.C.TERM_TEXT.limitTerm, '換課表滿 7 天後，每天可以上 2 堂');
 };
 
-T['換課表當天換到另一台:之前各期開堂的時間記在 plan(previous.startedAt),另一台本機沒有那幾堂也照樣算進今天;只帶換課表前後 36 小時內的、最多 4 個'] = async () => {
+T['換課表當天換到另一台:之前各期的開堂紀錄記在 plan(previous.startedAt),另一台本機沒有那幾堂也照樣算進今天;只帶換課表前後 36 小時內的、最多 4 個'] = async () => {
   const cloud = K.cloudOf();
   const a = student({ cloud, upload: true }, TT, 2, 'advanced');
   [1, 2].forEach((no) => a.store.set(a.P.lessonKey(1, no), done(AA, no, NOW - 3600 * (3 - no))));
   a.store.set('levels', TT);
   eq((await a.D.newTerm(1, NOW, TT)).ok, true);
-  eq([a.store.get('plan').previous.startedAt, 'started' in a.store.get('plan').previous], [[NOW - 7200, NOW - 3600], false]);
+  eq([a.store.get('plan').previous.startedAt, 'started' in a.store.get('plan').previous], [[[1, 1, NOW - 7200], [1, 2, NOW - 3600]], false]);
   const b = student({ cloud }, TT, 0);
   b.store.set('plan', a.store.get('plan'));
   eq([b.D.unlockOpt(TT), (await unlockOf(b)).lessons[0].status], [{ startedElsewhere: 2 }, 'daily_limit']);
@@ -175,11 +175,11 @@ T['換課表當天換到另一台:之前各期開堂的時間記在 plan(previou
   twice.store.mem.delete(twice.P.lessonKey(1, 4));   // 第二次在另一台換:本機沒有第 1 期今天那一堂
   twice.store.set('levels', TT);
   await twice.D.newTerm(2, NOW + 60, TT);
-  eq(twice.store.get('plan').previous.startedAt, [NOW - 600], '同一天換兩次:上一期記的也帶下去');
+  eq(twice.store.get('plan').previous.startedAt, [[1, 4, NOW - 600]], '同一天換兩次:上一期記的也帶下去');
   const many = student({}, AA, 6);
   [[1, 40], [2, 30], [3, 5], [4, 4], [5, 3], [6, 2]].forEach(([no, h]) => many.store.set(many.P.lessonKey(1, no), done(TT, no, NOW - h * 3600)));
   await many.D.newTerm(1, NOW, AA);
-  eq(many.store.get('plan').previous.startedAt, [5, 4, 3, 2].map((h) => NOW - h * 3600), '36 小時外的不帶、最多 4 個');
+  eq(many.store.get('plan').previous.startedAt, [5, 4, 3, 2].map((h, i) => [1, 3 + i, NOW - h * 3600]), '36 小時外的不帶、最多 4 個');
 };
 
 T['兩台時區不同:換課表那一台的「今天」跟另一台不同時,另一台只算自己今天開的堂'] = async () => {
@@ -196,6 +196,17 @@ T['兩台時區不同:換課表那一台的「今天」跟另一台不同時,另
   eq([b.D.unlockOpt(TT), (await unlockOf(b)).lessons[0].status], [{}, 'open']);
 };
 
+T['同一堂在兩台各開過一次:換課表那一台帶的時間跟後來合併進來的較早時間不同,照期與堂號只算一堂'] = async () => {
+  const e = student({}, TT, 2, 'advanced'), key = e.P.lessonKey(1, 3);
+  e.store.set(key, done(AA, 3, NOW - 3600));
+  eq((await e.D.newTerm(1, NOW, TT)).ok, true);
+  eq(e.store.get('plan').previous.startedAt, [[1, 3, NOW - 3600]]);
+  e.store.set(key, K.plain(e.ctx.SYNC_MERGE.lesson(e.store.get(key), done(AA, 3, NOW - 7200)).v));
+  eq([e.store.get(key).startedAt, e.D.unlockOpt(TT), (await unlockOf(e)).lessons[0].status], [NOW - 7200, { startedElsewhere: 1 }, 'open']);
+  e.store.set(e.P.lessonKey(1, 2), done(AA, 2, NOW - 5000));
+  eq(e.D.unlockOpt(TT), { startedElsewhere: 2 }, '不同堂照樣各算一堂');
+};
+
 T['換課表那一台時鐘快:previous.at 在一年後 → 不算 7 天內;在 3 小時後 → 還算'] = async () => {
   const e = student({}, AA, 4);
   await e.D.newTerm(1, NOW, AA);
@@ -210,15 +221,16 @@ T['previous.startedAt 壞掉(不是陣列、有不是正整數的值、很長):�
   const e = student({}, TT, 0), t = NOW - 60;
   const base = planOf('threshold', { v: 2, term: 2, previous: { term: 1, packs: planOf('threshold').packs, startDate: '2026-11-01', at: new Date(NOW * 1000).toISOString() } });
   const set = (s) => e.store.set('plan', Object.assign({}, base, { previous: Object.assign({}, base.previous, { startedAt: s }) }));
-  const cases = [['x', 0], [{ 0: t }, 0], [null, 0], [[String(t), t + 0.5, -t, 0, NaN, null, [t], {}, t], 1], [[t, t], 1],
-    [new Array(1e5).fill('x').concat([t, t - 1]), 2], [new Array(1e5).fill(t - 2).concat([t]), 2]];
+  const r = (no, s) => [1, no, s], bad = [r(1, String(t)), r(1, t + 0.5), r(1, -t), r(1, 0), r(1, NaN), [0, 1, t], [100, 1, t], r(0, t), r(25, t), r(1.5, t), [1, 1], [t], t, null, {}];
+  const cases = [['x', 0], [{ 0: r(1, t) }, 0], [null, 0], [bad.concat([r(1, t)]), 1], [[r(1, t), r(1, t - 5)], 1],
+    [new Array(1e5).fill('x').concat([r(1, t), r(2, t - 1)]), 2], [new Array(1e5).fill(r(3, t - 2)).concat([r(1, t)]), 2]];
   const got = [];
   for (const [s, n] of cases) { set(s); const t0 = Date.now(); got.push([J(e.D.unlockOpt(TT)), (await unlockOf(e)).lessons[0].status, Date.now() - t0 < 2000]); }
   eq(got, cases.map(([, n]) => [J(n ? { startedElsewhere: n } : {}), n >= 2 ? 'daily_limit' : 'open', true]));
-  set([String(t), t + 0.5, -t, NaN, [t], t, t]);
+  set(bad.concat([r(2, t), r(2, t)]));
   e.store.set('levels', AA);
   eq((await e.D.newTerm(2, NOW, AA)).ok, true);
-  eq(e.store.get('plan').previous.startedAt, [t]);
+  eq(e.store.get('plan').previous.startedAt, [[1, 2, t]]);
 };
 
 T['換課表前先讀雲端的第 1 堂定錨:另一台已經照進階開了第 1 堂 → 不用換(same)'] = async () => {

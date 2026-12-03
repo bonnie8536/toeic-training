@@ -95,10 +95,16 @@ const BAD = [
   ['id 有大寫', (d) => { d.cards[1].id = 'tip-P2-WH'; }, /第 2 張 tip-P2-WH：id .*格式/],
   ['part 跟 id 不一致', (d) => { d.cards[0].part = 'P2'; }, /第 1 張 tip-P1-photo：part 要是 P1/],
   ['id 重複', (d) => { d.cards[2].id = d.cards[1].id; d.cards[2].part = d.cards[1].part; }, /第 3 張 tip-P2-wh：id tip-P2-wh 重複/],
-  ['body 超過 150 字', (d) => { d.cards[3].body = '字'.repeat(151); }, /第 4 張 tip-P3-gist：body 151 字，上限 150 字/],
-  ['title 超過 16 字', (d) => { d.cards[4].title = '標'.repeat(17); }, /第 5 張 [^：]+：title 17 字，上限 16 字/],
+  ['body 超過 240 字', (d) => { d.cards[3].body = '字'.repeat(241); }, /第 4 張 tip-P3-gist：body 241 字，上限 240 字/],
+  ['內文的粗體記號不成對', (d) => { d.cards[3].body = '前面**重點。\n後面一段。'; }, /第 4 張 tip-P3-gist：body 第 1 行的 \*\* 不成對/],
+  ['內文連兩個空行', (d) => { d.cards[3].body = '第一段\n\n\n第二段'; }, /第 4 張 tip-P3-gist：body 第 2 行是多的空行/],
+  ['內文最後多一個空行', (d) => { d.cards[3].body = '第一段\n第二句\n'; }, /第 4 張 tip-P3-gist：body 第 3 行是多的空行/],
+  ['內文一行的頭尾有空白', (d) => { d.cards[3].body = '第一段。\n 第二段。'; }, /第 4 張 tip-P3-gist：body 第 2 行的頭尾有空白/],
+  ['列點沒有字', (d) => { d.cards[3].body = '第一段。\n-'; }, /第 4 張 tip-P3-gist：body 第 2 行的列點沒有字/],
+  ['示例說明的粗體是空的', (d) => { d.cards[6].example.zh = '****答案是 A。'; }, /第 7 張 [^：]+：example\.zh 第 1 行的 \*\* 中間沒有字/],
+  ['title 超過 20 字', (d) => { d.cards[4].title = '標'.repeat(21); }, /第 5 張 [^：]+：title 21 字，上限 20 字/],
   ['example.en 是空的', (d) => { d.cards[5].example.en = '  '; }, /第 6 張 [^：]+：example\.en 不能空/],
-  ['example.zh 超過 40 字', (d) => { d.cards[6].example.zh = '說'.repeat(41); }, /第 7 張 [^：]+：example\.zh 41 字，上限 40 字/],
+  ['example.zh 超過 130 字', (d) => { d.cards[6].example.zh = '說'.repeat(131); }, /第 7 張 [^：]+：example\.zh 131 字，上限 130 字/],
   ['照片卡沒寫照片情境', (d) => { delete d.cards[0].example.zh; }, /第 1 張 tip-P1-photo：example\.zh（照片卡要寫照片情境）/],
   ['example.kind 不認得', (d) => { d.cards[7].example.kind = 'audio'; }, /第 8 張 [^：]+：example\.kind/],
   ['source 不是 original', (d) => { d.cards[8].source = 'book'; }, /第 9 張 [^：]+：source 要是 original/],
@@ -109,6 +115,8 @@ const BAD = [
   ['示例種類跟 Part 對不上', (d) => { d.cards[4].example.kind = 'sentence'; }, /第 5 張 tip-P3-speaker_place：example\.kind 在 P3 要是 script/],
   ['P3 示例沒有 Question: 那一行', (d) => { d.cards[3].example.en = d.cards[3].example.en.replace('Question: ', ''); }, /第 4 張 tip-P3-gist：example\.en 要先寫聽到的內容/],
   ['P4 示例的 Question: 在第一行', (d) => { d.cards[5].example.en = 'Question: Why is the speaker calling?\n(A) To change a time\n(B) To ask for directions'; }, /第 6 張 tip-P4-gist：example\.en 要先寫聽到的內容/],
+  ['圖表行沒有緊貼在 Question: 上面', (d) => { d.cards[3].example.en = 'Graphic: Floor 2 | Apex Law\nWoman: Hi.\nQuestion: Which floor?\n(A) The second floor\n(B) The third floor'; }, /第 4 張 tip-P3-gist：example\.en 的 Graphic: 要連續幾行放在 Question:/],
+  ['圖表行只有一格', (d) => { d.cards[3].example.en = 'Woman: Hi.\nGraphic: Floor 2\nQuestion: Which floor?\n(A) The second floor\n(B) The third floor'; }, /第 4 張 tip-P3-gist：example\.en 的 Graphic: 要連續幾行放在 Question:/],
   ['P2 示例第一行是選項', (d) => { d.cards[1].example.en = '(A) In the main hall.\n(B) Ms. Chen.\n(C) Yes.'; }, /第 2 張 tip-P2-wh：example\.en 第一行是問句/],
   ['照片卡的描述不是 (A) 開頭', (d) => { d.cards[0].example.en = 'A man is typing.'; }, /第 1 張 tip-P1-photo：example\.en 照片卡每一行/],
   ['照片卡的說明沒先寫照片情境', (d) => { d.cards[0].example.zh = '選 A，B 的動作不對。'; }, /第 1 張 tip-P1-photo：example\.zh 第一句要寫照片情境/],
@@ -141,11 +149,11 @@ T['T4 tools/merge_data.py 遇到壞的技巧卡:exit 1、印出哪一張哪一�
     const out = path.join(dir, 'out');
     fs.mkdirSync(out);
     const bad = copy(RAW);
-    bad.cards[3].body = '字'.repeat(151);
+    bad.cards[3].body = '字'.repeat(241);
     fs.writeFileSync(path.join(dir, 'tip_cards.json'), JSON.stringify(bad));
     const r = runPy([path.join('tools', 'merge_data.py')], { MERGE_OUT_DIR: out, MERGE_TIPS: path.join(dir, 'tip_cards.json') });
     assert.strictEqual(r.code, 1, r.out.slice(-500));
-    assert.match(r.out, /技巧卡 tip_cards\.json 第 4 張 tip-P3-gist：body 151 字/);
+    assert.match(r.out, /技巧卡 tip_cards\.json 第 4 張 tip-P3-gist：body 241 字/);
     assert.deepStrictEqual(fs.readdirSync(out), []);
     return 'ok';
   });
@@ -175,15 +183,17 @@ T['T5 tools/merge_data.py 找不到技巧卡來源:MERGE_TIPS 指定的檔不在
   });
 };
 
-T['T6 文字:中文用全形標點、逗號少;沒有承諾效果或口語客套的字、驚嘆號、問號、破折號、表情符號;示例英文沒有中文;示例種類跟 Part 對得上;都標原創'] = () => {
+T['T6 文字:中文用全形標點;一行一句、句尾不放句號、一行最多兩個逗號;沒有承諾效果或口語客套的字、驚嘆號、問號、破折號、表情符號;說明有「答案是」那一行;示例英文沒有中文;示例種類跟 Part 對得上;都標原創'] = () => {
   RAW.cards.forEach((c) => {
     const zh = [c.title, c.body, c.example.zh || ''];
     zh.forEach((s) => {
       assert.deepStrictEqual(halfWidthNearHan(s), [], c.id + ' 有半形標點：' + s);
-      BANNED.forEach((w) => assert.ok(s.indexOf(w) < 0, c.id + ' 有「' + w + '」'));
+      BANNED.concat(['。']).forEach((w) => assert.ok(s.indexOf(w) < 0, c.id + ' 有「' + w + '」'));
       assert.ok(!PROMISE.test(s) && !/\p{Extended_Pictographic}/u.test(s), c.id + '：' + s);
+      s.split('\n').forEach((line) => assert.ok((line.match(/，/g) || []).length <= 2, c.id + ' 這一行逗號太多：' + line));
     });
-    assert.ok((c.body.match(/，/g) || []).length <= 6, c.id + ' 內文逗號太多');
+    assert.ok(c.title.indexOf('\n') < 0 && c.body.split('\n').filter(Boolean).length >= 3, c.id + ' 標題一行、內文要分行');
+    assert.ok(/(^|\n)\*\*答案是 \([A-D]\)/.test(c.example.zh || ''), c.id + ' 說明要有「答案是」那一行');
     assert.ok(!HAN.test(c.example.en), c.id + ' 示例英文有中文');
     assert.strictEqual(c.example.kind, KIND_OF[c.part], c.id + ' 示例種類');
     if (/^P[56]$/.test(c.part)) assert.ok(c.example.en.indexOf('-------') > -1, c.id + ' 填空示例要有 ------- 空格');
@@ -204,19 +214,21 @@ T['T7 第 1–8 堂技巧卡區塊引用的卡、測驗檢討會配的卡(js/les
   return used.size + ' 張';
 };
 
-/* 現在有的卡,照來源的順序:第 1–8 堂與測驗檢討的 13 張,再加第 9–16 堂先用到的 6 張,再接進階第 1–8 堂用到的 2 張 */
+/* 現在有的卡,照來源的順序:第 1–8 堂與測驗檢討的 13 張,再加第 9–16 堂先用到的 6 張,再接進階第 1–8 堂用到的 2 張,最後是其餘各堂用到的 15 張 */
 const CARD_IDS = ['tip-P1-photo', 'tip-P2-wh', 'tip-P2-yn', 'tip-P3-gist', 'tip-P3-speaker_place', 'tip-P4-gist', 'tip-P5-word_form', 'tip-P5-tense',
   'tip-P5-verb_form', 'tip-P5-pron_case', 'tip-P5-prep_vs_conj', 'tip-P6-grammar', 'tip-P7-detail',
   'tip-P6-vocab', 'tip-P3-detail', 'tip-P5-prep_meaning', 'tip-P2-statement', 'tip-P5-vocab', 'tip-P5-vocab_verb',
-  'tip-P5-participle', 'tip-P5-sub_conj'];
-T['T9 卡的清單:21 張、id 照來源順序(前 19 張是原來的);入門、門檻第 1–16 堂與進階第 1–8 堂技巧卡區塊引用的卡都在'] = () => {
+  'tip-P5-participle', 'tip-P5-sub_conj',
+  'tip-P5-relative_pron', 'tip-P4-detail', 'tip-P2-choice', 'tip-P3-inference', 'tip-P6-transition', 'tip-P3-intent', 'tip-P7-not',
+  'tip-P6-insertion', 'tip-P3-next', 'tip-P7-inference', 'tip-P4-graphic', 'tip-P7-cross_text', 'tip-P3-graphic', 'tip-P3-pacing', 'tip-P7-pacing'];
+T['T9 卡的清單:36 張、id 照來源順序(前 19 張在 data/raw,其餘在 data/tips_extra.json);三個程度每一堂技巧卡區塊引用的卡都在'] = () => {
   const cards = loadTips().cards;
   assert.deepStrictEqual(copy(cards.map((c) => c.id)), CARD_IDS);   // 陣列來自 vm 的另一個環境,先複製再比
   const have = new Set(cards.map((c) => c.id)), missing = [];
-  [['entry', 16], ['threshold', 16], ['advanced', 8]].forEach(([lv, n]) => JSON.parse(read('data/packs/pack_' + lv + '.json')).lessons.slice(0, n).forEach((l) => l.segments
+  ['entry', 'threshold', 'advanced'].forEach((lv) => JSON.parse(read('data/packs/pack_' + lv + '.json')).lessons.forEach((l) => l.segments
     .forEach((s) => (s.blocks || []).filter((b) => b.module === 'tip_cards').forEach((b) => b.ids
       .filter((x) => !have.has(x.id)).forEach((x) => missing.push(lv + ' 第 ' + l.no + ' 堂 ' + x.id))))));
-  assert.deepStrictEqual(copy(cards.slice(0, 19)), JSON.parse(read('data/raw/tip_cards.json')).cards, '原來的 19 張逐字不變');
+  assert.deepStrictEqual(JSON.parse(read('data/raw/tip_cards.json')).cards.map((c) => c.id), CARD_IDS.slice(0, 19), '原來源的 19 張與順序不變');
   assert.deepStrictEqual(missing, []);
   return cards.length + ' 張';
 };
@@ -235,7 +247,7 @@ T['T11 是非問句的卡:標題與內文叫「是非問句」、開頭字不列
   const c = loadTips().cards.filter((x) => x.id === 'tip-P2-yn')[0];
   assert.ok(/是非問句/.test(c.title), c.title);
   assert.ok(!/Yes\/No 問句/.test(c.title + c.body), '還有 Yes/No 問句的叫法');
-  assert.ok(!/Can/.test(c.body.split('。')[0]), '開頭字列了 Can');
+  assert.ok(!/\bCan\b/.test(c.body.split('\n')[0]), '開頭字列了 Can');
   return c.title;
 };
 

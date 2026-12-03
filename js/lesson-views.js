@@ -83,6 +83,7 @@
      card:window.TIP_CARDS 的一張(或卡片 id);on = { no, back(e), next(e) }。示例的標法照 tools/tips_build.py 檔頭 */
   const OPT_AT = /\s(?=\([B-D]\)\s)/;
   const isOpt = (s) => /^\([A-D]\)\s/.test(s);
+  const BLANK = '-------';
   function cardOf(card) {
     if (card && typeof card === 'object') return card;
     const list = root.TIP_CARDS && Array.isArray(root.TIP_CARDS.cards) ? root.TIP_CARDS.cards : [];
@@ -92,14 +93,27 @@
   function exLine(s) {
     const opts = isOpt(s) ? s.split(OPT_AT) : [s];
     if (opts.length > 1) return el('div', { class: 'lsn-ex-opts' }, opts.map((o) => el('span', { class: 'lsn-ex-opt' }, [o])));
-    return el('p', { class: 'lsn-ex-line' + (isOpt(s) ? ' is-opt' : '') }, [s]);
+    /* 填空的 ------- 不折行 */
+    const kids = s.split(BLANK).reduce((out, t, i) => out.concat(i ? [el('span', { class: 'lsn-ex-blank' }, [BLANK]), t] : [t]), []);
+    return el('p', { class: 'lsn-ex-line' + (isOpt(s) ? ' is-opt' : '') }, kids);
   }
-  /* 英文切成區段 [{ tag, lines }]:P1、P2 全部是播出;P3、P4 從 Question: 那一行起是題本;P5–P7 全部是題本 */
+  /* 題本印的圖表:連續幾行「Graphic: 格 | 格」排成一張小表,其他行照 exLine */
+  const GRAPHIC = /^Graphic:\s*/;
+  function exBody(lines) {
+    return lines.reduce((out, s) => {
+      if (!GRAPHIC.test(s)) return out.concat([exLine(s)]);
+      const last = out[out.length - 1];
+      const table = last && last.tagName === 'TABLE' ? last : el('table', { class: 'lsn-ex-graphic' }, [el('tbody', {})]);
+      table.firstChild.append(el('tr', {}, s.replace(GRAPHIC, '').split(' | ').map((c) => el('td', {}, [c.trim()]))));
+      return table === last ? out : out.concat([table]);
+    }, []);
+  }
+  /* 英文切成區段 [{ tag, lines }]:P1、P2 全部是播放的;P3、P4 從 Graphic: 或 Question: 那一行起是題本;P5–P7 全部是題本 */
   function exSections(part, lines) {
     const t = TX().tip;
     if (part === 'P1' || part === 'P2') return [{ tag: t.play, lines }];
     if (part === 'P3' || part === 'P4') {
-      const q = lines.findIndex((s) => /^Question:/.test(s));
+      const q = lines.findIndex((s) => /^(Graphic|Question):/.test(s));
       return q < 0 ? [{ tag: t.play, lines }] : [{ tag: t.play, lines: lines.slice(0, q) }, { tag: t.book, lines: lines.slice(q) }].filter((x) => x.lines.length);
     }
     return [{ tag: t.book, lines }];
@@ -107,20 +121,56 @@
   function section(tag, body) {
     return el('div', { class: 'lsn-ex-sec' }, [el('span', { class: 'mock-tag lsn-ex-tag' }, [tag])].concat(body));
   }
+  /* 卡上的中文(內文、示例說明)照 tools/tips_build.py 檔頭的排法:空行分段;段裡一行一句;「- 」開頭的連續幾行是一份清單;**字** 是粗體 */
+  /* 一行字在「，」後面切成小句(.lsn-cl):一行放不下時整個小句換到下一行,不會只掉一兩個字(頓號不切,不然清單會被拆散)。
+     **字** 是粗體,粗體裡的逗號不切(整段粗體留在同一個小句);只有一個小句時不包 */
+  const SHORT_CLAUSE = 7;
+  function inline(s) {
+    const clauses = s.split('**').reduce((out, t, i) => {
+      const last = out[out.length - 1];
+      if (i % 2) return out.slice(0, -1).concat([last.concat(t ? [el('strong', {}, [t])] : [])]);
+      return (t.match(/[^，]*，|[^，]+$/g) || []).reduce((acc, x) => {
+        const cur = acc[acc.length - 1].concat([x]);
+        return acc.slice(0, -1).concat(/，$/.test(x) ? [cur, []] : [cur]);
+      }, out);
+    }, [[]]).filter((c) => c.length);
+    /* 很短的開頭小句(「播放之前，」這種)黏著下一個小句,不自己佔一行 */
+    const size = (c) => c.reduce((n, x) => n + (typeof x === 'string' ? x : x.textContent).length, 0);
+    const glued = clauses.reduce((out, c) => {
+      const last = out[out.length - 1];
+      return last && size(last) <= SHORT_CLAUSE ? out.slice(0, -1).concat([last.concat(c)]) : out.concat([c]);
+    }, []);
+    return glued.length < 2 ? glued[0] || [] : glued.map((c) => el('span', { class: 'lsn-cl' }, c));
+  }
+  function par(lines) {
+    const kids = lines.reduce((out, s) => {
+      if (s.indexOf('- ') !== 0) return out.concat([el('p', {}, inline(s))]);
+      const last = out[out.length - 1];
+      const list = last && last.tagName === 'UL' ? last : el('ul', { class: 'lsn-list' });
+      list.append(el('li', {}, inline(s.slice(2))));
+      return list === last ? out : out.concat([list]);
+    }, []);
+    return el('div', { class: 'lsn-par' }, kids);
+  }
+  function prose(text, cls) {
+    const pars = String(text || '').split(/\n[ \t]*\n/).map((b) => b.split('\n').map((s) => s.trim()).filter(Boolean)).filter((b) => b.length);
+    return el('div', { class: cls }, pars.map(par));
+  }
   function example(card) {
     const ex = card.example || {};
     const lines = String(ex.en || '').split('\n').filter((s) => s.trim());
     const zh = String(ex.zh || '');
     const out = [el('p', { class: 'lsn-ex-h' }, [TX().tip.example])];
     let rest = zh;
-    if (card.part === 'P1') {
-      const cut = zh.indexOf('。');
-      const photo = cut < 0 ? zh : zh.slice(0, cut + 1);
-      rest = cut < 0 ? '' : zh.slice(cut + 1);
-      if (photo) out.push(section(TX().tip.photo, [el('p', { class: 'lsn-ex-photo' }, [photo])]));
+    if (card.part === 'P1') {   // 照片情境:有分行的卡是第一行,沒分行的舊卡是第一句
+      const nl = zh.indexOf('\n'), dot = zh.indexOf('。');
+      const cut = nl > -1 ? nl : dot < 0 ? zh.length : dot + 1;
+      const photo = zh.slice(0, cut).trim();
+      rest = zh.slice(cut);
+      if (photo) out.push(section(TX().tip.photo, [el('p', { class: 'lsn-ex-photo' }, inline(photo))]));
     }
-    exSections(card.part, lines).forEach((s) => out.push(section(s.tag, s.lines.map(exLine))));
-    if (rest) out.push(el('p', { class: 'lsn-ex-zh' }, [rest]));
+    exSections(card.part, lines).forEach((s) => out.push(section(s.tag, exBody(s.lines))));
+    if (rest.trim()) out.push(prose(rest, 'lsn-ex-zh'));
     return el('div', { class: 'lsn-ex' }, out);
   }
   function tip(card, handlers) {
@@ -130,8 +180,8 @@
     const head = h.no ? back(TX().lesson.backTo(h.no), 'lesson.html?no=' + h.no, h.back) : null;
     return el('section', { class: 'lsn-tip lsn-screen' }, [
       head,
-      heading('h2', 'lsn-tip-h', c.title),
-      el('p', { class: 'lsn-tip-body' }, [c.body]),
+      heading('h2', 'lsn-tip-h', inline(c.title)),
+      prose(c.body, 'lsn-tip-body'),
       c.example ? example(c) : null,
       el('div', { class: 'lsn-acts' }, [primary(TX().tip.next, h.next)]),
     ]);

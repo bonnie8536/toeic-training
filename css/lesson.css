@@ -47,16 +47,32 @@
 .lsn-screen { max-width: 720px; margin: 0 auto; padding: 24px 0 32px; }
 .lsn-screen > .lsn-back { margin-bottom: 8px; }
 .lsn-tip-h, .lsn-words-h, .lsn-card-h { margin: 8px 0 0; font-family: var(--round); font-size: var(--fs-xl); line-height: 1.4; }
-.lsn-tip-body { margin: 12px 0 0; font-size: var(--fs-md); line-height: 1.8; }
+.lsn-tip-h { text-wrap: balance; }   /* 窄螢幕標題折成兩行時兩行差不多長,不留一兩個字在第二行 */
+/* 內文:一段(.lsn-par)裡一行一句,句尾不放句號,靠行距分開;段與段隔 20 */
+.lsn-tip-body { display: grid; gap: 20px; margin: 16px 0 0; font-size: var(--fs-md); line-height: 1.65; }
+.lsn-par { display: grid; gap: 8px; }
+.lsn-par p { margin: 0; }
+/* 小句(逗號到逗號)折行時整個換到下一行;一句或一個小句比一行長、要在裡面折的時候,折成差不多長的幾行,最後一行不會只剩一兩個字 */
+.lsn-cl { display: inline-block; max-width: 100%; vertical-align: top; }
+.lsn-par p, .lsn-list li, .lsn-ex-photo, .lsn-cl { text-wrap: balance; }
+/* 中文字與字之間不折(不會把「圖書館」「後面」拆成兩行),只在標點和空格的地方折;真的放不下才硬折 */
+.lsn-tip-h, .lsn-tip-body, .lsn-ex-photo, .lsn-ex-zh { word-break: keep-all; overflow-wrap: anywhere; }
+.lsn-ex-line, .lsn-ex-opt { text-wrap: pretty; }
+.lsn-par strong { font-weight: 700; color: var(--ink); }
+.lsn-list { display: grid; gap: 6px; margin: 0; padding: 0 0 0 1.3em; }
+.lsn-list li::marker { color: var(--primary); }
 .lsn-ex { display: grid; gap: 16px; margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; }
 .lsn-ex-h { margin: 0 0 -4px; font-size: var(--fs-sm); font-weight: 700; color: var(--ink-light); }
 .lsn-ex-sec { display: grid; gap: 8px; justify-items: start; }
 .lsn-ex-tag { font-size: var(--fs-xs); }
 .lsn-ex-line, .lsn-ex-photo { margin: 0; font-size: var(--fs-md); line-height: 1.7; }
 .lsn-ex-line.is-opt { padding-left: 2.2em; text-indent: -2.2em; }
+.lsn-ex-blank { white-space: nowrap; }
+.lsn-ex-graphic { border-collapse: collapse; font-size: var(--fs-sm); line-height: 1.5; }
+.lsn-ex-graphic td { padding: 6px 12px; border: 1px solid var(--line); }
 .lsn-ex-opts { display: grid; gap: 8px 24px; width: 100%; }
 .lsn-ex-opt { font-size: var(--fs-md); line-height: 1.7; }
-.lsn-ex-zh { margin: 0; font-size: var(--fs-sm); line-height: 1.7; color: var(--ink-light); }
+.lsn-ex-zh { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-sm); line-height: 1.65; color: var(--ink-light); }
 @media (min-width: 600px) { .lsn-ex-opts { grid-template-columns: 1fr 1fr; } }
 
 /* ---- 字卡與單字題(專心模式) ---- */

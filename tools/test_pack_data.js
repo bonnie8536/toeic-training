@@ -82,12 +82,12 @@ T['P3 小型 schema 驗證:認得 $ref、oneOf、if/then、additionalProperties�
   return 'ok';
 };
 
-T['P4 check_packs 指令:兩包通過、exit 0;第 1–8 堂與測驗檢討用到的技巧卡都有,缺卡提醒只列之後的堂;新字表與小檢核清單有了就不再提醒缺少'] = () => {
+T['P4 check_packs 指令:兩包通過、exit 0;每一堂與測驗檢討用到的技巧卡都有,不再有缺卡提醒;新字表與小檢核清單有了就不再提醒缺少'] = () => {
   const r = spawnSync(process.execPath, [path.join(__dirname, 'check_packs.js')], { encoding: 'utf8', cwd: REPO });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /通過/);
   const tipLines = r.stdout.split('\n').filter((s) => /技巧卡還沒有/.test(s));
-  assert.ok(tipLines.length > 0 && tipLines.every((s) => /之後的堂用到的技巧卡還沒有/.test(s)), tipLines.join(' / '));
+  assert.deepEqual(tipLines, [], tipLines.join(' / '));
   const listed = new Set(tipLines.flatMap((s) => s.trim().split('：').pop().split('、')));
   EARLY_TIPS.forEach((id) => assert.ok(!listed.has(id), id + ' 不該在缺卡提醒裡'));
   assert.ok(!/每週新字表還沒有/.test(r.stdout) && !/可用題清單選題/.test(r.stdout));

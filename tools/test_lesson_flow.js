@@ -379,7 +379,7 @@ function answerOf(p, i) {
 T['第 3 堂聽力段:技巧卡 → 即時回合(P1、P2 併一回合)→ 過場 → 交卷回合 → 區塊結果 kicker 是 Part'] = async () => {
   const p = await page({ seed: lesson3(['vocab']) });
   await p.click('.lsn-go');
-  eq([p.text('.lsn-tip-h'), p.active() === p.$('.lsn-tip-h'), p.$$('.lsn-ex-tag').map((x) => x.textContent), !!p.$('.lsn-ex-zh'), p.text('.lsn-back')], ['先看照片再核對每一句', true, ['照片', '播出'], true, '← 回第 3 堂']);
+  eq([p.text('.lsn-tip-h'), p.active() === p.$('.lsn-tip-h'), p.$$('.lsn-ex-tag').map((x) => x.textContent), !!p.$('.lsn-ex-zh'), p.text('.lsn-back')], ['照片描述題要先看動作和位置', true, ['照片', '播放'], true, '← 回第 3 堂']);
   eq([p.h1.classList.contains('daily-sr'), p.kicker.hidden, p.dom.querySelector('.lsn-top').hidden], [true, true, true]);
   await p.click('.lsn-go');
   const a = p.last('LISTEN'), pk = p.les(3).pk;
@@ -402,7 +402,7 @@ T['第 3 堂閱讀段:文法單元 onDone 後不換畫面、按「下一步」�
   const p = await page({ seed: lesson3(['vocab', 'listening']) });
   await p.click('.lsn-go');
   eq([p.text('.lsn-tip-h'), p.$$('.lsn-ex-tag').map((x) => x.textContent), p.$$('.lsn-ex-opt').map((x) => x.textContent)],
-    ['看空格前後判斷詞性', ['題本'], ['(A) beauty', '(B) beautiful', '(C) beautifully', '(D) beautify']]);
+    ['詞性題只看空格前後', ['題本'], ['(A) beauty', '(B) beautiful', '(C) beautifully', '(D) beautify']]);
   await p.click('.lsn-go');
   const g = p.last('GRAMMAR');
   eq([g.id, p.active() === g.el.querySelector('h2'), p.text('.lsn-back')], ['gf-01', true, '← 回第 3 堂']);
@@ -686,6 +686,40 @@ T['每堂進度鍵:入門、門檻、混級第 1–4 堂的固定段填滿作答
   }
   assert.ok(Math.max(...out) <= 5120, '最大 ' + Math.max(...out));
   return '最大 ' + Math.max(...out) + ' 位元組';
+};
+T['技巧卡的排版:空行分段、段裡一行一句、「- 」開頭的連續幾行是一份清單、**字** 是粗體;示例說明同樣排;照片卡第一行是照片情境;沒分行的卡照舊一段'] = async () => {
+  const p = await page({ seed: lesson3(['vocab']) });
+  const lines = (par) => par.children.map((c) => (c.tagName === 'UL' ? ['UL'].concat(c.children.map((li) => li.textContent)) : [c.tagName, c.textContent]));
+  const shape = (n) => n.children.map((par) => [par.className].concat(lines(par)));
+  const card = { id: 'tip-P1-x', part: 'P1', title: '標題', body: '第一句\n**重點**在這一句\n\n先看兩件事：\n- 看人\n- 看東西\n\n最後一句',
+    example: { en: '(A) One.\n(B) Two.', zh: '照片裡有一個人\n**答案是 (A)**，理由\n(B) 不對', kind: 'photo' } };
+  const n = p.ctx.LESSON_VIEWS.tip(card, {});
+  const body = n.querySelector('.lsn-tip-body'), zh = n.querySelector('.lsn-ex-zh');
+  eq(shape(body), [['lsn-par', ['P', '第一句'], ['P', '重點在這一句']], ['lsn-par', ['P', '先看兩件事：'], ['UL', '看人', '看東西']], ['lsn-par', ['P', '最後一句']]]);
+  eq([body.querySelectorAll('strong').map((s) => s.textContent), body.textContent.indexOf('*'), n.querySelector('.lsn-ex-photo').textContent], [['重點'], -1, '照片裡有一個人']);
+  eq([shape(zh), zh.querySelectorAll('strong').map((s) => s.textContent)], [[['lsn-par', ['P', '答案是 (A)，理由'], ['P', '(B) 不對']]], ['答案是 (A)']]);
+  /* 折行:一行字在「，」後面切成小句(.lsn-cl,頓號不切),放不下時整個小句換到下一行;沒有逗號、或粗體跨過逗號的那一行不切 */
+  const cl = (s) => p.ctx.LESSON_VIEWS.tip(Object.assign({}, card, { title: '比較長的題型名稱，要做的事', body: s }), {});
+  const split = cl('這是比較長的前半句，**後半**句、尾巴\n沒有逗號的一行\n粗體**跨過，逗號**的一行\n播放之前，很短的開頭黏著下一個小句');
+  const ps = split.querySelector('.lsn-tip-body').querySelectorAll('p');
+  eq(ps.map((x) => x.querySelectorAll('.lsn-cl').map((c) => c.textContent)), [['這是比較長的前半句，', '後半句、尾巴'], [], [], []]);
+  eq([ps.map((x) => x.textContent), ps[2].querySelectorAll('strong').map((x) => x.textContent)],
+    [['這是比較長的前半句，後半句、尾巴', '沒有逗號的一行', '粗體跨過，逗號的一行', '播放之前，很短的開頭黏著下一個小句'], ['跨過，逗號']]);
+  eq([split.querySelector('.lsn-tip-h').textContent, split.querySelector('.lsn-tip-h').querySelectorAll('.lsn-cl').length, n.querySelector('.lsn-ex-photo').querySelectorAll('.lsn-cl').length], ['比較長的題型名稱，要做的事', 2, 0]);
+  const blank = p.ctx.LESSON_VIEWS.tip('tip-P5-word_form', {}).querySelector('.lsn-ex-line');
+  eq([blank.querySelectorAll('.lsn-ex-blank').map((x) => x.textContent), blank.textContent.indexOf('------- ') > -1], [['-------'], true]);
+  const bolds = cl('看的是**哪個人、哪一天**，再回去找').querySelector('.lsn-tip-body').querySelector('p');
+  eq(bolds.querySelectorAll('.lsn-cl').map((c) => c.textContent), ['看的是哪個人、哪一天，', '再回去找']);
+  /* 圖表題:Graphic: 那幾行排成題本區的一張表,從它開始算題本 */
+  const g = p.ctx.LESSON_VIEWS.tip({ id: 'tip-P3-x', part: 'P3', title: '圖表', body: '內文',
+    example: { en: 'Man: Hi.\nGraphic: Floor 2 | Apex Law\nGraphic: Floor 3 | Bell Media\nQuestion: Which floor?\n(A) The second floor\n(B) The third floor', zh: '**答案是 (B)**', kind: 'script' } }, {});
+  const secs = g.querySelectorAll('.lsn-ex-sec');
+  eq([secs.map((x) => x.querySelector('.lsn-ex-tag').textContent), secs[0].querySelectorAll('table').length, secs[1].querySelectorAll('tr').map((r) => r.querySelectorAll('td').map((c) => c.textContent))],
+    [['播放', '題本'], 0, [['Floor 2', 'Apex Law'], ['Floor 3', 'Bell Media']]]);
+  const old = p.ctx.LESSON_VIEWS.tip({ id: 'tip-P1-y', part: 'P1', title: '沒分行的卡', body: '第一句。第二句。',
+    example: { en: '(A) One.\n(B) Two.', zh: '照片是一個人。選 A。B 不對。', kind: 'photo' } }, {});
+  const oldBody = shape(old.querySelector('.lsn-tip-body')), oldZh = shape(old.querySelector('.lsn-ex-zh'));
+  eq([oldBody.length, oldBody[0].length, oldZh.length, oldZh[0].length, old.querySelector('.lsn-ex-photo').textContent.slice(-1)], [1, 2, 1, 2, '。']);
 };
 T['檔案:課程頁兩支 js 與測試都在 800 行內;js/lesson.js、js/lesson-views.js 不寫 store、不讀寫 sessionStorage'] = () => {
   ['js/lesson.js', 'js/lesson-views.js', 'css/lesson.css', 'tools/test_lesson_flow.js', 'tools/test_lesson_round.js'].forEach((f) => assert.ok(K.read(f).split('\n').length <= 800, f + ' 超過 800 行'));

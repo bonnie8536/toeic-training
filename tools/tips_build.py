@@ -5,15 +5,19 @@
 輸出只放這些欄位，照來源的順序；整份用 Object.freeze 凍結。
 產生時的檢查（不合格算硬錯誤，merge_data.py 不輸出任何檔）：
   id 照 tip-P<1–7>-<小寫英文與底線> 的格式、part 跟 id 的 Part 一致、id 不重複；
-  title ≤16 字、body ≤150 字（不含示例）；example.en 不能空、example.zh 可省略（照片卡要寫照片情境）且 ≤40 字、
+  title ≤20 字、body ≤240 字（不含示例）；example.en 不能空、example.zh 可省略（照片卡要寫照片情境）且 ≤130 字、
   example.kind 是 sentence、script（聽到的句子）或 photo，而且跟 Part 對得上（P1 photo、P2–P4 script、P5–P7 sentence）；
-  source 是 original；不能有多的欄位；示例英文照下面的排法。
-  字數用字元算，英文字母也一個字元算一個。
+  source 是 original；不能有多的欄位；示例英文照下面的排法；body 與 example.zh 照下面中文的排法。
+  字數用字元算，英文字母、換行與排法的記號也一個字元算一個。
+中文的排法（body、example.zh；課程頁照這個分段）：
+  一個空行分段；段裡一行一句，句尾不放句號；「- 」開頭的行是列點，連續幾行排成一份清單；**字** 是粗體（成對、中間要有字、不跨行）。
+  空行只能放在兩段中間、一次一行，每一行的頭尾不留空白。照片卡的 example.zh 第一行是照片情境。沒分行的舊卡照舊顯示成一段。
 示例英文的排法與顯示規則（課程頁照這個標出哪些是聽到的、哪些是題本印的）：
-  photo（P1）：en 每一行是一句聽到的描述，(A)、(B) 開頭；zh 第一句寫照片情境（「照片是」開頭），後面是說明。
+  photo（P1）：en 每一行是一句聽到的描述，(A)、(B) 開頭；zh 第一句寫照片情境（「照片」開頭），後面是說明。
   script（P2）：en 第一行是聽到的問句，下面每一行是聽到的回答，(A)、(B) 開頭；全部都是聽到的句子。
   script（P3、P4）：en 先寫聽到的對話或獨白，再一行「Question: 題目」，下面每一行是 (A)、(B) 開頭的選項；
-    從 Question: 那一行起顯示成題本印的題目與選項（題目也會播出，選項只印不播），前面的才標成聽到的句子。
+    從 Question: 那一行起顯示成題本印的題目與選項（題目也會唸出來，選項只印不唸），前面的才標成聽到的句子。
+    圖表題在 Question: 那一行的正上方加連續幾行「Graphic: 格 | 格」，課程頁排成題本區的一張小表。
   sentence（P5–P7）：全部是題本印的文字。
 單獨檢查：python tools/tips_build.py [來源檔]（預設 data/raw/tip_cards.json），加 --out 資料夾 會寫出 tips.js；有錯 exit 1。
   --extra 檔 換掉接在後面的來源（預設 data/tips_extra.json，檔案不存在就只用原來源）。
@@ -31,7 +35,8 @@ KIND_OF_PART = {'P1': 'photo', 'P2': 'script', 'P3': 'script', 'P4': 'script', '
 ID_RE = re.compile(r'tip-P([1-7])-[a-z]+(?:_[a-z]+)*')
 OPTION_RE = re.compile(r'\([A-D]\) \S')
 QUESTION = 'Question: '
-TITLE_MAX, BODY_MAX, ZH_MAX = 16, 150, 40
+GRAPHIC = 'Graphic: '
+TITLE_MAX, BODY_MAX, ZH_MAX = 20, 240, 130
 EXTRA_NAME = 'tips_extra.json'
 HEAD = ('/* 技巧卡：由 tools/merge_data.py 從 data/raw/tip_cards.json（再接 data/tips_extra.json）產生，不要手改。'
         '欄位、示例的排法與顯示規則見 tools/tips_build.py。 */\n'
@@ -53,6 +58,34 @@ def text_errors(value, field, limit, required=True):
     return ''
 
 
+def line_error(line, gap):
+    """中文一行的排法錯在哪（沒有錯回空字串）。gap：這一行是段與段之間的那一個空行。"""
+    if gap:
+        return ''
+    if not line.strip():
+        return '是多的空行'
+    if line != line.strip():
+        return '的頭尾有空白'
+    if line == '-' or line.startswith('- ') and not line[2:].strip():
+        return '的列點沒有字'
+    if line.count('**') % 2:
+        return '的 ** 不成對'
+    if '****' in line:
+        return '的 ** 中間沒有字'
+    return ''
+
+
+def prose_errors(value, field, limit, required=True):
+    """body、example.zh：先查是不是文字與字數，再查分行、列點、粗體的排法；只回第一個錯。"""
+    msg = text_errors(value, field, limit, required)
+    if msg or value is None:
+        return msg
+    lines = [''] + value.split('\n') + ['']   # 頭尾各墊一行，第一行與最後一行的空行就不算段與段之間
+    inner = range(1, len(lines) - 1)
+    bad = [(i, line_error(lines[i], lines[i] == '' and bool(lines[i - 1].strip()) and bool(lines[i + 1].strip()))) for i in inner]
+    return next((f'{field} 第 {i} 行{e}' for i, e in bad if e), '')
+
+
 def example_errors(ex):
     """example 欄位的錯誤清單。"""
     if not isinstance(ex, dict):
@@ -63,15 +96,15 @@ def example_errors(ex):
     if ex.get('kind') not in KINDS:
         out.append(f'example.kind 要是 {"、".join(KINDS)} 其中一個，實際 {ex.get("kind")!r}')
     zh_required = ex.get('kind') == 'photo'
-    msg = text_errors(ex.get('zh'), 'example.zh' + ('（照片卡要寫照片情境）' if zh_required else ''), ZH_MAX, zh_required)
+    msg = prose_errors(ex.get('zh'), 'example.zh' + ('（照片卡要寫照片情境）' if zh_required else ''), ZH_MAX, zh_required)
     return out + ([msg] if msg else [])
 
 
 def photo_errors(lines, zh):
-    """P1：每一行是 (A) 開頭的描述；zh 第一句寫照片情境。"""
+    """P1：每一行是 (A) 開頭的描述；zh 第一句寫照片情境（「照片」開頭）。"""
     out = [] if all(OPTION_RE.match(s) for s in lines) else ['example.en 照片卡每一行要是 (A)、(B) 開頭的描述']
-    if isinstance(zh, str) and zh.strip() and not zh.startswith('照片是'):
-        out.append('example.zh 第一句要寫照片情境（「照片是」開頭）')
+    if isinstance(zh, str) and zh.strip() and not zh.startswith('照片'):
+        out.append('example.zh 第一句要寫照片情境（「照片」開頭）')
     return out
 
 
@@ -81,6 +114,16 @@ def script_errors(part, lines):
     if part == 'P2':
         ok = len(lines) >= 3 and not is_opt[0] and all(is_opt[1:])
         return [] if ok else ['example.en 第一行是問句，下面每一行是 (A)、(B) 開頭的回答，至少兩個']
+    g = [i for i, s in enumerate(lines) if s.startswith(GRAPHIC)]
+    if g:   # 題本印的圖表：連續幾行，緊貼在 Question: 上面，每一行至少兩格
+        cells = [[c.strip() for c in lines[i][len(GRAPHIC):].split(' | ')] for i in g]
+        below = g[-1] + 1
+        ok = (g == list(range(g[0], below)) and below < len(lines) and lines[below].startswith(QUESTION)
+              and all(len(row) >= 2 and all(row) for row in cells))
+        if not ok:
+            return ['example.en 的 Graphic: 要連續幾行放在 Question: 那一行的正上方，每一行用「 | 」分成至少兩格']
+        lines = [s for i, s in enumerate(lines) if i not in g]
+        is_opt = [bool(OPTION_RE.match(s)) for s in lines]
     q = [i for i, s in enumerate(lines) if s.startswith(QUESTION)]
     ok = (len(q) == 1 and q[0] >= 1 and not any(is_opt[:q[0]])
           and len(lines) - q[0] >= 3 and all(is_opt[q[0] + 1:]))
@@ -114,8 +157,8 @@ def card_errors(card, seen):
         out.append(f'id {cid} 重複')
     if m and card.get('part') != 'P' + m.group(1):
         out.append(f'part 要是 P{m.group(1)}（跟 id 一致），實際 {card.get("part")!r}')
-    for field, limit in (('title', TITLE_MAX), ('body', BODY_MAX)):
-        msg = text_errors(card.get(field), field, limit) if field in card else ''
+    for field, limit, errors_of in (('title', TITLE_MAX, text_errors), ('body', BODY_MAX, prose_errors)):
+        msg = errors_of(card.get(field), field, limit) if field in card else ''
         out += [msg] if msg else []
     if 'example' in card:
         out += example_errors(card['example'])

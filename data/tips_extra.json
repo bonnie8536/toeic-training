@@ -4,11 +4,11 @@
     {
       "id": "tip-P5-participle",
       "part": "P5",
-      "title": "分詞看名詞是做還是被做",
-      "body": "分詞是動詞的 -ing 或過去分詞（像 attached），用來修飾名詞。先找它修飾的名詞，問它是自己做這個動作還是被別人做。自己做用 -ing，被做用過去分詞，後面有 by 多半是被做。講感受的字，讓人有感受用 -ing，人自己有感受用 -ed。experienced（有經驗的）要另外記。",
+      "title": "分詞題看名詞是自己做還是被做",
+      "body": "選項裡有 selecting 和 selected，空格又是在說明一個名詞\n這種題目考的是**分詞**\n\n你先找出空格說明的是哪一個名詞\n再看這個名詞是**自己做**這個動作，還是**被別人做**：\n- 自己做，用 -ing\n- 被做，用 -ed 這種過去分詞，後面有 by 的通常是這一種\n\n講感受的字另外看\n讓人有這種感受用 -ing，像 an interesting book\n人自己有這種感受用 -ed，像 interested customers",
       "example": {
         "en": "Applicants ------- by the panel will be contacted for a second interview.\n(A) select (B) selected (C) selecting (D) selects",
-        "zh": "申請人是被評審選上的，後面又有 by，選 B。C 變成申請人去選。",
+        "zh": "**答案是 (B) selected**，申請人是被評審選上的，後面也有 by\n(C) selecting 會變成申請人自己去選別人\n(A) 和 (D) 是動詞，這個句子已經有動詞 will be contacted",
         "kind": "sentence"
       },
       "source": "original"
@@ -16,11 +16,191 @@
     {
       "id": "tip-P5-sub_conj",
       "part": "P5",
-      "title": "先看接法，再看兩句的關係",
-      "body": "選項有連接詞與介系詞時，先看空格後面。主詞加動詞的子句用連接詞，只有名詞或 -ing 用介系詞。像 once approved 省掉主詞與 be 動詞的也算子句。再比兩句關係：相反用 although，原因用 because，條件用 if 或 unless（除非），時間用 once 或 until。",
+      "title": "連接詞題先刪介系詞，再比意思",
+      "body": "選項裡同時有連接詞和介系詞的時候，分兩步選\n\n第一步看空格後面\n後面是有主詞和動詞的句子\n就把 despite、because of 這些介系詞刪掉\n\n第二步看前後兩句是什麼關係：\n- 意思相反：although\n- 原因：because\n- 條件：if、unless（除非）\n- 時間：once、until",
       "example": {
         "en": "------- the shipment arrives by noon, we will not be able to fill today's orders.\n(A) Despite (B) Once (C) Unless (D) Because of",
-        "zh": "後面是子句，刪 A、D。沒到貨就不能出貨，選 C。B 的「一到貨」接不上。",
+        "zh": "**答案是 (C) Unless**，除非中午前到貨，不然今天的訂單出不了\n(A) 和 (D) 是介系詞，後面不能接句子\n(B) Once 是「貨一到就」的意思，後半句卻說訂單出不了，接不起來",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P5-relative_pron",
+      "part": "P5",
+      "title": "關係詞 who、which 看空格前面",
+      "body": "選項是 who、which、whose 這類字的題目，**先看空格前面的名詞**：\n- 前面是人，選 who\n- 前面是東西或事情，選 which\n- that 人和東西都可以用，但是不能放在逗號後面\n\n再看空格後面\n後面緊接著名詞，而且是「他的」「它的」的意思，選 whose",
+      "example": {
+        "en": "The engineer ------- designed the new bridge will speak at the conference.\n(A) who (B) which (C) whose (D) what",
+        "zh": "**答案是 (A) who**，空格前面的 the engineer 是人，後面接動詞 designed\n(B) which 前面要是東西\n(C) whose 後面要緊接著名詞，這裡接的是動詞\n(D) what 不能接在名詞後面",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P4-detail",
+      "part": "P4",
+      "title": "獨白細節題，先知道要聽什麼",
+      "body": "獨白是一個人一口氣講完，時間和數字只會講一次\n所以播放之前，要先從題目知道**等一下要聽哪一種資訊**：\n- 題目問 When 或 What time，就聽時間和日期\n- 題目問 How much 或 How many，就聽數字\n- 題目問 What are listeners asked to do，就聽 Please、Remember to 這類開頭的句子\n\n獨白裡常常出現兩個時間或兩個數字\n你要聽清楚哪一個才是題目問的",
+      "example": {
+        "en": "Attention, shoppers. The store will close at nine tonight instead of ten. Please bring your items to the registers by eight forty-five.\nQuestion: What time will the store close tonight?\n(A) At 9:00\n(B) At 10:00",
+        "zh": "**答案是 (A)**，今天晚上改成九點關門\n(B) 十點是平常關門的時間，instead of ten 就是說今天不是十點",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P2-choice",
+      "part": "P2",
+      "title": "選擇問句要聽 or 前後的兩個選擇",
+      "body": "選擇問句用 or 給你兩個選擇，像 this week or next week\n你先聽清楚 **or 前後是哪兩個**，答案通常是這幾種：\n- 選其中一個：Next week, please.\n- 兩個都可以：Either is fine.\n- 兩個都不要，改提第三個：Actually, how about today?\n\nYes 或 No 開頭的選項，兩個都沒有選到，可以先刪掉",
+      "example": {
+        "en": "Would you like to meet this week or next week?\n(A) Next week works for me.\n(B) Yes, we met last week.\n(C) In the meeting room.",
+        "zh": "**答案是 (A)**，他從兩個選擇裡選了下星期\n(B) 用 Yes 回答，沒有選任何一個\n(C) 用了 meeting 這個字，回答的卻是地點",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P3-inference",
+      "part": "P3",
+      "title": "對話推論題，選對話裡有根據的",
+      "body": "題目問 imply（暗示），或是 What is suggested about...，就是推論題\n答案不會直接說出來，你要從某一句話推出來\n\n能選的是**對話裡找得到根據**的選項\n對話沒提到、只是聽起來合理的，都不能選\n\n每一句是誰說的也要分清楚\n題目問的是哪一個人，就先找出他說的話，再看別人在他前後講了什麼",
+      "example": {
+        "en": "Man: The projector in Room B isn't working again.\nWoman: Then let's move the training to Room C. It has a new one.\nQuestion: What does the woman imply about Room C?\n(A) Its equipment works properly.\n(B) It is larger than Room B.",
+        "zh": "**答案是 (A)**，她說 Room C 有新的投影機，意思是那裡的設備能用\n(B) 聽起來合理，但是對話沒有提到房間的大小",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P6-transition",
+      "part": "P6",
+      "title": "轉折語題要連前一句一起讀",
+      "body": "選項是 However、Therefore 這類轉折語\n考的是空格這一句跟前一句怎麼接\n\n先看這一句跟前一句**是相反、因果還是補充**，再選字：\n- 相反：However（但是）、Nevertheless（儘管如此）\n- 因果：Therefore（所以）、As a result（結果）\n- 補充：In addition（另外）、Also（也）\n- 舉例：For example（例如）\n\n只讀空格那一句選不出來，要連前一句一起讀",
+      "example": {
+        "en": "The new software was scheduled to launch in May. -------, testing took longer than expected, and the release was moved to July.\n(A) However (B) Therefore (C) For example (D) In addition",
+        "zh": "**答案是 (A) However**，前一句說預定五月推出，這一句卻說延到七月\n(B) Therefore 是「所以」，但是前一句並不是延期的原因\n(C) 和 (D) 是舉例和補充，放在這裡都接不上",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P3-intent",
+      "part": "P3",
+      "title": "意圖題要聽引號那句話的前後",
+      "body": "意圖題會引用對話裡的一句話，問說話的人講這句是什麼意思\n播放之前，先把引號裡那句話看熟，聽到的時候才認得出來\n\n同一句話放在不同的情境，意思不一樣\n像 I have a meeting at three，可能是在拒絕，也可能是在催對方快一點\n所以要聽**這句話的前一句在講什麼**，還有對方接著怎麼回\n\n照字面翻譯那句話的選項，通常不是答案",
+      "example": {
+        "en": "Man: Could you help me set up the booth this afternoon?\nWoman: I have a meeting at three.\nMan: That's fine. We should be done by two.\nQuestion: What does the woman mean when she says, \"I have a meeting at three\"?\n(A) She may not have enough time.\n(B) She wants the man to join the meeting.",
+        "zh": "**答案是 (A)**，男子請她下午幫忙，她回三點有會議\n男子接著說兩點前就能弄完，可見她擔心的是時間\n(B) 只照字面講到 meeting，她沒有邀男子去開會",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P7-not",
+      "part": "P7",
+      "title": "NOT 題把文章有寫的三個選項刪掉",
+      "body": "題目裡有大寫的 NOT，問的是文章**沒有提到**的那一個\n四個選項裡有三個文章都寫了，剩下的那一個才是答案\n\n這種題目要一個一個回文章找\n找到一個，就刪掉一個\n要刪的三個選項可能散在不同段落，而且多半換了一種說法\n\n題目問 NOT true 的時候，答案也可能是跟文章寫的不一樣的那一個",
+      "example": {
+        "en": "Guests at the Harbor Hotel enjoy free breakfast, a fitness center, and a shuttle to the airport.\nQuestion: What is NOT mentioned as a hotel service?\n(A) A morning meal\n(B) A swimming pool\n(C) Transportation to the airport",
+        "zh": "**答案是 (B)**，文章沒有提到游泳池\n(A) 是 free breakfast 換了說法\n(C) 是 a shuttle to the airport 換了說法",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P6-insertion",
+      "part": "P6",
+      "title": "句子插入題先找 this 指的是什麼",
+      "body": "Part 6 每篇有一題，要選一整個句子放進空格\n四個選項單獨看都是通順的句子，要放回文章才知道對不對\n\n你先看選項裡有沒有**指前面東西的字**，像 this、these、they、such\n空格前面要找得到它指的那個東西，這個選項才放得進去\n\n空格後面那一句也要看\n它用 It 或 They 開頭的話，要指得到你放進去的句子",
+      "example": {
+        "en": "We are pleased to announce a new shuttle bus for employees. -------. It will run every 20 minutes between the station and the office.\n(A) This service will begin on Monday.\n(B) Parking fees will increase next month.",
+        "zh": "**答案是 (A)**，This service 指的就是前一句的接駁車，後一句的 It 也接得上\n(B) 講的是停車費，放進去之後，後一句的 It 就沒有東西可以指",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P3-next",
+      "part": "P3",
+      "title": "問接下來做什麼，答案在最後兩句",
+      "body": "每組的最後一題，常問某個人接下來要做什麼\n這種題目的答案**通常在對話的最後兩句**\n\n對話快結束的時候，注意這幾種開頭的句子：\n- I'll ...（我來做）\n- Let me ...（讓我來）\n- Why don't you ...（建議對方去做）\n\n所以要看清楚題目問的是哪一個人\n前半段提過的事就算出現在選項裡，也不一定是接下來要做的",
+      "example": {
+        "en": "Woman: The printer on this floor is out of ink.\nMan: There should be more in the supply room. I'll go get some.\nQuestion: What will the man probably do next?\n(A) Order a new printer\n(B) Go to the supply room",
+        "zh": "**答案是 (B)**，男子最後說 I'll go get some，意思是去儲藏室拿墨水\n(A) 用了 printer 這個字，但是沒有人說要買新的",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P7-inference",
+      "part": "P7",
+      "title": "閱讀推論題要找到根據才選",
+      "body": "題目寫 suggested、implied 或 most likely 的是推論題\n答案不會直接寫在文章裡，但是**文章裡找得到一句話可以推出它**\n\n每看一個選項，就回文章找它的根據\n找不到根據的選項，再合理也不能選\n\n推論只推一步\n選項比文章多說了一點，文章又沒有寫，就不能選",
+      "example": {
+        "en": "Dear customers, Lin's Bakery will move to a larger shop on Pine Street next month. We look forward to serving you there.\nQuestion: What is suggested about Lin's Bakery?\n(A) It needs more space.\n(B) It will open a second shop.",
+        "zh": "**答案是 (A)**，店家要搬到更大的店面，可見現在的空間不夠\n(B) 文章說的是搬家，沒有說要多開一家店",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P4-graphic",
+      "part": "P4",
+      "title": "獨白圖表題，聽到線索再回去對表",
+      "body": "題目寫 Look at the graphic 的，要對照題本上的表格才答得出來\n選項是表格裡的一欄，說話的人唸的是另一欄\n所以播放之前，先看懂表格有哪幾欄、選項在哪一欄\n\n獨白常常不直接講名稱，只給一個條件\n像「最便宜的那一個」或「星期二隔天的那一場」\n你要**拿這個條件回表格找**，找到的那一列才是答案\n\n說話的人中途改口的時候，以最後說的為準",
+      "example": {
+        "en": "Our Tuesday workshop is already full, so I've signed you up for the one the day after.\nGraphic: Tuesday | Room 201\nGraphic: Wednesday | Room 305\nGraphic: Thursday | Room 410\nQuestion: Look at the graphic. Where will the workshop be held?\n(A) Room 201\n(B) Room 305",
+        "zh": "**答案是 (B)**，星期二的隔天是星期三，表格上星期三在 Room 305\n(A) 是星期二那一場的地點，那一場已經額滿",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P7-cross_text",
+      "part": "P7",
+      "title": "多篇閱讀有些題目要對照兩篇",
+      "body": "Part 7 後面的雙篇和三篇題組，每組五題\n其中會有一兩題，**只看一篇答不出來**\n\n這種題目可以這樣做：\n- 先在一篇裡找到題目問的那件事，像只寫了「星期二開會」\n- 再去另一篇找星期二的會議在哪裡\n- 兩篇合起來才是答案\n\n不是每一題都要對照兩篇\n在一篇裡找不到完整的答案，再去另一篇找另一半",
+      "example": {
+        "en": "Notice: Room B is reserved for the marketing team every Tuesday.\nMessage from Kevin (Marketing): Dana, please join our team meeting next Tuesday at 10 A.M.\nQuestion: Where will Dana most likely meet Kevin's team?\n(A) In Room B\n(B) In the marketing office",
+        "zh": "**答案是 (A)**，Kevin 的訊息只說星期二開會\n公告寫了行銷部每個星期二用 Room B，兩篇合起來就知道在哪裡\n(B) 兩篇都沒有提到行銷部的辦公室",
+        "kind": "sentence"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P3-graphic",
+      "part": "P3",
+      "title": "對話圖表題，聽另一欄再回表格對",
+      "body": "題目開頭寫 Look at the graphic，就要對照題本上的表格才答得出來\n播放之前，先看選項對應的是表格的哪一欄\n\n對話通常不會直接唸出答案，**唸的是另一欄的內容**\n像選項是樓層，對話唸的就是公司名稱\n你聽到名稱，再回表格找它在幾樓\n\n對話裡如果直接唸出某個選項，它通常不是答案",
+      "example": {
+        "en": "Woman: Hi, I'm here for an interview at Bell Media.\nMan: Sure. The elevators are right behind you.\nGraphic: Floor 2 | Apex Law\nGraphic: Floor 3 | Bell Media\nGraphic: Floor 4 | Coral Travel\nQuestion: Look at the graphic. Which floor will the woman go to?\n(A) Floor 2\n(B) Floor 3",
+        "zh": "**答案是 (B)**，對話只說了 Bell Media，回表格找到它在 Floor 3\n(A) 是 Apex Law 的樓層",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P3-pacing",
+      "part": "P3",
+      "title": "錄音唸題目的時候，先讀下一組",
+      "body": "Part 3 和 Part 4 每一組播完之後，錄音會把三個題目再唸一次\n播放之前你已經讀過題目，**這段時間不用再聽**\n\n你要做的事有兩件：\n- 邊聽邊選，播完的時候三題都選好\n- 錄音在唸題目的時候，先讀下一組的三個題目\n\n有一題沒聽到，就先猜一個答案往下走\n停在那一題想，下一組的開頭也會跟著漏掉",
+      "example": {
+        "en": "Man: Hi, I'd like to book a table for four on Friday at seven.\nWoman: I'm sorry, we're full at seven. How about eight?\nQuestion: What time does the woman suggest?\n(A) Seven o'clock\n(B) Eight o'clock",
+        "zh": "**答案是 (B)**，女子說 How about eight，建議的是八點\n(A) 是男子原本想訂的七點\n題目先讀過，聽到 How about eight 就能選好\n錄音唸題目的時候，你已經可以去讀下一組",
+        "kind": "script"
+      },
+      "source": "original"
+    },
+    {
+      "id": "tip-P7-pacing",
+      "part": "P7",
+      "title": "閱讀要留 55 分鐘給 Part 7",
+      "body": "閱讀測驗 75 分鐘要做 100 題\n寫不完的人，通常是前面花了太久\n\n你可以照這個速度分配：\n- Part 5 一題 20 秒，30 題大約 10 分鐘\n- Part 6 四篇大約 10 分鐘\n- Part 7 一題 1 分鐘，54 題大約 55 分鐘\n\nPart 5 想了 20 秒還選不出來，就**先猜一個往下做**\nPart 7 的根據都在文章裡，花時間就找得到，所以時間要留給它",
+      "example": {
+        "en": "The gym will be closed on Monday, May 6, for floor repairs. It will reopen at 6 A.M. on Tuesday.\nQuestion: When will the gym reopen?\n(A) On Monday\n(B) On Tuesday",
+        "zh": "**答案是 (B)**，文章最後一句寫了 Tuesday\n這種題目回文章找就有答案，用不到一分鐘\nPart 5 省下來的時間，就是要留給這種題目",
         "kind": "sentence"
       },
       "source": "original"

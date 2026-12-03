@@ -95,7 +95,7 @@
       const so = root.screen && root.screen.orientation, s = sizeFor(APP, wide, APP && innerHeight <= CFG.landH && html.clientWidth > innerHeight && !/^portrait/.test((so && so.type) || ''), root.innerWidth, K), st = html.style;   // 橫放看方向不只看高:直放的視窗變矮(鍵盤、分割畫面)不換;K:鵜鶘寬 1.25 倍
       if (s === S || (S && html.classList.contains('app-kb'))) return false;   // 鍵盤開著不換,收起來再換
       S = s; BOXH = Math.round(S * M.ground / M.width); TW = Math.max(CFG.tap.min, Math.round(S * CFG.tap.w)); TH = Math.max(CFG.tap.min, Math.round(BOXH * CFG.tap.h)); lastFrame = ''; const old = anim; anim = null; if (old) old.stop();
-      const ao = { size: S, fps: 8, maxDpr: 2, pose: curPose, onTick: (t) => { if (anim) onTick(t); } }; if (PEL) { ao.pad = 3; ao.bridge = true; }   // 鵜鶘畫布上、左、右多留 3 px(75~98 px 時呆毛、尾巴碰到最外一排像素;style 用負邊距抵掉,位置不變);bridge:走路跟餓扁(正面)互換時補過場(js/pelican-art.js);小雞都不傳
+      const ao = { size: S, fps: 8, maxDpr: 2, pose: curPose, onTick: (t) => { if (anim) onTick(t); } }; if (PEL) ao.pad = 3;   // 鵜鶘畫布上、左、右多留 3 px(75~98 px 時呆毛、尾巴碰到最外一排像素;style 用負邊距抵掉,位置不變);bridge:走路跟餓扁(正面)互換時補過場(js/pelican-art.js);小雞都不傳
       anim = A.animate(cv, ao); if (off || faded) anim.stop(); else if (still()) showStill();   // 新引擎的第一拍在 animate() 裡同步跑、anim 還沒換好:這一拍不走 onTick,不然換姿勢會叫醒剛停掉的舊引擎、之後沒人停得掉
       if (st && typeof st.setProperty === 'function') { st.setProperty('--pet2-w', S + 'px'); st.setProperty('--pet2-h', BOXH + 'px'); st.setProperty('--pet2-tw', TW + 'px'); st.setProperty('--pet2-th', TH + 'px'); } return true;
     }

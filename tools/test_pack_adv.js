@@ -102,13 +102,14 @@ T['A6b 進階字表的片語照產生器指定的清單(職場常用),不收入�
   assert.deepEqual(WORDS.words.filter((w) => ['art-18b', 'art-19a', 'art-19b'].indexOf(w.article) > -1).map((w) => w.base), [], '科普、生活主題的文章不收');
 };
 
+/* 上線前(第 1–4 週 120 字)的字序與週表的雜湊:JSON.stringify 後的 sha256。不靠 git 歷史,淺層 clone 或匯出副本也會檢查 */
+const WORDS_120_SHA = 'e366247ed65bbc29db04ce258cda7432382cdc1318a2ca84cb7c4d9276321a84';
+const WEEKS_1_4_SHA = '0cd0b5cf61fc592f546ea1189d57d5244095f8fe13601778300b4a94257c2e55';
 T['A6c 進階字表字序 1–120 跟上線前的版本逐項相同(學生進度鍵存字序)'] = () => {
-  const r = spawnSync('git', ['-C', REPO, 'show', '15c3c43:data/packs/words_advanced.json'], { encoding: 'utf8' });
-  if (r.status !== 0 || !r.stdout) return 'SKIP 找不到起點版本';
-  const before = JSON.parse(r.stdout);
-  assert.equal(before.words.length, 120);
-  assert.deepEqual(WORDS.words.slice(0, 120), before.words);
-  [1, 2, 3, 4].forEach((w) => assert.deepEqual(WORDS.weeks[w], before.weeks[w], '第 ' + w + ' 週'));
+  const sha = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex');
+  assert.ok(WORDS.words.length >= 120);
+  assert.equal(sha(WORDS.words.slice(0, 120)), WORDS_120_SHA, '字序 1–120');
+  assert.equal(sha([1, 2, 3, 4].map((w) => WORDS.weeks[w])), WEEKS_1_4_SHA, '第 1–4 週');
 };
 
 T['A6d 每一堂「這一週」單字區塊的題數不超過那一週字表的字數'] = () => {

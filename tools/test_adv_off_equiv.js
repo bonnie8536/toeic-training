@@ -63,6 +63,8 @@ async function probe(dir, acct) {
   out.text = JSON.parse(J(C.TEXT, (k, v) => (typeof v === 'function' ? callText(v) : v)));
   delete out.text.calib.linesAdv;
   delete out.text.empty.limitNew;
+  delete out.text.empty.teacher;   // 老師帳號開課程頁的空狀態(之後才加的字,起點沒有)
+  delete out.text.empty.admin;
   delete out.text.admin.atLevel;
   out.currentNo = C.currentNo({ plan: e.store.get('plan', null), ...Object.fromEntries([...e.store.mem.keys()].filter((k) => /^les_t/.test(k)).map((k) => [k, e.store.get(k)])) });
   return JSON.parse(J(out));

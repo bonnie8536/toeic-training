@@ -166,7 +166,7 @@ T['T9 第 16 堂閱讀段:reading-1 是 P6 句子插入 1 組、reading-2 是 P5
   return sec + ' 秒';
 };
 
-T['T10 進階第 9–24 堂 P3、P4 一般組區塊用 allocate 都分不到 D4;意圖、圖表、三人區塊與第 1–8 堂的配比沒動'] = () => {
+T['T10 進階整包 P3、P4 一般組區塊用 allocate 都分不到 D4(第 7 堂限時簡短對話也改成同一個配比);意圖、圖表、三人區塊的配比沒動'] = () => {
   const U = C0.PACK_UTIL;
   const special = (w) => (w.qType || []).some((t) => t === 'intent' || t === 'graphic') || w.graphic === true || J(w.speakerCount) === '[3]';
   const NEW = { D1: 0.1, D2: 0.3, D3: 0.6, D4: 0 };
@@ -176,11 +176,11 @@ T['T10 進階第 9–24 堂 P3、P4 一般組區塊用 allocate 都分不到 D4;
     const mix = b.select.levelMix === 'pack' ? PACKS.advanced.difficultyMix : b.select.levelMix;
     if (J(b.select.levelMix) === J(NEW)) changed.push(b.blockId);
     if (special(b.select.where)) { assert.notDeepStrictEqual(b.select.levelMix, NEW, b.blockId); return; }
-    if (lesson >= 9) assert.strictEqual(U.allocate(b.count, mix, ['D1', 'D2', 'D3', 'D4']).D4 || 0, 0, b.blockId);
+    assert.strictEqual(U.allocate(b.count, mix, ['D1', 'D2', 'D3', 'D4']).D4 || 0, 0, b.blockId);
   });
-  assert.deepStrictEqual(changed.sort(), ['advanced-L09-listening-6', 'advanced-L10-listening-1', 'advanced-L15-listening-5']);
+  assert.deepStrictEqual(changed.sort(), ['advanced-L07-listening-5', 'advanced-L09-listening-6', 'advanced-L10-listening-1', 'advanced-L15-listening-5']);
   const l07 = bankBlocks(PACKS.advanced).find(({ b }) => b.blockId === 'advanced-L07-listening-5').b;
-  assert.strictEqual(l07.select.levelMix, 'pack');
+  assert.deepStrictEqual(plain(l07.select.levelMix), NEW);
   return changed.join('、');
 };
 

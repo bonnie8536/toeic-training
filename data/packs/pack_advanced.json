@@ -2668,7 +2668,12 @@
                     2
                   ]
                 },
-                "levelMix": "pack",
+                "levelMix": {
+                  "D1": 0.1,
+                  "D2": 0.3,
+                  "D3": 0.6,
+                  "D4": 0
+                },
                 "exclude": {
                   "seenWithinDays": 14,
                   "usedInLesson": true,

@@ -41,8 +41,8 @@ T['P1 schema v1.2:版本 1.2;包層必填 liveThrough(0–24 整數);個人段�
   return 'ok';
 };
 
-T['P2 兩個學習包照 schema 檢查都通過;入門開放到第 4 堂、門檻開放到第 8 堂,其餘不開放'] = () => {
-  const live = { entry: 4, threshold: 8 };
+T['P2 兩個學習包照 schema 檢查都通過;入門、門檻都開放到第 8 堂,其餘不開放'] = () => {
+  const live = { entry: 8, threshold: 8 };
   Object.keys(PACKS).forEach((k) => {
     assert.deepEqual(validate(SCHEMA, PACKS[k]), [], k);
     assert.deepEqual([PACKS[k].status, PACKS[k].liveThrough, PACKS[k].lessons.length], ['live', live[k], 24]);
@@ -50,14 +50,15 @@ T['P2 兩個學習包照 schema 檢查都通過;入門開放到第 4 堂、門�
   return 'ok';
 };
 
-/* 門檻開放到第 8 堂時,學習包只改開放到第幾堂與轉檔說明兩欄:24 堂的內容、其他欄位、入門那一包都跟開放到第 4 堂時逐位元組相同
+/* 門檻開放到第 8 堂時,學習包只改開放到第幾堂與轉檔說明兩欄:24 堂的內容、其他欄位、入門那一包(開放堂數以外)都跟開放到第 4 堂時逐位元組相同
    (JSON 字串的 sha256 前 16 碼;版號不升,換版號會讓兩台同一堂各寫各的) */
-T['P2b 門檻開放到第 8 堂:24 堂內容、版號與其他欄位跟以前一樣,只改開放堂數與轉檔說明;入門那一包不變'] = () => {
+T['P2b 門檻開放到第 8 堂:24 堂內容、版號與其他欄位跟以前一樣,只改開放堂數與轉檔說明;入門那一包除了開放堂數不變'] = () => {
   const h = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
-  const t = PACKS.threshold, rest = Object.assign({}, t), au = Object.assign({}, t.authoring);
+  const t = PACKS.threshold, rest = Object.assign({}, t), au = Object.assign({}, t.authoring), entry = Object.assign({}, PACKS.entry);
+  delete entry.liveThrough;
   ['liveThrough', 'authoring', 'lessons'].forEach((k) => delete rest[k]);
   ['changeNote', 'updatedAt'].forEach((k) => delete au[k]);
-  assert.deepEqual([h(t.lessons), h(rest), h(au), h(PACKS.entry), t.packVersion], ['7aba2844f9198a8c', '38221df33d201437', '7e39b8f76219bb5d', 'ef95b1a83872a393', '1.0.0']);
+  assert.deepEqual([h(t.lessons), h(rest), h(au), h(entry), t.packVersion], ['7aba2844f9198a8c', '38221df33d201437', '7e39b8f76219bb5d', 'b3d89e8d1f304f07', '1.0.0']);
   assert.equal(t.authoring.changeNote, '由 tools/md_to_pack.js 轉出；開放到第 8 堂');
   return 'ok';
 };
@@ -103,7 +104,8 @@ T['P14 check_packs 技巧卡逐張查:開放的堂缺卡算錯誤、之後的堂
   const photo = await check(copy(PACKS.entry), withoutTips('tip-P1-photo'));
   assert.ok(photo.errors.some((e) => /^第 3 堂：entry-L03-listening-1 的技巧卡 tip-P1-photo 還沒有/.test(e)), photo.errors.join(' / '));
   assert.ok(photo.errors.some((e) => /^第 2 堂：測驗檢討會配的技巧卡 tip-P1-photo 還沒有/.test(e)), photo.errors.join(' / '));
-  const later = await check(copy(PACKS.entry), withoutTips('tip-P5-tense'));
+  const entry4 = Object.assign(copy(PACKS.entry), { liveThrough: 4 });   // 分界用開放到第 4 堂的複本查,跟現在開放幾堂無關
+  const later = await check(entry4, withoutTips('tip-P5-tense'));
   assert.ok(!later.errors.length && later.warnings.some((w) => /之後的堂用到的技巧卡還沒有 \d+ 張：.*tip-P5-tense/.test(w)), later.errors.join(' / '));
   /* 測驗檢討這一條路單獨查:技巧卡區塊裡的 tip-P7-detail(第 19 堂)先換成別張,缺這張只會從測驗檢討來 */
   const closed = copy(PACKS.entry);
@@ -152,7 +154,7 @@ T['P6 check_packs 內容:開放的堂是錯誤、之後的堂只提醒(練習秒
   const shrink = (p, i) => { p.lessons[i].segments.filter((s) => s.slot === 'reading')[0].blocks.forEach((b) => { b.count = 1; }); };
   const live = copy(PACKS.entry); shrink(live, 2);
   assert.ok((await check(live)).errors.some((e) => /第 3 堂：reading 練習/.test(e)));
-  const later = copy(PACKS.entry); shrink(later, 6);
+  const later = Object.assign(copy(PACKS.entry), { liveThrough: 4 }); shrink(later, 6);   // 分界用開放到第 4 堂的複本查,跟現在開放幾堂無關
   const r = await check(later);
   assert.ok(!r.errors.length && r.warnings.some((e) => /第 7 堂：reading 練習/.test(e)), r.errors.join(' / '));
   const g = copy(PACKS.threshold);

@@ -1,4 +1,4 @@
-/* 沒有課程題時(repo 裡真的、空的 data/bank-meta-db.js 與 js/bank-config.js)全站跟以前一樣:無頭 Chrome,假雲端登入一個試行生,
+/* 沒有課程題時(測試伺服器把 data/bank-meta-db.js 換成空索引,跟 node tools/bank_meta_db.js --empty 產生的一樣;js/bank-config.js 用 repo 的檔)全站跟以前一樣:無頭 Chrome,假雲端登入一個試行生,
    逐頁打開版面比對的那 36 頁(加錯題本清單、錯題本複習、第 5 堂),每一頁都沒有 bank_get、bank_rev 請求、
    indexedDB.databases() 沒有 rushup-bank、主控台沒有錯誤。
    用法:node tools/test_bank_zero.js [--port <埠>] [--debug-port <Chrome 的埠>] [--tmp <Chrome 使用者資料的資料夾>] */
@@ -25,7 +25,7 @@ async function main() {
   let ok = true;
   try {
     await X.start();
-    SV.bankMeta = null;
+    SV.bankMeta = 'window.BANK_META_DB = {"v": 1, "items": [\n]};\n';   // 空索引(repo 的索引已經有課程題)
     SV.bankConfig = null;   // 用 repo 的檔
     const c = freshCloud({ bank: { items: [] } });
     const u = user(91, '零題');

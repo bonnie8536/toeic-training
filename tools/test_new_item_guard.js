@@ -121,13 +121,16 @@ T['課程題索引裡的題號:audio/<題號>.mp3、img/listening/<題號>.jpg �
   const ok = none.fail && none.lines.some((l) => /一定要比對/.test(l)) && hit.fail && hit.lines.some((l) => /audio\/l2-zz01\.mp3/.test(l));
   return { ok, detail: J([none.lines, hit.lines]) };
 });
-T['tools/check_release.js 有接上:沒設 RUSHUP_NEW_ITEMS_FILE 時印提醒,課程題索引是空的時不因此失敗'] = () => {
+T['tools/check_release.js 有接上:沒設 RUSHUP_NEW_ITEMS_FILE 時印提醒;repo 的課程題索引是空的時不因此失敗,有題號時失敗並說一定要比對'] = () => {
   const env = Object.assign({}, process.env);
   delete env.RUSHUP_NEW_ITEMS_FILE;
   const r = spawnSync(process.execPath, [path.join(__dirname, 'check_release.js')], { cwd: REPO, env, encoding: 'utf8' });
   const out = r.stdout + r.stderr;
   const src = fs.readFileSync(path.join(__dirname, 'check_release.js'), 'utf8');
-  return { ok: /注意.*RUSHUP_NEW_ITEMS_FILE.*沒有比對新題的題文/.test(out) && !/新題的題文出現在|一定要比對/.test(out) && /new_item_guard/.test(src), detail: out.slice(0, 300) };
+  const meta = fs.readFileSync(path.join(REPO, 'data/bank-meta-db.js'), 'utf8');
+  const hasDb = /"id"\s*:/.test(meta);
+  const guard = hasDb ? r.status !== 0 && /一定要比對/.test(out) : !/新題的題文出現在|一定要比對/.test(out);
+  return { ok: /注意.*RUSHUP_NEW_ITEMS_FILE.*沒有比對新題的題文/.test(out) && guard && /new_item_guard/.test(src), detail: J({ hasDb, rc: r.status }) + ' ' + out.slice(0, 300) };
 };
 
 /* 推送前(--commits):看的是要推的那個提交,不是工作目錄 */

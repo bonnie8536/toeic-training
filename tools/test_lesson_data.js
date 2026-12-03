@@ -263,7 +263,9 @@ T['程度檢測作答過的題(placement_v1):做完的那幾次有選答案的�
 T['模擬考做過的清單題,小檢核不選'] = async () => {
   const e = await ready();
   const l = e.lesson(EE, 4), p1 = l.segments.filter((s) => s.slot === 'checkpoint')[0].blocks.filter((b) => b.module === 'p1')[0];
-  const pool = K.POOL.ids.filter((id) => /^l1-/.test(id));
+  /* 只看公開題庫的題:課程題索引(data/bank-meta-db.js)的題這個環境沒有雲端、選不到 */
+  const dbIds = new Set(JSON.parse(K.read('data/bank-meta-db.js').replace(/^[^=]*=\s*/, '').replace(/;\s*$/, '')).items.map((r) => r.id));
+  const pool = K.POOL.ids.filter((id) => /^l1-/.test(id) && !dbIds.has(id));
   const seen = {};
   pool.slice(0, pool.length - p1.count).forEach((id) => { seen[id] = NOW * 1000 - 5000; });
   e.store.set('mock_seen', seen);

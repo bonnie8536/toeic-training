@@ -80,10 +80,11 @@ T['homeModel:可開始(第 1 堂約 50 分鐘)、進行中(段數)、明天開�
   eq([m1.kicker, m2.kicker], ['本日課程', '第 3 堂'], '明天才開放的那一堂不寫「本日課程」');
   const m2b = C.homeModel({ unlock: unlockOf(st), states: st, lessonOf: lo, onLessons: true });
   eq([m2b.href, m2b.label], ['daily.html', '每日練習'], '課程總覽頂端');
-  const all = {};
-  [1, 2, 3, 4].forEach((n) => { all[n] = started(lo(n), NOW - n * 3 * DAY, true); });
+  /* 開放到第幾堂照學習包現在的 liveThrough(開放的堂數會隨上線改) */
+  const live = K.PACKS.entry.liveThrough, all = {};
+  for (let n = 1; n <= live; n++) all[n] = started(lo(n), NOW - n * 3 * DAY, true);
   const m3 = C.homeModel({ unlock: unlockOf(all), states: all, lessonOf: lo });
-  eq([m3.no, m3.kind, m3.kicker, m3.title, m3.tags, m3.href, m3.label, m3.pose, m3.done], [5, 'off', null, '第 5 堂尚未開放', [], null, null, 'sleep', 4]);
+  eq([m3.no, m3.kind, m3.kicker, m3.title, m3.tags, m3.href, m3.label, m3.pose, m3.done], [live + 1, 'off', null, '第 ' + (live + 1) + ' 堂尚未開放', [], null, null, 'sleep', live]);
   eq(C.homeModel({ unlock: unlockOf(all), states: all, lessonOf: lo, onLessons: true }).label, '每日練習');
   const m4 = C.homeModel({ unlock: { lessons: Array.from({ length: 24 }, (_, i) => ({ no: i + 1, status: 'done' })), next: null }, states: {}, lessonOf: lo });
   eq([m4.kind, m4.title, m4.done, m4.href], ['off', '課程', 24, null]);

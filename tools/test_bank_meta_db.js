@@ -41,11 +41,12 @@ T['用現有題庫跑同一套算法,每一筆跟 data/bank-meta.js 一樣(題�
   const pt = rows.filter((r) => r.part === '7').every((r, i) => J(r.ptypes) === J(c.TOEIC.part7[i].passages.map((p) => p.type)));
   return { ok: same && fmt && !bad.length && pt, detail: J({ same, fmt, bad: bad.slice(0, 2).map((r) => r.id), pt }) };
 };
-T['repo 裡的 data/bank-meta-db.js 是空索引,跟 --empty 產生的一樣;格式檢查通過'] = () => {
+T['repo 裡的 data/bank-meta-db.js 格式檢查通過;是空索引時跟 --empty 產生的一樣,有題號時跟 --empty 不一樣'] = () => {
   const a = run('--empty', '--check');
   const b = run('--check');
   const c = load(['data/bank-meta-db.js']);
-  return { ok: a.status === 0 && b.status === 0 && c.BANK_META_DB.v === 1 && J(c.BANK_META_DB.items) === '[]', detail: J([a.status, b.status, a.stdout.trim()]) };
+  const empty = J(c.BANK_META_DB.items) === '[]';
+  return { ok: (empty ? a.status === 0 : a.status !== 0) && b.status === 0 && c.BANK_META_DB.v === 1, detail: J([a.status, b.status, c.BANK_META_DB.items.length]) };
 };
 T['假題目產生的索引欄位正確、照 Part 排、跟 tools/fixtures/bank_db/meta-db.js 一樣;不含題文'] = () => tmp((d) => {
   const out = path.join(d, 'm.js');

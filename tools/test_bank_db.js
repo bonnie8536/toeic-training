@@ -68,10 +68,10 @@ T['守住現況:只載 js/bank.js 的頁(現在的上課頁、Node 的課程工�
   const r = await sameAsBefore(() => E.page({ withDb: false }));
   return { ok: !r.bad.length && r.n > 3000, detail: r.n + ' 組 pick;不同:' + r.bad.slice(0, 3).join(' | ') };
 };
-T['空的課程題索引、設定與取題程式都載了(登入的頁):結果跟改之前逐一相同;不呼叫雲端、不開 IndexedDB'] = async () => {
+T['空的課程題索引、設定與取題程式都載了(登入的頁):結果跟改之前逐一相同;不呼叫雲端、不開 IndexedDB(索引用空的,設定用 repo 的)'] = async () => {
   const net = E.fakeCloud({});
   const idb = E.fakeIdb();
-  const r = await sameAsBefore(() => E.page({ dbMeta: 'repo', config: 'repo', cloud: net.cloud, idb }));
+  const r = await sameAsBefore(() => E.page({ dbMeta: { v: 1, items: [] }, config: 'repo', cloud: net.cloud, idb }));
   await r.pg.B.ready(); await r.pg.B.prepare(['p5-b1-01', 'l3-11']); await E.tick();
   const ok = !r.bad.length && net.calls.length === 0 && idb.counts.open === 0 && !!r.pg.D && r.pg.B.isDb('p5-b1-01') === false;
   return { ok, detail: J({ n: r.n, bad: r.bad.slice(0, 3), rpc: net.calls.length, open: idb.counts.open }) };

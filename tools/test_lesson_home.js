@@ -359,9 +359,11 @@ T['卡的狀態:明天開放、尚未開放沒有按鈕,每日練習卡的「開
   const lim = await open({ seed: pilotSeed({ les_t1_01: lessonState(1, NOW - 3600, true), les_t1_02: lessonState(2, NOW - 1800, true) }) });
   eq(cardView(lim), { kicker: '第 3 堂', h2: titleOf(3), tags: ['明天開放'], pose: 'happy', go: null, buttons: 0, all: ['2 / 24 堂', 'lessons.html', '課程 2 / 24 堂'],
     grid: 'home-grid has-lesson', solid: 1 });
-  const four = { les_t1_03: lessonState(3, NOW - 2 * DAY, true), les_t1_04: lessonState(4, NOW - DAY, true) };
-  const off = await open({ seed: pilotSeed(four) });
-  eq(cardView(off), { kicker: null, h2: '第 5 堂尚未開放', tags: [], pose: 'sleep', go: null, buttons: 0, all: ['4 / 24 堂', 'lessons.html', '課程 4 / 24 堂'],
+  /* 開放到第幾堂照學習包現在的 liveThrough(開放的堂數會隨上線改) */
+  const live = K.PACKS.entry.liveThrough, upTo = {};
+  for (let n = 3; n <= live; n++) upTo['les_t1_' + String(n).padStart(2, '0')] = lessonState(n, NOW - (live + 1 - n) * DAY, true);
+  const off = await open({ seed: pilotSeed(upTo) });
+  eq(cardView(off), { kicker: null, h2: '第 ' + (live + 1) + ' 堂尚未開放', tags: [], pose: 'sleep', go: null, buttons: 0, all: [live + ' / 24 堂', 'lessons.html', '課程 ' + live + ' / 24 堂'],
     grid: 'home-grid has-lesson', solid: 1 });
   assert.ok(off.grid.querySelector('.daily-go'), '每日練習卡的開始還在');
 };

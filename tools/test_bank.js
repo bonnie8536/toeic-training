@@ -237,19 +237,27 @@ T_['B16 js/bank.js 不寫儲存、不碰畫面;只給課程頁用(只有上課�
 };
 
 /* ================= 課程題索引(data/bank-meta-db.js) ================= */
-T_['B17 課程題索引 data/bank-meta-db.js 是空的;連同設定 js/bank-config.js 一起載時,meta、get、pick 跟只載題庫索引時一樣'] = async () => {
-  const ctx = { console, Promise, Map, Set, JSON, Object, Array, Math, Number, String, TypeError, Error };
-  ctx.window = ctx;
-  vm.createContext(ctx);
-  DATA.concat(['data/bank-meta.js', 'data/bank-meta-db.js', 'js/bank-config.js']).forEach((f) => vm.runInContext(read(f), ctx, { filename: f }));
-  vm.runInContext('const store = { get: (k, fb) => fb };', ctx);
-  vm.runInContext(read('js/bank.js'), ctx, { filename: 'js/bank.js' });
-  const NB = ctx.BANK;
+T_['B17 課程題索引是空的時,連同設定 js/bank-config.js 一起載,meta、get、pick 跟只載題庫索引時一樣;repo 的索引載進來時 meta 是題庫索引加上課程題'] = async () => {
+  const load = (emptyDb) => {
+    const ctx = { console, Promise, Map, Set, JSON, Object, Array, Math, Number, String, TypeError, Error };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    DATA.concat(['data/bank-meta.js']).forEach((f) => vm.runInContext(read(f), ctx, { filename: f }));
+    if (emptyDb) ctx.BANK_META_DB = { v: 1, items: [] };
+    else vm.runInContext(read('data/bank-meta-db.js'), ctx, { filename: 'data/bank-meta-db.js' });
+    vm.runInContext(read('js/bank-config.js'), ctx, { filename: 'js/bank-config.js' });
+    vm.runInContext('const store = { get: (k, fb) => fb };', ctx);
+    vm.runInContext(read('js/bank.js'), ctx, { filename: 'js/bank.js' });
+    return ctx;
+  };
+  const ctx = load(true), NB = ctx.BANK;
   const a = await NB.meta(), b = await B.meta();
   const g1 = await NB.get(ITEMS.slice(0, 40).map((r) => r.id)), g2 = await B.get(ITEMS.slice(0, 40).map((r) => r.id));
   const p1 = await NB.pick({ part: '5', n: 30, random: rng(11), records: {}, db: true }), p2 = await B.pick({ part: '5', n: 30, random: rng(11), records: {} });
-  const ok = J(ctx.BANK_META_DB) === J({ v: 1, items: [] }) && J(a) === J(b) && J(g1) === J(g2) && J(p1) === J(p2) && ctx.BANK_CONFIG.mediaBase === '' && ctx.BANK_CONFIG.pickDb === true;
-  return { ok, detail: J({ items: ctx.BANK_META_DB && ctx.BANK_META_DB.items.length, meta: a.length }) };
+  const repo = load(false), nDb = repo.BANK_META_DB.items.length, all = await repo.BANK.meta();
+  const ok = J(a) === J(b) && J(g1) === J(g2) && J(p1) === J(p2) && all.length === b.length + nDb
+    && typeof ctx.BANK_CONFIG.mediaBase === 'string' && ctx.BANK_CONFIG.pickDb === true;
+  return { ok, detail: J({ repoDb: nDb, meta: a.length, repoMeta: all.length }) };
 };
 
 T_['B18 where.level:題庫題照難度換成級別(基礎 D1、中級 D2、進階 D3),課程題有 level 用 level;D4 只選得到標了 D4 的課程題;值要是陣列'] = async () => {

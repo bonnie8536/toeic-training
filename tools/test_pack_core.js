@@ -11,6 +11,8 @@ const REPO = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const PACKS = { entry: JSON.parse(read('data/packs/pack_entry.json')), threshold: JSON.parse(read('data/packs/pack_threshold.json')) };
+/* 開放堂數的規則用入門開放到第 4 堂的複本查(跟 repo 現在開放幾堂無關) */
+const PACKS4 = Object.assign({}, PACKS, { entry: Object.assign({}, PACKS.entry, { liveThrough: 4 }) });
 
 function sandbox() {
   const ctx = { console, Promise, Map, Set, JSON, Object, Array, Math, Number, String, Date, TypeError, Error, isNaN, TextEncoder };
@@ -70,9 +72,9 @@ T['C2 拼課表(同一級):段照學習包順序、每堂 60 分;固定區塊依
   const c = P.compose(PACKS, { listening: 'entry', reading: 'entry' }, 4);
   const cp = c.segments.filter((s) => s.slot === 'checkpoint')[0];
   assert.deepEqual(cp.blocks.map((b) => b.module + (b.fill ? '*' : '')), ['p1', 'p2', 'p5', 'p5', 'grammar*']);
-  assert.equal(c.liveThrough, 4);
-  /* 門檻開放到第 8 堂;聽讀有一科是入門的取兩包較小的(第 4 堂) */
-  const lt = (lv) => P.compose(PACKS, lv, 5).liveThrough;
+  assert.equal(c.liveThrough, PACKS.entry.liveThrough);
+  /* 門檻開放到第 8 堂;聽讀有一科是入門的取兩包較小的(入門開放到第 4 堂的複本:第 4 堂) */
+  const lt = (lv) => P.compose(PACKS4, lv, 5).liveThrough;
   assert.deepEqual([lt({ listening: 'threshold', reading: 'threshold' }), lt({ listening: 'threshold', reading: 'entry' }), lt({ listening: 'entry', reading: 'threshold' })], [8, 4, 4]);
   return 'ok';
 };
@@ -136,28 +138,28 @@ const LV = { listening: 'entry', reading: 'entry' };
 const today = (sec) => P.dayOf(sec);
 
 T['C7 解鎖:依序、前一堂固定段交完才開下一堂;超過 liveThrough 是尚未開放;一天最多開 2 堂(已經開的照常)'] = () => {
-  const st0 = P.unlockState({ packs: PACKS, levels: LV, states: {}, today: today(NOW) });
+  const st0 = P.unlockState({ packs: PACKS4, levels: LV, states: {}, today: today(NOW) });
   assert.deepEqual(st0.lessons.slice(0, 6).map((x) => x.status), ['open', 'locked', 'locked', 'locked', 'not_live', 'not_live']);
   assert.equal(st0.next, 1);
-  const l1 = P.compose(PACKS, LV, 1), l2 = P.compose(PACKS, LV, 2);
+  const l1 = P.compose(PACKS4, LV, 1), l2 = P.compose(PACKS4, LV, 2);
   const day1 = NOW - 3 * 86400;
   let s1 = P.newState(l1, day1);
   l1.segments.forEach((x) => { s1 = P.setSegment(s1, l1, x.slot, 'done', day1 + 100); });
-  const st1 = P.unlockState({ packs: PACKS, levels: LV, states: { 1: s1 }, today: today(NOW) });
+  const st1 = P.unlockState({ packs: PACKS4, levels: LV, states: { 1: s1 }, today: today(NOW) });
   assert.deepEqual(st1.lessons.slice(0, 3).map((x) => x.status), ['done', 'open', 'locked']);
   /* 第 2 堂固定段交完、個人段還沒:第 3 堂可以開(個人段可以略過) */
   let s2 = P.newState(l2, day1);
   l2.segments.filter((x) => x.fixed).forEach((x) => { s2 = P.setSegment(s2, l2, x.slot, 'done', day1 + 200); });
-  const st2 = P.unlockState({ packs: PACKS, levels: LV, states: { 1: s1, 2: s2 }, today: today(NOW) });
+  const st2 = P.unlockState({ packs: PACKS4, levels: LV, states: { 1: s1, 2: s2 }, today: today(NOW) });
   assert.deepEqual(st2.lessons.slice(0, 4).map((x) => x.status), ['done', 'open', 'open', 'locked']);
   /* 今天已經開了 2 堂:第 3 堂(還沒開)要等明天;已經開的第 2 堂照常 */
   const a = Object.assign({}, s1, { startedAt: NOW }), b = Object.assign({}, s2, { startedAt: NOW });
-  const st3 = P.unlockState({ packs: PACKS, levels: LV, states: { 1: a, 2: b }, today: today(NOW) });
+  const st3 = P.unlockState({ packs: PACKS4, levels: LV, states: { 1: a, 2: b }, today: today(NOW) });
   assert.deepEqual(st3.lessons.slice(0, 3).map((x) => x.status), ['done', 'open', 'daily_limit']);
   /* 前 4 堂都上完:第 5 堂尚未開放 */
   const states = {};
-  for (let no = 1; no <= 4; no++) states[no] = doneState(P.compose(PACKS, LV, no), day1);
-  const st4 = P.unlockState({ packs: PACKS, levels: LV, states, today: today(NOW) });
+  for (let no = 1; no <= 4; no++) states[no] = doneState(P.compose(PACKS4, LV, no), day1);
+  const st4 = P.unlockState({ packs: PACKS4, levels: LV, states, today: today(NOW) });
   assert.deepEqual([st4.lessons[4].status, st4.next], ['not_live', 5]);
   return 'ok';
 };
@@ -543,7 +545,8 @@ T['C24 難度配比用最大餘數法;引導區塊寫了難度、題不夠時照
 };
 
 /* ---------- 小檢核的預留題 ---------- */
-const POOL = JSON.parse(read('data/packs/checkpoint_pool.json')).ids;
+/* 這個環境只載題目索引(data/bank-meta.js),清單裡的課程題號(data/bank-meta-db.js)選不到,先拿掉 */
+const POOL = JSON.parse(read('data/packs/checkpoint_pool.json')).ids.filter((id) => META.has(id));
 const ACC = 'c' + '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f'.replace(/-/g, '');   // 雲端帳號的資料夾名稱(c 加帳號 id 去掉連字號)
 const cpBlocks = (l) => l.segments.filter((s) => s.slot === 'checkpoint')[0].blocks.filter((b) => !b.fill);
 /* 第 no 堂之後下一次小檢核那一份(reserveFor 的 near);之後第二次那一份與補題順序在 tools/test_pack_reserve.js */

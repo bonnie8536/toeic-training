@@ -90,6 +90,8 @@ T['P3 清單的毛病抓得到:重複、不在索引、在淘汰名單、少一�
   assert.ok(small.warnings.some((m) => /Part 2/.test(m)), small.warnings.join('｜'));
 };
 
+/* repo 現在的課程題索引(清單裡的課程題號要在這裡) */
+const REPO_DB = (() => { const c = {}; c.window = c; vm.createContext(c); vm.runInContext(read('data/bank-meta-db.js'), c); return c.BANK_META_DB.items; })();
 const withDbMeta = (items, f) => {
   const dir = process.env.RUSHUP_TMP_DIR || path.join(require('os').tmpdir(), 'pack_lists_test');
   fs.mkdirSync(dir, { recursive: true });
@@ -98,7 +100,7 @@ const withDbMeta = (items, f) => {
   try { return f(file); } finally { fs.rmSync(file, { force: true }); }
 };
 
-T['P4 資料庫題索引裡的題號放進清單,不會被判成不在題目索引'] = () => withDbMeta([{ id: 'p5-dbtest01', part: '5', difficulty: '基礎' }], (file) => {
+T['P4 資料庫題索引裡的題號放進清單,不會被判成不在題目索引'] = () => withDbMeta(REPO_DB.concat([{ id: 'p5-dbtest01', part: '5', difficulty: '基礎' }]), (file) => {
   const src = L.loadSources({ dbMetaFile: file });
   const r = L.checkPool({ v: 1, ids: POOL.ids.concat('p5-dbtest01') }, src, null);
   assert.deepEqual(r.errors, []);
@@ -108,8 +110,10 @@ T['P5 同一題號同時在兩份索引:報錯'] = () => withDbMeta([{ id: SRC.b
   assert.throws(() => L.loadSources({ dbMetaFile: file }), /同時在兩份索引/);
 });
 
-T['P6 資料庫題索引沒有題時,讀到的題目索引跟只讀題目索引相同'] = () => {
-  assert.strictEqual(SRC.bank.length, (() => { const c = { window: {} }; c.window = c; vm.createContext(c); vm.runInContext(read('data/bank-meta.js'), c); return c.BANK_META.items.length; })());
+T['P6 資料庫題索引沒有題時,讀到的題目索引跟只讀題目索引相同;repo 的索引讀進來時是兩份合起來'] = () => {
+  const only = (() => { const c = { window: {} }; c.window = c; vm.createContext(c); vm.runInContext(read('data/bank-meta.js'), c); return c.BANK_META.items.length; })();
+  withDbMeta([], (file) => assert.strictEqual(L.loadSources({ dbMetaFile: file }).bank.length, only));
+  assert.strictEqual(SRC.bank.length, only + REPO_DB.length);
 };
 
 T['E1 引擎讀得到:真的新字表轉成每週字序,真的清單餵給第 4 堂小檢核選得出題'] = async () => {

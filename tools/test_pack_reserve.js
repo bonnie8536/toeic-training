@@ -183,6 +183,7 @@ T['R8 不改傳進來的 ctx 與進度'] = async () => {
 T['R10 解鎖照進度裡的級別:第 5 堂有進度(門檻)而目前級別是入門時,第 5 堂照它的進度判可以上、第 6 堂尚未開放;沒有進度的堂照目前級別'] = async () => {
   const packs = JSON.parse(JSON.stringify(PACKS));
   packs.threshold.liveThrough = 8;
+  packs.entry.liveThrough = 4;   // 情境:入門開放到第 4 堂(跟 repo 現在開放幾堂無關)
   const day = NOW - 10 * K.DAY, today = P.dayOf(NOW), states = {};
   for (let no = 1; no <= 4; no++) {
     const l = P.compose(packs, EE, no);

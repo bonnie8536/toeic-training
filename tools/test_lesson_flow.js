@@ -319,10 +319,12 @@ T['開頁 9:已完成的堂 → 本堂結果只讀(first: false);第 1 堂是前
   eq(p1.log.filter((x) => /^personal|^test/.test(x[0])), [['test.result', { first: false }]]);
   assert.ok(p1.$('.fake-result') && p1.h1.classList.contains('daily-sr'), '前測結果、h1 藏起來');
 };
-T['開頁 10:第 5 堂尚未開放 → 實色每日練習＋連結回課程,h1 寫第 5 堂'] = async () => {
-  const p = await page({ search: '?no=5', seed: (e) => doneThrough(e, EE, 4) });
+/* 開放到第幾堂照學習包現在的 liveThrough(開放的堂數會隨上線改);n 是開放範圍外的第一堂 */
+T['開頁 10:開放範圍外的第一堂尚未開放 → 實色每日練習＋連結回課程,h1 寫第 n 堂'] = async () => {
+  const live = K.PACKS.entry.liveThrough, n = live + 1;
+  const p = await page({ search: '?no=' + n, seed: (e) => doneThrough(e, EE, live) });
   eq([p.emptyText(), p.text('.ui-empty-go'), p.$('.ui-empty-go').className.indexOf('primary') > -1, p.text('.ui-empty-link'), p.$('.ui-empty-link').getAttribute('href'), p.h1.textContent],
-    ['第 5 堂尚未開放', '每日練習', true, '回課程', 'lessons.html', '第 5 堂']);
+    ['第 ' + n + ' 堂尚未開放', '每日練習', true, '回課程', 'lessons.html', '第 ' + n + ' 堂']);
 };
 T['開頁 11:上鎖 → 先完成第 m 堂＋描邊前往第 m 堂(m 是第一個沒上完的)'] = async () => {
   const p = await page({ seed: (e) => doneThrough(e, EE, 1) });

@@ -64,7 +64,9 @@ T['L4 解鎖(optional):課後練習不擋下一堂、照前一個必上的堂開
   const states = { 1: stateOf(EE, 1, day1, true) };
   const opt = L.optionalOf(planOf({ perWeek: [{ w: 1, n: 1 }] }));
   const u = P.unlockState({ packs: PACKS, levels: EE, states, today, optional: opt });
-  eq(u.lessons.slice(0, 5).map((x) => [x.status, !!x.optional]), [['done', false], ['open', true], ['open', false], ['locked', true], ['not_live', false]]);
+  /* 第 5 堂開不開放照學習包現在的 liveThrough(開放的堂數會隨上線改) */
+  const fifth = PACKS.entry.liveThrough >= 5 ? 'locked' : 'not_live';
+  eq(u.lessons.slice(0, 5).map((x) => [x.status, !!x.optional]), [['done', false], ['open', true], ['open', false], ['locked', true], [fifth, false]]);
   eq(u.next, 3);
   const plainU = P.unlockState({ packs: PACKS, levels: EE, states, today });
   eq([plainU.lessons.slice(0, 3).map((x) => x.status), plainU.next, plainU.lessons.every((x) => !('optional' in x))], [['done', 'open', 'locked'], 2, true]);

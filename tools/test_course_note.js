@@ -56,6 +56,39 @@ T['頁面:檢測結果頁載 js/packs-config.js(在 js/cloud.js 前);程度結�
   assert.ok(/courseNote/.test(O.read('js/estimate-cards.js')), 'js/estimate-cards.js');
 };
 
+/* 我的頁的估分卡:js/estimate-cards.js 在假的頁面裡跑,接住它交給 ESTIMATE_UI.card 的 hasCourse */
+function cardsOf(on, notes) {
+  const ls = new Map([['tr_ucp1_plan', '{}']]);
+  const got = {};
+  const win = {
+    PACKS_ADVANCED: on, __PROFILE_ID: 'cp1',
+    localStorage: { get length() { return ls.size; }, key: (i) => [...ls.keys()][i] || null, getItem: (k) => (ls.has(k) ? ls.get(k) : null) },
+    store: { get: (k, d) => (k === 'levels' ? lv('threshold') : d) },
+    ESTIMATE_STORE: { peek: () => ({ ok: true, mode: 'me' }), load: () => new Promise(() => {}), suggestions: () => [] },
+    ESTIMATE_UI: { card: (o) => { got.opt = o; return { el: {}, destroy() {} }; } },
+    ONBOARD_DATA: { courseNote: (next) => { notes.push(next); return next.listening === 'entry'; } },
+  };
+  win.window = win;
+  vm.createContext(win);
+  vm.runInContext(O.read('js/estimate-cards.js'), win);
+  win.ESTIMATE_CARDS.mount({ replaceChildren() {} }, { suggest: true });
+  return got.opt.hasCourse;
+}
+T['我的頁:開著時確認視窗那一句照那一列的建議問 courseNote(帶改完的程度);關著照舊是布林'] = () => {
+  const notes = [];
+  const h = cardsOf(true, notes);
+  assert.equal(typeof h, 'function');
+  assert.deepEqual([h({ sec: 'L', level: 'entry' }), h({ sec: 'R', level: 'advanced' })], [true, false]);
+  assert.deepEqual(JSON.parse(JSON.stringify(notes)), [{ listening: 'entry', reading: 'threshold' }, { listening: 'threshold', reading: 'advanced' }]);
+  assert.equal(cardsOf(false, []), true);
+};
+
+T['上課頁開頁時先釘住期數,再合併第 1 堂、決定級別'] = () => {
+  const src = O.read('js/lesson.js');
+  const pin = src.indexOf('D.pinTerm();'), sync = src.indexOf('await D.anchorSync();');
+  assert.ok(pin > -1 && sync > pin && src.slice(pin, sync).split('\n').length <= 2, 'js/lesson.js');
+};
+
 (async () => {
   let pass = 0;
   const names = Object.keys(T);

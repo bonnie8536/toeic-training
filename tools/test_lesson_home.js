@@ -586,6 +586,11 @@ T['換課表的入口:開著、聽讀進階借門檻上課 → 卡片與清單�
   const home = await open({ adv: true, packFiles: ADV_LIVE, ls: e.ls });
   eq([textOf(card(home), '.lsn-home-go'), !!home.grid.querySelector('.lsn-switch')], ['開始第 1 堂', false], '首頁卡是新一期第 1 堂、首頁沒有入口');
 };
+T['換課表的入口只在跟雲端合併過的那一次給:只用本機畫的那一次 switchTo 是 null'] = async () => {
+  const e = await open({ page: 'lessons', adv: true, packFiles: ADV_LIVE, seed: borrowSeed() });
+  const loc = await e.ctx.LESSON_HOME.course({ local: true }), all = await e.ctx.LESSON_HOME.course();
+  eq(J([loc.switchTo, all.switchTo]), J([null, { listening: 'advanced', reading: 'advanced' }]));
+};
 T['換課表的入口:關著不出;開著但不用換(門檻)不出;開著時程度調整說明多一行「從進階降下的科目這一期也照原課表」(8 行、第 7 行)'] = async () => {
   const off = await open({ page: 'lessons', packFiles: ADV_LIVE, seed: borrowSeed() });
   const tt = await open({ page: 'lessons', adv: true, packFiles: ADV_LIVE, seed: Object.assign(borrowSeed(), { levels: Object.assign({}, LV_EE, TT_LV) }) });

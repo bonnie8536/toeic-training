@@ -3,7 +3,8 @@
    判定試行班、讀學習包與進度都經過 js/lesson-data.js(LESSON_DATA),畫面不寫任何資料。字串在 LESSON_CORE.TEXT。
    空狀態(課程尚未開放、讀不到班級資料、還沒設定起始程度、載入失敗)用 UI.empty,鵜鶘 sleep。這一頁只有一個畫面,不寫瀏覽歷史。
    第 1 堂上完、還沒問過每週上幾堂:先出那一頁(js/lesson-week.js),選了再畫總覽。每週 1 堂的課後練習沒有進度時寫「課後練習」。
-   本期做過第 4 堂後的程度調整而且有變、第 5 堂還沒開始:卡片下面、清單上面出「程度調整」那一塊。 */
+   本期做過第 4 堂後的程度調整而且有變、第 5 堂還沒開始:卡片下面、清單上面出「程度調整」那一塊。
+   進階課程開著、這一期的課表跟程度對不上(LESSON_DATA.switchTarget):清單上面一行小字與文字按鈕「換課表」,確認後開新一期(LESSON_DATA.newTerm)、重畫。 */
 (function () {
   'use strict';
   const root = document.getElementById('lsn-root');
@@ -62,14 +63,31 @@
   function draw(c, focus) {
     const model = Object.assign(C.homeModel({ unlock: c.unlock, states: c.states, lessonOf: c.lessonOf, onLessons: true }), { week: c.week || null, solo: c.solo || null });
     const s5 = c.states[5], calib = c.calib && !(s5 && s5.startedAt) && window.LESSON_WEEK ? c.calib : null;
-    const sig = JSON.stringify([model, c.unlock, c.states, calib]);
+    const sig = JSON.stringify([model, c.unlock, c.states, calib, c.switchTo || null]);
     if (!focus && sig === drawn && root.querySelector('.lsn-list')) return;
     drawn = sig;
     const card = LESSON_HOME.renderCard(model, { onLessons: true, onChanged: () => open(false) });
     const list = h('ol', { class: 'me-list lsn-list', 'aria-label': T.list.label },
       c.unlock.lessons.map((x) => row(x, c, x.no === c.unlock.next)));
     put([h('p', { class: 'mock-tags lsn-tags' }, h('span', { class: 'mock-tag' }, T.list.done(model.done, model.total))), card,
-      calib ? LESSON_WEEK.calibNotice(calib) : null, list].filter(Boolean), focus);
+      calib ? LESSON_WEEK.calibNotice(calib) : null, switchLine(c), list].filter(Boolean), focus);
+  }
+  /* 換課表的入口:現有的小字＋文字按鈕;按了先確認(預設焦點在取消:原本的課表不能再接著上),確認了才開新一期 */
+  function switchLine(c) {
+    if (!c.switchTo || !C.TERM_TEXT || !C.termOffer) return null;
+    const btn = h('button', { class: 'btn-text', type: 'button' }, C.TERM_TEXT.go);
+    btn.addEventListener('click', () => { switchTerm(btn, c).catch((e) => { console.error('換課表沒有成功：', e); open(true); }); });
+    return h('p', { class: 'auth-fine lsn-switch' }, C.termOffer(c.switchTo, c.levels).text + '　', btn);
+  }
+  async function switchTerm(btn, c) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    if (typeof holdForAccount === 'function' && holdForAccount(btn)) { btn.disabled = false; return; }   // js/common.js
+    const X = C.TERM_TEXT, yes = !!(window.UI && typeof UI.confirm === 'function')
+      && (await UI.confirm({ title: C.termOffer(c.switchTo, c.levels).title, body: X.body, ok: X.ok, cancel: X.cancel, focusCancel: true })) === true;
+    if (!yes) { btn.disabled = false; return; }
+    await LESSON_DATA.newTerm(c.term, Math.floor(Date.now() / 1000), c.switchTo);
+    open(true);
   }
 
   /* 開頁、重試、雲端資料到了:判定 → 讀學習包 → 先用本機進度畫,再跟雲端合併後重畫(有變才換) */

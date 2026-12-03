@@ -4,6 +4,8 @@
    「跟沒載 lesson-home.js 時一樣」:同一份資料開兩次頁(一次不載),比首頁格的節點。不開瀏覽器、不連網。
    用法:node tools/test_lesson_home.js */
 'use strict';
+const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
 const K = require('./lesson_kit.js');
@@ -126,6 +128,7 @@ function fakeUI(doc, e) {
     return n;
   };
   return {
+    confirm: (o) => { e.confirms.push(o); return Promise.resolve(e.confirmAnswer === true); },
     sheet: (o) => { const el = node('div', 'ui-sheet'); (o.nodes || []).forEach((n) => el.append(n)); doc.body.append(el); const api = { opt: o, el, open: true, close: () => { api.open = false; el.remove(); } }; e.sheets.push(api); return api; },
     mount: (r) => { e.mounts.push(r); return Promise.resolve(true); },
     empty: (o) => {
@@ -150,11 +153,12 @@ const PLAN = { v: 1, source: 'self', classId: CLS, term: 1, packs: {}, packVersi
   weeklyAskedAt: '2026-11-21T00:00:00.000Z', updatedAt: 1 };
 async function open(opt) {
   const o = Object.assign({ page: 'index', ui: 'pilot', ids: [CLS] }, opt || {});
+  const rd = (file) => (o.repo ? fs.readFileSync(path.join(o.repo, file), 'utf8') : K.read(file));   // o.repo:用別的資料夾的檔(起點的匯出副本)
   const ls = o.ls || new Map();
   const ss = o.ss || new Map();
   if (o.signed !== false) ls.set('tr_current_profile', J(CPID)); else ls.delete('tr_current_profile');
   Object.keys(o.seed || {}).forEach((k) => ls.set(PRE + k, J(o.seed[k])));
-  const e = { ls, ss, loads: [], calls: 0, fetches: [], mounts: [], empties: [], errors: [], win: {}, replaced: [], sheets: [] };
+  const e = { ls, ss, loads: [], calls: 0, fetches: [], mounts: [], empties: [], errors: [], win: {}, replaced: [], sheets: [], confirms: [], confirmAnswer: false };
   const clock = K.clockOf(o.now || NOW);
   const timers = o.timers === 'fake' ? (() => { const list = []; let n = 0; return {
     set: (fn, ms) => { list.push({ id: ++n, at: clock.t + (ms || 0), fn }); return n; },
@@ -169,7 +173,7 @@ async function open(opt) {
     if (src === o.hangScript) return;   // 這一支一直載不完(慢網路)
     setImmediate(() => {
       if (src === 'js/classes.js') ctx.CLASSES = classes();
-      else vm.runInContext(K.read(src), ctx, { filename: src });
+      else vm.runInContext(rd(src), ctx, { filename: src });
       s.onload();
     });
   });
@@ -198,10 +202,10 @@ async function open(opt) {
       e.fetches.push(url);
       if (o.fetchHang) return new Promise(() => {});
       if (o.fetchFail && o.fetchFail(url)) return Promise.resolve({ ok: false, status: 404, json: () => Promise.reject(new Error('404')) });
-      const body = K.read(url);
+      const body = o.packFiles && o.packFiles[url] ? J(o.packFiles[url]) : rd(url);
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body)) });
     },
-    PACKS_UI: o.ui, PACKS_PILOT_CLASSES: o.ids,
+    PACKS_UI: o.ui, PACKS_PILOT_CLASSES: o.ids, PACKS_ADVANCED: o.adv === true,
   };
   ctx.window = ctx;
   ctx.UI = fakeUI(dom.doc, e);
@@ -217,7 +221,7 @@ async function open(opt) {
   const main = dom.doc.createElement('main');
   dom.body.append(main);
   e.dom = dom; e.ctx = ctx; e.cloud = cloud; e.timers = timers;
-  const run = (f) => vm.runInContext(K.read(f), ctx, { filename: f });
+  const run = (f) => vm.runInContext(rd(f), ctx, { filename: f });
   if (o.page === 'index') {
     main.className = 'container home';
     parseHtml(dom, GRID_SRC).slice().forEach((n) => main.append(n));
@@ -551,6 +555,61 @@ T['程度調整:本期調整過而且有變、第 5 堂還沒開始,課程總覽
   eq(!!(await open({ seed: pilotSeed({ levels: lv }) })).grid.querySelector('.lsn-calib'), false, '首頁不出');
   const five = await open({ page: 'lessons', seed: pilotSeed({ levels: lv, les_t1_05: lessonState(5, NOW - 600, ['vocab']) }) });
   eq(!!five.root.querySelector('.lsn-calib'), false, '第 5 堂開始了不出');
+};
+
+/* ---------- 換課表(進階課程開著) ---------- */
+const LV_AA = Object.assign({}, LV_EE, { listening: 'advanced', reading: 'advanced' });
+const TT_LV = { listening: 'threshold', reading: 'threshold' };
+const PLAN_T = Object.assign({}, PLAN, { packs: { listening: 'pack-threshold-v1', reading: 'pack-threshold-v1' } });
+const ADV_LIVE = { 'data/packs/pack_advanced.json': K.PACKS_LIVE.advanced };
+/* 聽讀進階、借門檻上完第 1–4 堂 */
+const borrowSeed = () => Object.assign(SEED_DONE(), { levels: LV_AA, plan: PLAN_T },
+  ...[1, 2, 3, 4].map((no) => ({ [KE.P.lessonKey(1, no)]: lessonState(no, NOW - (7 - no) * DAY, true, TT_LV) })));
+const BASE = (() => { const i = process.argv.indexOf('--base'); return i > -1 ? path.resolve(process.argv[i + 1]) : null; })();
+T['換課表的入口:開著、聽讀進階借門檻上課 → 卡片與清單之間一行小字＋文字按鈕「換課表」(全頁實色鈕 1 顆);取消不動,確認後開新一期、重畫成新課表第 1 堂、入口不見'] = async () => {
+  const e = await open({ page: 'lessons', adv: true, packFiles: ADV_LIVE, seed: borrowSeed() });
+  const p = e.root.querySelector('p.lsn-switch'), kids = e.root.children;
+  assert.ok(p, '有入口');
+  const btn = p.querySelector('button');
+  eq([p.className, p.textContent, btn.className, btn.getAttribute('type'), e.root.querySelectorAll('.primary').length], ['auth-fine lsn-switch', '可以改上進階課表　換課表', 'btn-text', 'button', 1]);
+  eq([kids.indexOf(p) > kids.indexOf(card(e)), kids.indexOf(p) < kids.indexOf(e.root.querySelector('.lsn-list'))], [true, true]);
+  const plan0 = e.ls.get(PRE + 'plan');
+  btn.click(); await settle();
+  eq([e.confirms.map((c) => [c.title, c.body, c.ok, c.cancel, c.focusCancel]), e.ls.get(PRE + 'plan') === plan0, btn.disabled],
+    [[['換成進階課表？', '新課表從第 1 堂開始，原本的課表不能再接著上', '換課表', '取消', true]], true, false]);
+  e.confirmAnswer = true;
+  e.root.querySelector('p.lsn-switch button').click(); await settle(80);
+  const plan = JSON.parse(e.ls.get(PRE + 'plan'));
+  eq([plan.term, plan.packs.listening, e.root.querySelector('p.lsn-switch'), textOf(e.root, '.lsn-tags'), textOf(card(e), '.lsn-home-go'), rows(e)[0].text.slice(-3), rows(e)[1].text.slice(-3)],
+    [2, 'pack-advanced-v1', null, '0 / 24 堂', '開始第 1 堂', '未開始', '未開放']);
+  eq(JSON.parse(e.ls.get(PRE + 'les_t1_04')).levels, TT_LV, '上一期的進度還在');
+  const home = await open({ adv: true, packFiles: ADV_LIVE, ls: e.ls });
+  eq([textOf(card(home), '.lsn-home-go'), !!home.grid.querySelector('.lsn-switch')], ['開始第 1 堂', false], '首頁卡是新一期第 1 堂、首頁沒有入口');
+};
+T['換課表的入口:關著不出;開著但不用換(門檻)不出;開著時程度調整說明多一行「從進階降下的科目這一期也照原課表」(8 行、第 7 行)'] = async () => {
+  const off = await open({ page: 'lessons', packFiles: ADV_LIVE, seed: borrowSeed() });
+  const tt = await open({ page: 'lessons', adv: true, packFiles: ADV_LIVE, seed: Object.assign(borrowSeed(), { levels: Object.assign({}, LV_EE, TT_LV) }) });
+  eq([!!off.root.querySelector('.lsn-list'), !!off.root.querySelector('.lsn-switch'), !!tt.root.querySelector('.lsn-list'), !!tt.root.querySelector('.lsn-switch')], [true, false, true, false]);
+  const lv = Object.assign({}, LV_EE, { listening: 'threshold', source: { listening: 'calibrate', reading: 'score' }, history: [
+    { at: '2026-11-01T00:00:00.000Z', listening: 'entry', reading: 'entry', reason: 'score' }, { at: '2026-11-23T00:00:00.000Z', listening: 'threshold', reading: 'entry', reason: 'calibrate' }] });
+  const lines = async (adv) => {
+    const x = await open({ page: 'lessons', adv, packFiles: ADV_LIVE, seed: pilotSeed({ levels: lv }) });
+    x.root.querySelector('.lsn-info').click();
+    return x.sheets[0].opt.nodes.map((n) => n.textContent);
+  };
+  const on = await lines(true), no = await lines(false);
+  eq([on.length, on[5], on[6], on[7], no.length], [8, '升到進階、高分的科目這一期照原課表', '從進階降下的科目這一期也照原課表', '到「我的」可以改程度', 7]);
+};
+T['開關關著:課程總覽整頁跟起點一樣(同一份資料;要給 --base)'] = async () => {
+  if (!BASE) return 'SKIP 沒給 --base';
+  const seeds = [borrowSeed(), pilotSeed(), Object.assign(borrowSeed(), { levels: Object.assign({}, LV_EE, TT_LV) })];
+  for (const seed of seeds) {
+    const a = await open({ page: 'lessons', seed: JSON.parse(J(seed)) }), b = await open({ page: 'lessons', seed: JSON.parse(J(seed)), repo: BASE });
+    assert.equal(ser(a.root), ser(b.root));
+    const ha = await open({ seed: JSON.parse(J(seed)) }), hb = await open({ seed: JSON.parse(J(seed)), repo: BASE });
+    assert.equal(ser(ha.grid), ser(hb.grid));
+  }
+  return seeds.length + ' 份資料';
 };
 
 /* ---------- 檔案 ---------- */

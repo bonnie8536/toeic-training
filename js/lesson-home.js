@@ -111,9 +111,10 @@
 
   /* ---------- 課程進度 ---------- */
   const nowSec = () => Math.floor(Date.now() / 1000);
-  /* { packs, levels, states, unlock, lessonOf, plan, week, solo, calib };沒有起始程度回 null;學習包讀不到時丟錯。
+  /* { packs, levels, states, unlock, lessonOf, plan, week, solo, calib, term, switchTo };沒有起始程度回 null;學習包讀不到時丟錯。
      opt.local:只用本機的進度;沒給時先做第 4 堂後的程度調整(條件不成立就不做),再從下一堂起一堂一堂跟雲端合併(讀到上完了就往後一堂),直到沒上完的那一堂。
-     每週 1 堂的課後練習不擋下一堂(LESSON_PLAN.optionalOf);week 是本週一列、solo 是獨立小檢核那一列、calib 是程度調整的 changed */
+     每週 1 堂的課後練習不擋下一堂(LESSON_PLAN.optionalOf);week 是本週一列、solo 是獨立小檢核那一列、calib 是程度調整的 changed;
+     term 是這一期;switchTo 是要換成的課表(LESSON_DATA.switchTarget,進階課程開著才有),只在跟雲端合併過的那一次給(只用本機時第 1 堂可能還沒合併) */
   async function course(opt) {
     const D = window.LESSON_DATA, P = window.PACK_CORE, LP = window.LESSON_PLAN;
     const local = !!(opt && opt.local);
@@ -142,7 +143,7 @@
     const week = w ? LP.weekGoal(w) : null;
     const solo = w ? LP.soloCheckpoint({ plan, states, unlock, today, packs, levels }) : null;
     return { packs, levels, states, unlock, lessonOf, plan, week: week ? Object.assign({ unset: !(Array.isArray(plan.perWeek) && plan.perWeek.length) }, week) : null,
-      solo, calib: calib && calib.changed ? calib.changed : null };
+      solo, calib: calib && calib.changed ? calib.changed : null, term: D.term ? D.term() : 1, switchTo: !local && D.switchTarget ? D.switchTarget() : null };
   }
   const modelOf = (c, onLessons) => Object.assign(LESSON_CORE.homeModel({ unlock: c.unlock, states: c.states, lessonOf: c.lessonOf, onLessons: !!onLessons }),
     { week: c.week || null, solo: c.solo || null });

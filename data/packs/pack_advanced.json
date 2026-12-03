@@ -4,8 +4,8 @@
   "level": "advanced",
   "nameZh": "進階",
   "packVersion": "1.0.0",
-  "status": "draft",
-  "liveThrough": 0,
+  "status": "live",
+  "liveThrough": 8,
   "specRefs": [
     "00-v1.2"
   ],

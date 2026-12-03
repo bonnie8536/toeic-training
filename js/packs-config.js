@@ -6,4 +6,4 @@ window.PACKS_UI = 'on';
 window.PACKS_PILOT_CLASSES = ['bac28d3a-b2ff-4c2a-ae1c-ab168a0998bf'];
 /* PACKS_ADVANCED:進階課程(data/packs/pack_advanced.json)。false 時進階、高分的學生照舊上門檻課表,也不讀進階的學習包與字表。
    打開的那天同時把 pack_advanced.json 的 status 改 live、liveThrough 改成開放到的堂;tools/test_pack_gate.js 會檢查兩邊一致。 */
-window.PACKS_ADVANCED = false;
+window.PACKS_ADVANCED = true;

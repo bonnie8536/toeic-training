@@ -58,7 +58,7 @@ T_['G1 索引 P3、P4、P7 每列都有 qtypes,長度等於 size,值只有代碼
   return { ok: !bad.length && !others.length, detail: J({ bad: bad.slice(0, 5), others: others.slice(0, 5) }) };
 };
 
-T_['G2 判題型的分布跟規格表相同'] = () => {
+T_['G2 判題型的分布跟預期的各題型題數相同'] = () => {
   const count = (p) => rowsOf(p).reduce((a, r) => { r.qtypes.forEach((t) => { const k = t === null ? 'null' : t; a[k] = (a[k] || 0) + 1; }); return a; }, {});
   const sort = (o) => Object.keys(o).sort().reduce((a, k) => Object.assign(a, { [k]: o[k] }), {});
   const want = {

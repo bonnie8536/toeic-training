@@ -523,9 +523,9 @@ T['switchTarget:開著、有錨、這一期的課表跟應上的課表不同才�
 T['換課表的字(TERM_TEXT):入口、確認框、程度調整多的一行;字串規則同 TEXT;termOffer 照要換的科組字'] = () => {
   const X = C.TERM_TEXT, lv = (a, b) => ({ listening: a, reading: b });
   const all = [['offer', X.offer('advanced')], ['offer2', X.offer('threshold')], ['offer3', X.offer('entry')], ['offerOne', X.offerOne('listening', 'advanced')], ['offerTwo', X.offerTwo('advanced', 'threshold')],
-    ['go', X.go], ['title', X.title('advanced')], ['title2', X.title(null)], ['body', X.body], ['ok', X.ok], ['cancel', X.cancel], ['calibDown', X.calibDown]];
+    ['go', X.go], ['title', X.title('advanced')], ['title2', X.title(null)], ['body', X.body], ['ok', X.ok], ['cancel', X.cancel], ['calibDown', X.calibDown], ['limitTerm', X.limitTerm]];
   eq(all.map((x) => x[1]), ['可以改上進階課表', '可以改上門檻課表', '可以改上入門課表', '聽力可以改上進階課表', '聽力可以改上進階課表　閱讀可以改上門檻課表',
-    '換課表', '換成進階課表？', '換成新課表？', '新課表從第 1 堂開始，原本的課表不能再接著上', '換課表', '取消', '從進階降下的科目這一期也照原課表']);
+    '換課表', '換成進階課表？', '換成新課表？', '新課表從第 1 堂開始，原本的課表不能再接著上', '換課表', '取消', '從進階降下的科目這一期也照原課表', '換課表滿 7 天後，每天可以上 2 堂']);
   eq(all.reduce((a, x) => a.concat(lintText(x[0], x[1])), []), []);
   eq(['go', 'ok', 'cancel'].reduce((a, k) => a.concat(lintButton(k, X[k])), []), []);
   assert.ok(Object.isFrozen(X), 'TERM_TEXT 不能被改');

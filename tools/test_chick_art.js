@@ -506,7 +506,7 @@ const PIXELS = `(() => {
   const shot = (A, pose, k, variant, size) => {
     const px = size / 240, c = document.createElement('canvas');
     c.width = Math.round(240 * px); c.height = Math.round(280 * px);
-    const x = c.getContext('2d'); x.scale(px, px);
+    const x = c.getContext('2d', { willReadFrequently: true }); x.scale(px, px);   // 一律軟體繪圖:大張的畫布有時走顯示卡,邊緣差幾個像素,同一份程式每次比出來不一樣
     A.drawFrame(x, pose, k, { variant, size });
     return x.getImageData(0, 0, c.width, c.height).data;
   };

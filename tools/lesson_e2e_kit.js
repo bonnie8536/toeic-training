@@ -46,9 +46,9 @@ async function advance(ms) {
 }
 
 /* ---------- 伺服器 ---------- */
-const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null, bankMeta: null, bankConfig: null, bankDelay: 0, htmlCache: false, packsAdvanced: null, packAdvanced: null, packsUi: null };
+const SV = { cloud: null, paid: false, failPacks: false, classDelay: 0, notFound: null, bankMeta: null, bankConfig: null, bankDelay: 0, htmlCache: false, packsAdvanced: null, packAdvanced: null, packsUi: null, packEntry: null };
 /* 課程開關:packsUi('off'／'pilot'／'on')換掉 js/packs-config.js 的 PACKS_UI(null 照 repo 的檔)。
-   進階課程:packsAdvanced(true／false)換掉 js/packs-config.js 的 PACKS_ADVANCED(null 照 repo 的檔);packAdvanced(學習包 JSON)換掉 /data/packs/pack_advanced.json */   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
+   進階課程:packsAdvanced(true／false)換掉 js/packs-config.js 的 PACKS_ADVANCED(null 照 repo 的檔);packAdvanced(學習包 JSON)換掉 /data/packs/pack_advanced.json;packEntry(學習包 JSON)換掉 /data/packs/pack_entry.json(null 照 repo 的檔) */   // notFound:路徑符合這個正規式的檔回 404(例:音檔載不到)
 /* 課程題:bankMeta、bankConfig 換掉 /data/bank-meta-db.js、/js/bank-config.js 的內容(null 用 repo 的檔);bankDelay:bank_get 慢幾毫秒才回;
    /media/ 底下的 .mp3、.jpg 回 repo 裡第一個音檔、照片(假的媒體位置);htmlCache:網頁送 no-cache(不是 no-store,進得了上一頁快取) */
 const MEDIA_DIR = { '.mp3': 'audio', '.jpg': 'img/listening' };
@@ -67,6 +67,7 @@ function serve(root, port) {
       if (p === '/data/bank-meta-db.js' && SV.bankMeta !== null) return send(SV.bankMeta);
       if (p === '/js/bank-config.js' && SV.bankConfig !== null) return send(SV.bankConfig);
       if (p === '/data/packs/pack_advanced.json' && SV.packAdvanced) return send(J(SV.packAdvanced), TYPES['.json']);
+      if (p === '/data/packs/pack_entry.json' && SV.packEntry) return send(J(SV.packEntry), TYPES['.json']);
       if (p.startsWith('/media/') && MEDIA_DIR[path.extname(p)]) return send(fs.readFileSync(mediaFile(path.extname(p))), TYPES[path.extname(p)]);
       if (p === '/sw.js' || (SV.failPacks && p.startsWith('/data/packs/')) || (SV.notFound && SV.notFound.test(p))) { res.writeHead(404); return res.end(); }
       const file = path.join(root, p);

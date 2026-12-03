@@ -404,6 +404,9 @@ async function main() {
   const names = Object.keys(T).filter((n) => !ONLY || ONLY.split('|').some((o) => n.indexOf(o) > -1));
   try {
     await X.start();
+    /* 情境固定成入門開放到第 4 堂、沒有課程題(課程題的流程在 tools/test_lesson_bank_e2e.js);跟 repo 現在開放幾堂、索引有幾題無關 */
+    SV.bankMeta = 'window.BANK_META_DB = {"v": 1, "items": [\n]};\n';
+    SV.packEntry = Object.assign(JSON.parse(K.read('data/packs/pack_entry.json')), { liveThrough: 4 });
     for (const n of names) {
       try { const note = await T[n](); pass++; console.info('PASS ' + n + (note ? '  →  ' + note : '')); }
       catch (e) {

@@ -92,7 +92,7 @@ T['清單:一列是一次練習(類型加題數、對幾題),三天照日期分�
     '聽力 P2' + SP + '3 題', '模擬考' + SP + '25 題', '翻牌配對', '課程前測' + SP + '4 題', '程度檢測' + SP + '6 題'];
   assert.deepStrictEqual(names, want, J(names));
   const vals = await texts(p, '.hist-sess .me-row-val');
-  assert.deepStrictEqual(vals, ['8 / 10', '對 4 題', '對 2 題', '對 4 題', '參考總分 630', '對 1 題', '對 2 題', '對 3 題', '參考總分 650', '14 步 · 52 秒', '對 3 題', '對 4 題'], J(vals));
+  assert.deepStrictEqual(vals, ['8 / 10', '對 4 題', '對 2 題', '對 4 題', '630 分', '對 1 題', '對 2 題', '對 3 題', '650 分', '14 步 · 52 秒', '對 3 題', '對 4 題'], J(vals));
   const wrong = await p.eval("[...document.querySelectorAll('.hist-list li')].map((li) => li.classList.contains('wrong'))");
   assert.deepStrictEqual(wrong, [true, false, true, true, true, true, true, false, true, false, true, true], J(wrong));
   assert.strictEqual((await texts(p, '.hist-day-head')).length, 3);
@@ -111,7 +111,7 @@ T['點進聽寫:標題、時間、每題的回答直接看得到,答錯的多一
   await p.metrics(375, 500, true); await sleep(300);
   await p.eval('window.scrollTo(0, 260); true'); await sleep(200);
   const y0 = await p.eval('window.scrollY');
-  const key = await p.eval("[...document.querySelectorAll('.hist-sess')].find((e) => /^聽寫/.test(e.textContent.replace(/^\\d\\d:\\d\\d/, ''))).getAttribute('data-g')");
+  const key = await p.eval("[...document.querySelectorAll('.hist-sess')].find((e) => /^聽寫/.test(e.textContent.replace(/^\\d\\d:\\d\\d ?/, ''))).getAttribute('data-g')");
   await enterBy(p, '聽寫' + SP + '5 題');
   assert.strictEqual(await p.eval('location.search'), '?g=' + key);
   assert.ok(/對 4 題$/.test(await p.text('.hist-sess-meta')), await p.text('.hist-sess-meta'));
@@ -223,6 +223,33 @@ T['聽寫打了一長串沒空格的字:點開那一題只補重聽(打的字不
   await p.metrics(...p.size); await sleep(300);
   noErrors(p, '長字');
   return 'ok';
+};
+
+/* 一段字從第一個數字起到結尾佔幾行(看字的位置,不看外框) */
+const FRAC_LINES = "[...document.querySelectorAll('.hist-mock .stat span')].filter((sp) => !sp.parentElement.closest('.hist-mock .stat span')).map((sp) => {"
+  + " const ns = []; const w = document.createTreeWalker(sp, NodeFilter.SHOW_TEXT); while (w.nextNode()) ns.push(w.currentNode);"
+  + " let at = -1, n0 = null; for (const n of ns) { const i = n.data.search(/\d/); if (i > -1) { at = i; n0 = n; break; } } if (!n0) return 1;"
+  + " const r = document.createRange(); r.setStart(n0, at); const last = ns[ns.length - 1]; r.setEnd(last, last.data.length);"
+  + " return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size; })";
+T['完整一回模擬考(200 題):320 寬清單列的名稱不截字;點進去三格成績的分數不從中間斷行'] = async () => {
+  const c = cloud();
+  const u = user(83, '整回');
+  pilotUser(c, u, K.TT);
+  seedUser(c, u, { hist: [], mock_history: [{ d: new Date(MOCK_T).toISOString(), size: 'full', lRaw: 88, lTotal: 100, rRaw: 77, rTotal: 100, lScore: 400, rScore: 455 }], mock_wrong: {} });
+  const p = await tab(u, { url: 'history.html', mobile: true });
+  await p.wait("!!document.querySelector('.hist-sess')", '學習記錄清單');
+  await p.metrics(320, 700, true); await sleep(400);
+  const cut = await p.eval("[...document.querySelectorAll('.hist-sess-name')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)");
+  assert.deepStrictEqual(cut, [], '名稱被截:' + J(cut));
+  assert.strictEqual(await p.eval("document.querySelector('.hist-sess .me-row-val').textContent"), '855 分');
+  await enterBy(p, '模擬考' + SP + '200 題');
+  await sleep(300);
+  const lines = await p.eval(FRAC_LINES);
+  assert.deepStrictEqual(lines, [1, 1, 1], '分數斷行:' + J(lines));
+  assert.ok(await noHScroll(p), '320 橫向捲動');
+  await p.metrics(...p.size); await sleep(300);
+  noErrors(p, '整回');
+  return J(lines);
 };
 
 async function main() {

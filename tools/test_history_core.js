@@ -163,7 +163,7 @@ T['課程前測:每期的 pre 一列「課程前測　N 題」;at 是秒;小題�
   eq(ss[0].recs.map((r) => [r.m, r.id, r.c, r.ok]), [['p5', 'p5-b1-01', 1, true], ['p6', 'p6-b1-1:131', -1, false], ['l3', 'l3-11:1', 0, false], ['p7', 'p7-b1-1:0', 3, true], ['l2', 'l2-01', 2, true]]);
   eq(X.fromTests(null), []);
 };
-T['模擬考:一場一列「模擬考　N 題」右邊參考總分;答錯的題只收 ok 是 false 而且 t 跟這一場同一毫秒的'] = () => {
+T['模擬考:一場一列「模擬考　N 題」右邊參考總分(「N 分」);答錯的題只收 ok 是 false 而且 t 跟這一場同一毫秒的'] = () => {
   const d = new Date(T0).toISOString(), T1 = T0 + 864e5;
   const hist = [{ d, size: 'quick', lRaw: 10, lTotal: 12, rRaw: 15, rTotal: 18, lScore: 400, rScore: 350 },
     { d: new Date(T1).toISOString(), size: 'half', lRaw: 36, lTotal: 36, rRaw: 39, rTotal: 39, lScore: 495, rScore: 495 }, null, { d: 'bad' }];
@@ -171,7 +171,7 @@ T['模擬考:一場一列「模擬考　N 題」右邊參考總分;答錯的題�
     'p5-b1-03': { c: 2, ok: false, t: T0 + 1 }, 'l2-01': { c: 2, ok: false, t: T1 }, bad: 5 };
   const ss = X.fromMock(hist, wrong);
   eq(ss.map((s) => [s.key, s.title, s.val, s.n, s.ok, s.wrong, s.group, s.src]), [
-    [T0 + '-mk', '模擬考　30 題', '參考總分 750', 30, 25, true, 'drill', 'mk'], [T1 + '-mk', '模擬考　75 題', '參考總分 990', 75, 75, false, 'drill', 'mk']]);
+    [T0 + '-mk', '模擬考　30 題', '750 分', 30, 25, true, 'drill', 'mk'], [T1 + '-mk', '模擬考　75 題', '990 分', 75, 75, false, 'drill', 'mk']]);
   /* 這一場錯 5 題,對得回的只有 2 題:不齊就不列(只列成績) */
   eq(ss[0].recs, []);
   eq(ss[0].mock, { size: 'quick', lRaw: 10, lTotal: 12, rRaw: 15, rTotal: 18, lScore: 400, rScore: 350 });

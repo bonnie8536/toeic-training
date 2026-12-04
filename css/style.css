@@ -1452,6 +1452,7 @@ table.cat-table td.num { white-space: nowrap; }
 .hist-sess-head h1:focus { outline: none; }
 .hist-sess-meta { margin: 0 0 14px; color: var(--ink-light); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .hist-stats.hist-mock { grid-template-columns: repeat(3, 1fr); }
+.hist-mock .hist-frac { white-space: nowrap; }
 .hist-q .hist-row-head { align-items: flex-start; }
 .hist-q .hist-row-head:active { background: var(--bg-soft); }
 .hist-q .hist-row-head.is-static { cursor: default; }

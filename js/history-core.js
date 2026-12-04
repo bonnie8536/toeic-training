@@ -190,7 +190,7 @@
       /* 對得回的題數剛好等於答錯的題數才列;不齊(後來又錯、訂正過、沒作答、舊的場次)就只列成績 */
       const recs = hit.length === n - ok ? hit : [];
       const s = session('mk', 'mk', t, recs, { mock, n, ok, wrong: ok < n });
-      out.push(Object.assign(s, { title: s.label + SP + n + ' 題', val: '參考總分 ' + (mock.lScore + mock.rScore) }));
+      out.push(Object.assign(s, { title: s.label + SP + n + ' 題', val: (mock.lScore + mock.rScore) + ' 分' }));
     });
     return uniqueKeys(out.sort((a, b) => a.t - b.t));
   }

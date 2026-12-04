@@ -179,6 +179,17 @@ T['已下架的課程題寫題目已移除、不放題目更正紀錄;一般題�
   const rows = H.rows().map((r) => [r.find(cls('hist-stem'))[0].textContent, r.find(cls('hist-corr')).length]);
   return { ok: J(rows) === J([['題目已移除', 0], ['題目已移除', 1]]), detail: J(rows) };
 };
+T['清單列的時間、名稱、結果之間有空白(讀出來不黏在一起);第二層的分頁標題換成那一次的名稱,回清單換回來'] = async () => {
+  const H = await historyEnv(HIST);
+  const row = H.sessions()[1].textContent;
+  const t0 = H.dom.document.title;
+  await H.enter(1);
+  const t1 = H.dom.document.title;
+  await H.back();
+  const t2 = H.dom.document.title;
+  const ok = /^\d\d:\d\d Part 5　2 題 對 1 題$/.test(row) && t0 === '學習記錄 - 衝衝英文' && t1 === 'Part 5　2 題 - 學習記錄 - 衝衝英文' && t2 === t0;
+  return { ok, detail: J({ row, t0, t1, t2 }) };
+};
 T['程式:不用 innerHTML 塞紀錄的字、沒有 console.log;每個檔 ≤800 行'] = () => {
   const bad = [];
   ['js/history.js', 'js/history-core.js'].forEach((f) => {

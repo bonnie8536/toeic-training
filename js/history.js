@@ -240,9 +240,9 @@
   }
 
   function render() {
-    document.title = '學習記錄 - 衝衝英文';
     root.replaceChildren();
     const s = S.g ? findSession(S.g) : null;
+    document.title = (s ? s.title + ' - ' : '') + '學習記錄 - 衝衝英文';
     if (s) renderSession(s); else { S.g = null; renderList(); }
   }
 
@@ -320,7 +320,7 @@
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
         enter(s);
       },
-    }, h('span', { class: 'hist-time' }, fmtTime(s.t)), h('span', { class: 'hist-sess-name' }, s.title), h('span', { class: 'me-row-val' }, s.val));
+    }, h('span', { class: 'hist-time' }, fmtTime(s.t)), ' ', h('span', { class: 'hist-sess-name' }, s.title), ' ', h('span', { class: 'me-row-val' }, s.val));   // 空白:讀出來不黏在一起
     S.rowEls.set(s.key, a);
     return h('li', s.wrong ? { class: 'wrong' } : null, a);
   }
@@ -334,8 +334,8 @@
     if (s.mock) {
       const m = s.mock;
       root.append(h('div', { class: 'hist-stats hist-mock' },
-        h('div', { class: 'stat' }, h('b', null, String(m.lScore)), h('span', null, '聽力 ' + m.lRaw + ' / ' + m.lTotal)),
-        h('div', { class: 'stat' }, h('b', null, String(m.rScore)), h('span', null, '閱讀 ' + m.rRaw + ' / ' + m.rTotal)),
+        h('div', { class: 'stat' }, h('b', null, String(m.lScore)), h('span', null, '聽力 ', h('span', { class: 'hist-frac' }, m.lRaw + ' / ' + m.lTotal))),
+        h('div', { class: 'stat' }, h('b', null, String(m.rScore)), h('span', null, '閱讀 ', h('span', { class: 'hist-frac' }, m.rRaw + ' / ' + m.rTotal))),
         h('div', { class: 'stat' }, h('b', null, String(m.lScore + m.rScore)), h('span', null, '參考總分'))));
       if (s.recs.length) root.append(h('div', { class: 'hist-day-head' }, '答錯的題'));
     }

@@ -169,10 +169,12 @@
   /* ---------- 狀態、網址 ---------- */
   const S = { filter: 'all', wrongOnly: false, shown: PAGE, g: null, rowEls: new Map() };
   const HS = window.history && typeof window.history.pushState === 'function' ? window.history : null;
-  const read = (k, fb) => { try { const v = store.get(k, fb); return v === null || v === undefined ? fb : v; } catch (e) { return fb; } };
+  /* 讀鍵:get 是讀 store 的函式,裡面的鍵寫字面值(tools/test_move_core.js 才掃得到、才會檢查有沒有合併規則) */
+  const read = (get, fb) => { try { const v = get(); return v === null || v === undefined ? fb : v; } catch (e) { return fb; } };
   function sessions() {
     try {
-      return HC.all({ hist: read('hist', []), placement: read('placement_v1', null), tests: read('tests_v1', null), mock: read('mock_history', []), mockWrong: read('mock_wrong', null) });
+      return HC.all({ hist: read(() => store.get('hist', []), []), placement: read(() => store.get('placement_v1', null), null),
+        tests: read(() => store.get('tests_v1', null), null), mock: read(() => store.get('mock_history', []), []), mockWrong: read(() => store.get('mock_wrong', null), null) });
     } catch (e) { return []; }
   }
   const findSession = (key) => sessions().find(s => s.key === key) || null;
@@ -242,7 +244,7 @@
 
   /* ---------- 第一層:清單 ---------- */
   function statsBox() {
-    const hist = read('hist', []);
+    const hist = read(() => store.get('hist', []), []);
     const all = (Array.isArray(hist) ? hist : []).filter(r => isPlain(r) && typeof r.t === 'number');
     const now = Date.now();
     const sum = (list) => ({ n: list.length, ok: list.filter(r => r.ok).length });

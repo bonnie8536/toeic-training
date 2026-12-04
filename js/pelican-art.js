@@ -2602,14 +2602,17 @@
        每一格都是當場用筆重畫的一張圖(畫在一張新的離屏畫布上再貼過來),不是把別的圖縮放。一格 TURN_MS 毫秒,用計時器推
        (不用 requestAnimationFrame:分頁不在前景時它會停,過場會卡住、新姿勢一直不開始);計時器被拖慢時照經過的時間跳格。
        過場中不叫 onTick(走動那隻這段時間不前進);stop()、show() 會中斷;過場還沒播完又設同一個姿勢時不重來;
-       播到一半要換回去時,從反方向差不多的那一格接著播。減少動態、還沒畫過任何一格、沒給 o.bridge 時不做,照舊 */
-    const TURN_SIDE = { walk: 1, idle: 1 };
+       播到一半要換回去時,從反方向差不多的那一格接著播。減少動態、還沒畫過任何一格、沒給 o.bridge 時不做,照舊。
+       2026-12-04 站長:「有一些時候走路吉祥物切換到餓扁的時候會用漸變而不是我們逐格變化」。原本只接走路、待機;
+       走動那隻播完一串動作(落地、摔跤、吃、開心)或睡醒、跑到一半換成餓扁時走的是淡入淡出。
+       現在所有站著的側面姿勢(scene 是 side 的)跟餓扁互換都播這一串;走路以外的姿勢從待機的站姿接(turnStance 對它們回待機的站姿) */
+    const turnSide = (q) => scene(q) === 'side';
     let bridge = null, lastK = 0;
     function turnPlan(p) {
       if (!o.bridge || reduce || !last || p === pose) return null;
       const n = (d) => TURN[d].length - 1, from = bridge ? Math.round((1 - bridge.k / n(bridge.dir)) * n(bridge.dir === 'down' ? 'up' : 'down')) : 0;
-      if (p === 'hungry' && TURN_SIDE[pose]) return { dir: 'down', k: from, C: bridge ? bridge.C : turnStance(pose, pose === 'walk' ? (walk[lastK] || walk[0]).feetAt : null) };
-      if (pose === 'hungry' && TURN_SIDE[p]) return { dir: 'up', k: from, C: turnStance(p, null) };
+      if (p === 'hungry' && turnSide(pose)) return { dir: 'down', k: from, C: bridge ? bridge.C : turnStance(pose, pose === 'walk' ? (walk[lastK] || walk[0]).feetAt : null) };
+      if (pose === 'hungry' && turnSide(p)) return { dir: 'up', k: from, C: turnStance(p, null) };
       return null;
     }
     function turnImg(plan) {

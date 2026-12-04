@@ -994,7 +994,50 @@ T['o.bridge:用 show 停在走路某一格之後換肚子餓,腳照那一格踩�
   if (painted(canvas).slice(n)[0] !== want('down', 0, { pose: 'walk', k: 6 })) bad.push('腳不是照 show 的那一格踩');
   return { ok: !bad.length, detail: bad.join(';') };
 };
-T['沒給 o.bridge 時跟以前一樣淡入淡出;減少動態、吃東西換肚子餓都不播過場'] = () => {
+/* 2026-12-04 站長:「好像還是有一些時候走路吉祥物切換到餓扁的時候會用漸變而不是我們逐格變化 請你修掉」。
+   原本只有走路、待機跟餓扁互換才播過場;落地、摔跤、睡覺、跑、吃、開心、搖頭這些(走動那隻用 show 播完一串動作之後接 setPose)換餓扁還是淡入淡出。
+   現在:給了 o.bridge 時,任何站著的側面姿勢跟餓扁互換都播那一串格子(走路以外的姿勢從待機的站姿接),主畫布上不出現透明度 */
+const SIDE_PET = ['land', 'flop', 'sleep', 'run', 'eat', 'happy', 'nope', 'takeoff', 'fly'];
+T['o.bridge:落地、摔跤、睡覺、跑、吃、開心、搖頭、起飛、飛換肚子餓都播往下那一串(從待機的站姿),換回來播往上那一串;都不淡入淡出'] = () => {
+  const bad = [];
+  SIDE_PET.forEach((q) => [false, true].forEach((viaShow) => {
+    const env = makeEnv({ raf: true }), A = env.A, canvas = makeCanvas(), px = 84 / A.metrics.width, tag = q + (viaShow ? '(show)' : '(setPose)');
+    const want = (dir, k) => 'img:' + digest(['scale(' + px + ',' + px + ')'].concat(turnLog(A, dir, k, { size: 84, pose: 'idle' })).join('\n'));
+    const a = A.animate(canvas, { size: 84, pose: viaShow ? 'idle' : q, bridge: true });
+    if (viaShow) a.show(A.frameCount(q) - 1, 0, q);                        // 走動那隻播完一串動作(落地、摔跤)停在最後一格
+    else for (let i = 0; i < 3; i++) env.intervals()[0].fn();
+    const n0 = painted(canvas).length;
+    a.setPose('hungry');
+    if (env.intervals().length !== 1 || env.intervals()[0].ms !== 80) { bad.push(tag + ' 換餓扁沒有播過場'); return; }
+    for (let k = 1; k < ND; k++) { env.clock.t += 80; env.intervals()[0].fn(); }
+    if (!eq(painted(canvas).slice(n0), Array.from({ length: ND }, (_, k) => want('down', k)))) bad.push(tag + ' 往下那一串不對');
+    env.clock.t += 80; env.intervals()[0].fn();
+    if (a.pose !== 'hungry' || env.intervals()[0].ms !== 250) bad.push(tag + ' 播完沒有開始 hungry');
+    const n1 = painted(canvas).length;
+    a.setPose(q);
+    if (env.intervals().length !== 1 || env.intervals()[0].ms !== 80) { bad.push(tag + ' 餓扁換回來沒有播過場'); return; }
+    for (let k = 1; k < NU; k++) { env.clock.t += 80; env.intervals()[0].fn(); }
+    if (!eq(painted(canvas).slice(n1), Array.from({ length: NU }, (_, k) => want('up', k)))) bad.push(tag + ' 往上那一串不對');
+    env.clock.t += 80; env.intervals()[0].fn();
+    if (a.pose !== q || env.intervals()[0].ms === 80) bad.push(tag + ' 站起來後沒有開始 ' + q);
+    env.flush(50); env.flush(50);
+    if (canvas.log.some((l) => /^globalAlpha=/.test(l))) bad.push(tag + ' 主畫布上有透明度(淡入淡出)');
+  }));
+  return { ok: !bad.length, detail: bad.slice(0, 6).join(';') };
+};
+T['o.bridge:看書、白日夢(不是站著的側面)跟餓扁互換不播過場,照舊;同一種站姿之間(待機換落地)直接換'] = () => {
+  const bad = [];
+  ['read', 'daydream'].forEach((q) => {
+    const env = makeEnv({ raf: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: q, bridge: true });
+    a.setPose('hungry');
+    if (env.intervals()[0].ms === 80) bad.push(q + ' 換餓扁播了過場');
+  });
+  { const env = makeEnv({ raf: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'idle', bridge: true });
+    a.setPose('land'); env.flush(50);
+    if (env.intervals()[0].ms === 80 || c.log.some((l) => /^globalAlpha=/.test(l))) bad.push('待機換落地不是直接換'); }
+  return { ok: !bad.length, detail: bad.join(';') };
+};
+T['沒給 o.bridge 時跟以前一樣淡入淡出(吃東西換肚子餓也是);減少動態不播過場'] = () => {
   const bad = [];
   { const env = makeEnv({ raf: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'walk' });
     a.setPose('hungry'); env.flush(50);
@@ -1002,9 +1045,9 @@ T['沒給 o.bridge 時跟以前一樣淡入淡出;減少動態、吃東西換肚
   { const env = makeEnv({ raf: true, reduce: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'walk', bridge: true });
     const n = painted(c).length; a.setPose('hungry');
     if (env.intervals().length || painted(c).length !== n + 1) bad.push('減少動態時播了過場'); }
-  { const env = makeEnv({ raf: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'eat', bridge: true });
-    a.setPose('hungry');
-    if (env.intervals()[0].ms !== 250) bad.push('吃東西換肚子餓播了過場'); }
+  { const env = makeEnv({ raf: true }), c = makeCanvas(), a = env.A.animate(c, { size: 84, pose: 'eat' });
+    a.setPose('hungry'); env.flush(50);
+    if (env.intervals()[0].ms !== 250 || !c.log.some((l) => /^globalAlpha=0\./.test(l))) bad.push('沒給 bridge 時吃東西換肚子餓沒有照舊淡入淡出'); }
   return { ok: !bad.length, detail: bad.join(';') };
 };
 

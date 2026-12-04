@@ -1008,6 +1008,87 @@ T['沒給 o.bridge 時跟以前一樣淡入淡出;減少動態、吃東西換肚
   return { ok: !bad.length, detail: bad.join(';') };
 };
 
+/* ---------- 2026-12-04:顯示用(display: true) ----------
+   站長 12/03~12/04:「餓扁的 線粗的都不適合(放大)」「就是要大的顯示的地方不要用 只有吉祥物可以用」。
+   粗線版 = 150 px 以下自動加粗、96 以下換簡化臉的那些畫法,只給走動的那隻(js/pet-roam2.js,不帶 display)。
+   其他地方(寵物卡、餵食畫面、空狀態、結算卡、首頁)一律帶 display: true:不管畫多大都畫正常線版(跟 150 px 以上同一套畫法)。
+   餓扁那張(hungry)列在 mascotOnly,顯示的地方不用(呼叫端換成 idle:js/pet-ui.js 的 setBase、js/ui.js 的 poseOk)。 */
+const DISPLAY_SIZES = [52, 64, 84, 96, 100, 106, 120, 130, 149];
+function displayLog(A, pose, k, variant, size) {
+  const c = makeCanvas();
+  A.drawFrame(c.getContext('2d'), pose, k, { variant, size, display: true });
+  return c.log;
+}
+T['顯示用:150 以下也畫正常線版,每個姿勢每一格的呼叫序列跟不帶 display 的 150 px 一模一樣(gaze 另外查);150 以上帶不帶都一樣'] = () => {
+  const bad = [];
+  ALL.filter((p) => p !== 'gaze').forEach((p) => {
+    for (let k = 0; k < ART.frameCount(p); k++) for (const v of [0, 1]) {
+      const want = digest(frameLog(ART, p, k, v, 150).join('\n'));
+      DISPLAY_SIZES.forEach((s) => { if (digest(displayLog(ART, p, k, v, s).join('\n')) !== want) bad.push(p + '/' + k + '/' + v + '/' + s); });
+    }
+  });
+  ALL.forEach((p) => {
+    for (let k = 0; k < ART.frameCount(p); k++) for (const s of [150, 180, 220, 300]) {
+      if (digest(displayLog(ART, p, k, 0, s).join('\n')) !== digest(frameLog(ART, p, k, 0, s).join('\n'))) bad.push('>=150 ' + p + '/' + k + '/' + s);
+    }
+  });
+  return { ok: !bad.length, detail: JSON.stringify({ n: bad.length, first: bad.slice(0, 8) }) };
+};
+T['顯示用:正常線版就是 300 px 那一套(hungry、gaze 以外的姿勢,150 px 跟 300 px 的呼叫序列相同)'] = () => {
+  const bad = [];
+  ALL.filter((p) => p !== 'gaze' && p !== 'hungry').forEach((p) => {
+    for (let k = 0; k < ART.frameCount(p); k++) if (digest(frameLog(ART, p, k, 0, 150).join('\n')) !== digest(frameLog(ART, p, k, 0, 300).join('\n'))) bad.push(p + '/' + k);
+  });
+  return { ok: !bad.length, detail: JSON.stringify(bad.slice(0, 8)) };
+};
+T['顯示用:筆不加粗(84、120 px 的最粗筆跟 300 px 一樣),不帶 display 時照舊加粗(走動那隻)'] = () => {
+  const max = (log) => Math.max.apply(null, log.filter((l) => l.startsWith('lineWidth=')).map((l) => +l.slice(10)));
+  const out = ['idle', 'happy', 'sleep', 'eat', 'nope', 'oops'].map((p) => {
+    const w300 = max(frameLog(ART, p, 0, 0, 300));
+    return { p, w300, d84: max(displayLog(ART, p, 0, 0, 84)), d120: max(displayLog(ART, p, 0, 0, 120)), m84: max(frameLog(ART, p, 0, 0, 84)), m120: max(frameLog(ART, p, 0, 0, 120)) };
+  });
+  const ok = out.every((o) => o.d84 === o.w300 && o.d120 === o.w300 && o.m84 > o.w300 * 1.4 && o.m120 > o.w300 * 1.2);
+  return { ok, detail: JSON.stringify(out) };
+};
+T['顯示用 gaze:小尺寸也是正常線版(筆的粗細、筆畫數跟 150 px 一樣),每個點離畫布邊至少「線寬一半 + 1」'] = () => {
+  const W = ART.metrics.width, H = ART.metrics.height, bad = [];
+  const shape = (log) => log.filter((l) => /^(lineWidth=|stroke\(|fill\()/.test(l)).join('|');
+  for (const size of [84, 96, 100, 120, 130, 140]) for (let k = 0; k < 12; k++) for (const v of [0, 1]) {
+    const log = displayLog(ART, 'gaze', k, v, size);
+    if (shape(log) !== shape(frameLog(ART, 'gaze', k, v, 150))) bad.push('畫法不同 ' + size + '/' + k + '/' + v);
+    let lw = 0;
+    log.forEach((l) => {
+      if (l.startsWith('lineWidth=')) lw = +l.slice(10);
+      const mm = /^(moveTo|lineTo|bezierCurveTo|quadraticCurveTo)\((.*)\)$/.exec(l);
+      if (!mm) return;
+      const n = mm[2].split(',').map(Number);
+      for (let i = 0; i + 1 < n.length; i += 2) {
+        const [x, y] = [n[i], n[i + 1]], e = lw / 2 + 1;
+        if (!(x >= e && x <= W - e && y >= e && y <= H - e)) bad.push(size + '/' + k + '/' + v + ' ' + x.toFixed(1) + ',' + y.toFixed(1) + ' 線寬 ' + lw.toFixed(1));
+      }
+    });
+  }
+  return { ok: !bad.length, detail: JSON.stringify({ n: bad.length, first: bad.slice(0, 6) }) };
+};
+T['顯示用:animate({ display: true }) 烤出來的每一格就是 drawFrame({ display: true }) 那一張;不帶時是加粗那一張'] = () => {
+  const size = 120, px = size / ART.metrics.width;
+  const fp = (log) => 'img:' + digest(['scale(' + px + ',' + px + ')'].concat(log).join('\n'));
+  const out = [true, false].map((display) => {
+    const env = makeEnv({ dpr: 1, reduce: true }), c = makeCanvas();
+    env.A.animate(c, display ? { size, pose: 'idle', seed: 7, display: true } : { size, pose: 'idle', seed: 7 });
+    const k = env.A.calm.idle, got = painted(c)[0];
+    return { display, got, plain: fp(displayLog(env.A, 'idle', k, 0, size)), thick: fp(frameLog(env.A, 'idle', k, 0, size, 7)) };
+  });
+  const ok = out[0].got === out[0].plain && out[0].got !== out[0].thick && out[1].got === out[1].thick && out[1].got !== out[1].plain;
+  return { ok, detail: JSON.stringify(out) };
+};
+T['mascotOnly:只有走動那隻能用的姿勢清單是 [hungry](餓扁那張),外面改不到裡面那份'] = () => {
+  const A = makeEnv().A, a = A.mascotOnly;
+  let frozen = false;
+  try { a.push('idle'); } catch (e) { frozen = true; }
+  return { ok: Array.isArray(a) && eq(A.mascotOnly, ['hungry']) && (frozen || eq(A.mascotOnly, ['hungry'])), detail: JSON.stringify(A.mascotOnly) };
+};
+
 (async () => {
   let pass = 0;
   const names = Object.keys(T);

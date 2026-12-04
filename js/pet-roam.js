@@ -82,11 +82,11 @@
       }
       if (act && --act.left <= 0) next();
     }
-    let c = U.chick(cv, size, onTick, undefined, art === A ? undefined : art);
+    let c = U.chick(cv, size, onTick, undefined, art === A ? undefined : art, true);
     /* 換主角:收掉舊的、照新的圖和寬重開(面板開著就停著) */
     function swap(na) {
       c.destroy(); art = na; fit();
-      c = U.chick(cv, size, onTick, undefined, art === A ? undefined : art);
+      c = U.chick(cv, size, onTick, undefined, art === A ? undefined : art, true);
       if (sheetOpen) c.hold(true);
       x = Math.min(x, room()); place();
     }

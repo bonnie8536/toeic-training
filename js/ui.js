@@ -186,8 +186,11 @@
   }
   function posesOf(name) { const A = window[name]; return A && Array.isArray(A.poses) ? A.poses : []; }
   /* 沒有那個姿勢就退回:oops、read 還沒畫好時用 idle */
+  /* 只給走動那隻的:圖自己列在 mascotOnly(鵜鶘餓扁那張,js/pelican-art.js)。這裡畫的都是顯示的地方(首頁、空狀態、結算卡),不用那些姿勢、也不用粗線版 */
+  function mascotOnly(name) { const A = window[name]; return A && Array.isArray(A.mascotOnly) ? A.mascotOnly : null; }
   function poseOk(name, p) {
-    const list = posesOf(name);
+    const list = posesOf(name), only = mascotOnly(name);
+    if (only && only.indexOf(p) > -1) p = 'idle';
     if (list.indexOf(p) > -1) return p;
     const f = POSE_FALLBACK[p];
     if (f && list.indexOf(f) > -1) return f;
@@ -235,7 +238,8 @@
       if (anim) return true;
       if (!A || typeof A.animate !== 'function') return false;
       fit();   // 圖載到了:畫布高度改照它自己的 metrics 比例
-      anim = safe(function () { return A.animate(canvas, { size: sizeNow(), fps: 8, pose: poseOk(artName(), want), maxDpr: 2, variants: 1 }); }) || null;
+      /* 圖有 mascotOnly(鵜鶘):帶 display,不管畫多大都畫正常線版(150 以下的粗線版只給走動那隻);沒有的(小雞、舊版快取)參數照舊 */
+      anim = safe(function () { return A.animate(canvas, Object.assign({ size: sizeNow(), fps: 8, pose: poseOk(artName(), want), maxDpr: 2, variants: 1 }, mascotOnly(artName()) ? { display: true } : null)); }) || null;
       running = !!anim;
       return running;
     }

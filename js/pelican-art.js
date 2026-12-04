@@ -2412,10 +2412,10 @@
   /* 畫一格寵物姿勢。順序:遠的飛翅膀 → 腳 → 身體(塗白、嘴袋、外框)→ 小翅膀、呆毛、臉 → 近的飛翅膀 → 特效。
      外框和呆毛、臉,嘴袋,翅膀,腳,特效各用一串亂數(同一個種子畫出同一張):
      兩格共用種子時(跑步、飛)外框真的一樣,不會因為嘴袋或腳的形狀不同整串錯開 */
-  function drawPet(ctx, f, seed, size) {
-    if (f.front) { setScale(size); drawSketchHungry(ctx, f, seed, size); return; }   // 肚子餓(正面,照站長草圖):另外畫
+  function drawPet(ctx, f, seed, size, real) {
+    if (f.front) { setScale(size, real); drawSketchHungry(ctx, f, seed, size); return; }   // 肚子餓(正面,照站長草圖):另外畫
     const rb = rng(seed), rp = rng(seed + 7919), rw = rng(seed + 15887), rl = rng(seed + 23869), re = rng(seed + 31891);
-    setScale(size);
+    setScale(size, real);
     const B = f.soft ? softXF(f) : bodyXF(f), th = B.th, affine = B.affine, body = splat(B.body, f.splat, f.splatOut);
     ctx.save();
     ctx.lineCap = ctx.lineJoin = 'round';
@@ -2461,12 +2461,16 @@
   const fpsFor = (pose, base) => base * (POSE_FPS[pose] || 8) / 8;
 
   /* 這一格畫多大:線條加粗倍數、小尺寸的畫法(第九版從 draw 抽出來,draw 和 drawPet 共用) */
-  function setScale(size) {
+  function setScale(size, real) {
     INKW = inkFor(size);
     TINY = !!size && size <= 64;
     SMALL = !!size && size <= 96;
-    SIZE = size || 300;
+    SIZE = real || size || 300;              // 顯示用時 size 是 PLAIN_MIN、real 才是畫布真的大小(gaze 的腳趾、尾巴照真的大小留邊)
   }
+  /* 2026-12-04 站長:「餓扁的 線粗的都不適合(放大)」「要大的顯示的地方不要用 只有吉祥物可以用」。
+     粗線版(150 以下加粗、96 以下換簡化臉、64 以下再省略)只給走動的那隻;其他地方畫的時候帶 display: true(animate、drawFrame),
+     不管畫多大都照 PLAIN_MIN 以上那一套正常線版畫。餓扁那張(hungry)也只給走動的那隻,列在 mascotOnly,顯示的地方由呼叫端換成 idle */
+  const PLAIN_MIN = 150, MASCOT_ONLY = Object.freeze(['hungry']);
   /* 外框:上嘴的上緣、頭頂的圓弧、頭頂多描的一筆、嘴的下緣、嘴袋的碗(第九版從 draw 抽出來,draw 和 drawPet 共用;畫法、亂數用量不變) */
   function drawOutline(ctx, r) {
     ctx.strokeStyle = INK;
@@ -2484,10 +2488,12 @@
   }
 
   /* 畫一格。seed 決定這一格的抖動。第九版的寵物姿勢(f.pet)交給 drawPet;舊姿勢照舊往下走(畫法、亂數用量一筆沒變) */
-  function draw(ctx, f, seed, size) {
-    if (f.pet) { drawPet(ctx, f, seed, size); return; }
+  function draw(ctx, f, seed, size, plain) {
+    const real = size;
+    if (plain && size && size < PLAIN_MIN) size = PLAIN_MIN;   // 顯示用:小尺寸也照正常線版畫(只有留邊照真的大小)
+    if (f.pet) { drawPet(ctx, f, seed, size, real); return; }
     const r = rng(seed);
-    setScale(size);
+    setScale(size, real);
     const { body, affine, th } = bodyXF(f);
     ctx.save();
     ctx.lineCap = ctx.lineJoin = 'round';
@@ -2524,7 +2530,7 @@
   const frameSeed = (base, i, variant) => base + i * 13 + variant * 101;
 
   /* 每一格各畫 2 種抖動到離屏畫布,播的時候交替,線條會沸騰。用到哪一格才畫哪一格,畫過的留著重播 */
-  function bake(pose, px, seedBase, size, padD) {
+  function bake(pose, px, seedBase, size, padD, plain) {
     const slots = POSES[pose].map(() => [null, null]);
     return (i, b) => slots[i][b] || (slots[i][b] = (() => {
       const c = document.createElement('canvas');
@@ -2532,7 +2538,7 @@
       const ctx = c.getContext('2d');
       if (padD) ctx.translate(padD, padD);   // 留邊:圖整個往右下偏 padD 個裝置像素,畫法與縮放不變
       ctx.scale(px, px);
-      draw(ctx, POSES[pose][i], frameSeed(seedBase, seedIndex(pose, i), b), size);   // 第九版:跑步、飛兩格共用一組線條
+      draw(ctx, POSES[pose][i], frameSeed(seedBase, seedIndex(pose, i), b), size, plain);   // 第九版:跑步、飛兩格共用一組線條
       return c;
     })());
   }
@@ -2557,7 +2563,7 @@
     const ctx = canvas.getContext('2d');
     const one = o.variants === 1;            // 只用一種抖動(省一半記憶體)
     const cache = {};
-    const framesOf = (p) => cache[p] || (cache[p] = bake(p, px, poseSeed(o.seed, p), o.size, padD));
+    const framesOf = (p) => cache[p] || (cache[p] = bake(p, px, poseSeed(o.seed, p), o.size, padD, !!o.display));   // o.display:顯示用,畫正常線版(說明在 PLAIN_MIN)
     let pose = POSES[o.pose] ? o.pose : 'idle', fps = o.fps, i = 0, timer = null, seq = sequence(pose);
     const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     /* 第七版:看書是正面,跟其他(側面)姿勢互換時,上一張畫面用約 150 ms 淡出、新的淡入,整隻不會一下子跳過去。
@@ -2655,7 +2661,7 @@
   /* 給測試和印格子表用:把某個姿勢的第 k 格畫進 ctx(邏輯尺寸 W×H,呼叫的人自己縮放) */
   function drawFrame(ctx, pose, k, opt) {
     const o = Object.assign({ seed: 7, variant: 0, size: 180 }, opt || {});
-    draw(ctx, POSES[pose][k], frameSeed(poseSeed(o.seed, pose), seedIndex(pose, k), o.variant), o.size);
+    draw(ctx, POSES[pose][k], frameSeed(poseSeed(o.seed, pose), seedIndex(pose, k), o.variant), o.size, !!o.display);
   }
 
   /* 給測試和印格子表用:過場的第 k 格(dir 'down' 站著 → 攤平、'up' 攤平 → 站著;opt.pose 是側面那一頭的姿勢,opt.k 是走路當時的那一格、腳掌照那一格的位置踩)。opt.t 有給時改畫那個 t 的中間格 */
@@ -2685,6 +2691,7 @@
     flyRise: FLY_RISE.slice(),               // 第九版:fly 每格建議的上下位移(螢幕 px,負 = 往上)
     flyPlan: FLY_PLAN.map((p) => p.slice()), // 第九版:fly 的播放順序 [格, 抖動組, 這一拍的位移],飛行時照這個播(pet-roam2 的 flyFrames 會等比放大)
     seedIndex,                               // 第九版:第 k 格用哪一組線條(跑步、飛兩格共用一組)
+    mascotOnly: MASCOT_ONLY,                 // 只有走動的那隻能用的姿勢(餓扁那張);卡片、面板、空狀態這些顯示的地方不用(說明在 PLAIN_MIN)
     version: 6,
     metrics: { width: W, height: H, ground: GROUND },   // ground = 腳底在畫布裡的高度(邏輯像素)
   };

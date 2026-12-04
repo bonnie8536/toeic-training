@@ -269,6 +269,42 @@ T['PET_UI.chick:沒給 opt 時 animate 參數跟第 1 步一樣;給 { maxDpr, va
     b.maxDpr === 1.5 && b.variants === 1 && b.size === 160, detail: JSON.stringify(got) };
 };
 
+/* 2026-12-04 站長:「餓扁的 線粗的都不適合(放大)」「要大的顯示的地方不要用 只有吉祥物可以用」。
+   卡片、餵食面板是顯示的地方:鵜鶘(有 mascotOnly)的 animate 帶 display: true(畫正常線版);鵜鶘肚子餓時不畫餓扁那張,畫 idle。
+   小雞沒有 mascotOnly:animate 不多帶東西,肚子餓照舊畫 hungry。走動那隻(js/pet-roam2.js)不經過這裡 */
+T['卡片與餵食面板:鵜鶘的 animate 帶 display: true、肚子餓畫 idle(不畫餓扁那張);小雞不帶 display、肚子餓照舊畫 hungry;不餓、睡覺兩隻都照舊'] = async () => {
+  const out = [];
+  /* 面板(me = false)一打開就把睡著的叫醒(wake),所以睡著又餓的那一組在面板裡是醒著餓:鵜鶘 idle、小雞 hungry */
+  for (const who of ['pelican', 'chick']) for (const me of [true, false]) for (const [st, want] of [[{ hungry: true, metToday: false }, who === 'pelican' ? 'idle' : 'hungry'], [{ hungry: false }, 'idle'],
+    [{ sleeping: true, hungry: true, metToday: false }, me ? 'sleep' : who === 'pelican' ? 'idle' : 'hungry']]) {
+    const log = [], made = [];
+    const rec = (name) => (c, o) => { const a = { pose: o.pose, setPose(p) { this.pose = p; log.push(name + ':' + p); }, stop() {}, setFps() {} }; log.push(name + ':' + o.pose); made.push([name, o.display, a]); return a; };
+    const state = { view: 'v1', status: st, act: () => ({ ok: true }), me };
+    state.setup = (ctx) => {
+      if (who === 'pelican') { pelicanSetup(true)(ctx); ctx.PelicanArt.mascotOnly = ['hungry']; ctx.PelicanArt.animate = rec('pelican'); }
+      ctx.ChickArt.animate = rec('chick');
+    };
+    loadPage(state);
+    await flush();
+    const mine = made.filter((m) => m[0] === who);
+    const ok = mine.length >= 1 && made.every((m) => m[0] === who && m[1] === (who === 'pelican' ? true : undefined)) && mine.every((m) => m[2].pose === want) &&
+      (who !== 'pelican' || log.every((l) => l !== 'pelican:hungry'));
+    out.push({ ok, d: JSON.stringify([who, me, st, want, log]) });
+  }
+  /* 走動那隻(舊版 js/pet-roam.js 經過 PET_UI.chick,第 6 個參數 true):不算顯示的地方,不帶 display、肚子餓照舊畫餓扁那張 */
+  const got = [], state = { view: 'v1', status: { hungry: true, metToday: false }, act: () => ({ ok: true }) };
+  state.setup = (ctx) => { pelicanSetup(true)(ctx); ctx.PelicanArt.mascotOnly = ['hungry']; ctx.PelicanArt.animate = (c, o) => { const a = { pose: o.pose, setPose(p) { this.pose = p; }, stop() {}, setFps() {} }; got.push([o.display, a]); return a; }; };
+  const pg = loadPage(state);
+  got.length = 0;
+  const roam = pg.ctx.PET_UI.chick(pg.doc.createElement('canvas'), 96, null, undefined, pg.ctx.PelicanArt, true);
+  roam.setBase('hungry');
+  const card = pg.ctx.PET_UI.chick(pg.doc.createElement('canvas'), 96, null, undefined, pg.ctx.PelicanArt);
+  card.setBase('hungry');
+  const okRoam = got.length === 2 && got[0][0] === undefined && got[0][1].pose === 'hungry' && got[1][0] === true && got[1][1].pose === 'idle';
+  out.push({ ok: okRoam, d: 'roam ' + JSON.stringify(got.map((g) => [g[0], g[1].pose])) });
+  return { ok: out.every(x => x.ok), detail: out.filter(x => !x.ok).map(x => x.d).join(' / ') };
+};
+
 /* 電腦版到處走(pet-roam2.js 在 html 加 pet-roam2-wide,css 把卡片裡的小雞藏起來):卡片裡的小雞停住不畫,class 拿掉就照常動 */
 T['首頁卡片、我的:html 有 pet-roam2-wide 時卡片裡的小雞停住(不跑計時器、不畫),拿掉就照常動;面板裡的小雞不受影響'] = async () => {
   const out = [];

@@ -1609,6 +1609,37 @@ T['同時只開一個視窗:再開一個先把前一個當取消收掉;結束專
   assert.strictEqual(exited, 0, '收掉等於取消,不呼叫 onExit');
 };
 
+/* 2026-12-04 站長:「餓扁的 線粗的都不適合(放大)」「要大的顯示的地方不要用 只有吉祥物可以用」。
+   ui.js 畫的鵜鶘(首頁、空狀態、結算卡、data-mascot)都是顯示的地方:圖有 mascotOnly(js/pelican-art.js)時 animate 帶 display: true(畫正常線版),
+   mascotOnly 裡的姿勢(餓扁那張 hungry)換成 idle。圖沒有 mascotOnly(快取到舊版的 pelican-art.js、退回的小雞)時參數跟原本一樣 */
+T['顯示用:鵜鶘有 mascotOnly 時 animate 帶 display: true,空狀態、結算卡、data-mascot 都是;餓扁那張(mascotOnly)換成 idle;沒有 mascotOnly 的圖不多帶'] = async () => {
+  const pe = fakePelican(['idle', 'happy', 'oops', 'read', 'sleep', 'gaze', 'hungry']);
+  pe.lib.mascotOnly = ['hungry'];
+  const p = loadPage({ pelican: pe, markup(doc) {
+    const a = doc.createElement('canvas'); a.setAttribute('data-mascot', 'hungry'); a.setAttribute('data-size', '120'); doc.body.append(a);
+    const b = doc.createElement('canvas'); b.setAttribute('data-mascot', 'gaze'); b.setAttribute('data-size', '84'); doc.body.append(b);
+  } });
+  p.UI.empty({ pose: 'sleep', text: 'x' });
+  p.UI.empty({ pose: 'hungry', text: 'y' });
+  p.UI.result({ score: 5, total: 10, compact: true });
+  assert.deepStrictEqual(pe.made.slice(0, 4).map((a) => [a.opt.size, a.opt.pose, a.opt.display]),
+    [[120, 'idle', true], [84, 'gaze', true], [130, 'sleep', true], [130, 'idle', true]]);
+  assert.deepStrictEqual([pe.made.length, pe.made[4].opt.size, pe.made[4].opt.display], [5, 120, true], '結算卡(緊湊版 120)也帶 display');
+  assert.ok(pe.made.every((a) => a.poses.indexOf('hungry') < 0 && (!a.shown || a.shown[2] !== 'hungry')), '任何時候都沒有換到 hungry');
+  /* 舊版的鵜鶘圖(沒有 mascotOnly):參數跟原本一樣,不多一個 display */
+  const old = fakePelican(['idle', 'happy', 'oops', 'read', 'sleep', 'hungry']);
+  const p2 = loadPage({ pelican: old });
+  p2.UI.empty({ pose: 'sleep', text: 'x' });
+  assert.deepStrictEqual(Object.keys(old.made[0].opt), ['size', 'fps', 'pose', 'maxDpr', 'variants']);
+  /* 退回小雞:小雞沒有 mascotOnly,不帶 display */
+  const ck = fakeChick();
+  const p3 = loadPage({ chick: ck });
+  p3.UI.empty({ pose: 'sleep', text: 'x' });
+  await settle();
+  assert.strictEqual(ck.made.length, 1);
+  assert.ok(!('display' in ck.made[0].opt), '小雞不帶 display');
+};
+
 /* ---------- 執行 ---------- */
 (async () => {
   let pass = 0, fail = 0;

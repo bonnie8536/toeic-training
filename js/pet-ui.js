@@ -49,8 +49,8 @@
 
   /* ---------- 小雞動畫:看得到(畫面上、分頁在前景)才動 ---------- */
   /* opt:{ maxDpr, variants }(餵食面板 160 px 的小雞用 1.5 與 1);沒給就跟第 1 步一樣。art:畫哪一隻的圖(沒給是小雞) */
-  function chick(canvas, size, onTick, opt, art) {
-    const Z = art || A, M = Z.metrics;
+  function chick(canvas, size, onTick, opt, art, roam) {
+    const Z = art || A, M = Z.metrics, MO = !roam && Array.isArray(Z.mascotOnly) ? Z.mascotOnly : null, SHOW = MO ? { display: true } : null;   // 鵜鶘有 mascotOnly:卡片、面板是顯示的地方,畫正常線版、不畫餓扁那張(粗線版與餓扁只給走動那隻,見 js/pelican-art.js 的 PLAIN_MIN);小雞沒有,照舊。roam:走動那隻(舊版 js/pet-roam.js)自己傳 true,不算顯示
     canvas.style.width = size + 'px';
     canvas.style.height = Math.round(size * M.height / M.width) + 'px';
     canvas.setAttribute('aria-hidden', 'true');
@@ -70,8 +70,8 @@
       if (running) return;
       running = true;
       if (!anim) {
-        anim = Z.animate(canvas, opt ? { size, fps: 8, maxDpr: opt.maxDpr || 2, variants: opt.variants || 2, pose: want(), onTick: tick }
-          : { size, fps: 8, maxDpr: 2, pose: want(), onTick: tick });
+        anim = Z.animate(canvas, Object.assign(opt ? { size, fps: 8, maxDpr: opt.maxDpr || 2, variants: opt.variants || 2, pose: want(), onTick: tick }
+          : { size, fps: 8, maxDpr: 2, pose: want(), onTick: tick }, SHOW));
         return;
       }
       if (anim.pose !== want()) anim.setPose(want()); else anim.setFps(8);
@@ -110,7 +110,7 @@
       step(); return true;
     }
     return {
-      setBase(p) { base = p; if (running && !queue.length && anim.pose !== p) anim.setPose(p); },
+      setBase(p) { base = MO && MO.indexOf(p) > -1 ? 'idle' : p; if (running && !queue.length && anim.pose !== base) anim.setPose(base); },
       play, eat,
       /* 停在某個姿勢 ms 毫秒再回到 base(減少動態時吃東西、搖頭用;那時 animate 只畫靜止格);then 在換上去之後馬上呼叫 */
       still(p, ms, then, k) {
@@ -286,7 +286,7 @@
     const px = cv.width / Z.metrics.width;
     try {
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(px, 0, 0, px, 0, 0);
-      Z.drawFrame(crumbless(g), pose, k, { size, variant: 0 });
+      Z.drawFrame(crumbless(g), pose, k, Array.isArray(Z.mascotOnly) ? { size, variant: 0, display: true } : { size, variant: 0 });
       g.setTransform(1, 0, 0, 1, 0, 0);
     } catch (e) { console.warn('小雞畫面更新失敗：', e); }
   }

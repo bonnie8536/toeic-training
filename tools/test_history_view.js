@@ -170,6 +170,15 @@ T['在第二層重新整理:保留從清單點進來的記號(回學習記錄還
   const ok = listScroll !== 'manual' && H0.ctx.history.scrollRestoration === 'manual' && !!kept && kept.fromList === 1 && kept.hg === st.hg;
   return { ok, detail: J({ listScroll, st, kept }) };
 };
+T['已下架的課程題寫題目已移除、不放題目更正紀錄;一般題目已移除的照舊留更正紀錄的位置'] = async () => {
+  const bankDb = { prepare: () => Promise.resolve({}), isDb: (sid) => /^p5-zz/.test(sid), cached: (ids) => ids.map(() => null), gone: () => true,
+    audioUrl: () => '', photoUrl: () => '' };
+  const hist = [{ m: 'p5', id: 'p5-zz01', c: 1, ok: false, t: BASE }, { m: 'p5', id: 'p5-yy-999', c: 1, ok: false, t: BASE + MIN }];
+  const H = await historyEnv(hist, { bankDb });
+  await H.enter(0);
+  const rows = H.rows().map((r) => [r.find(cls('hist-stem'))[0].textContent, r.find(cls('hist-corr')).length]);
+  return { ok: J(rows) === J([['題目已移除', 0], ['題目已移除', 1]]), detail: J(rows) };
+};
 T['程式:不用 innerHTML 塞紀錄的字、沒有 console.log;每個檔 ≤800 行'] = () => {
   const bad = [];
   ['js/history.js', 'js/history-core.js'].forEach((f) => {

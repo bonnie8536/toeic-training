@@ -410,7 +410,7 @@
     const wrap = h('div', { class: 'hist-row hist-q' + (r.ok ? '' : ' wrong') });
     if (!info) {
       wrap.append(h('div', { class: 'hist-row-head is-static' }, summary(r, null, '題目已移除')));
-      if (isPlain(rec)) wrap.append(corrSlot(r, '題目更正紀錄'));
+      if (isPlain(rec) && !sid) wrap.append(corrSlot(r, '題目更正紀錄'));   // 已下架的課程題不放
       return wrap;
     }
     /* 翻牌配對、掉落消除:摘要就是全部,不能點開 */

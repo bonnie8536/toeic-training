@@ -52,6 +52,7 @@ async function historyEnv(records, opts) {
   ctx.$ = (sel) => (sel === '#history-root' ? root : null);
   ctx.store = { get: (k, fb) => (mem.has(k) ? JSON.parse(mem.get(k)) : fb), set: (k, v) => mem.set(k, JSON.stringify(v)) };
   if (o.fetch) ctx.fetch = o.fetch;
+  if (o.bankDb) ctx.BANK_DB = o.bankDb;
   if (o.report) vm.runInContext(read('js/report.js'), ctx);
   if (o.report) {
     ctx.canKeepProgress = () => true;

@@ -28,6 +28,7 @@ function load(o) {
   ctx.window = ctx;
   ctx.UI = { confirm: opt => { asked.push(opt); return Promise.resolve(answers.length ? answers.shift() : false); } };
   vm.createContext(ctx);
+  vm.runInContext('Date.now = () => ' + Date.parse(NOW) + ';', ctx);   // 沙盒裡的現在固定在 NOW:頁面拿伺服器時間跟裝置時間取晚的,不固定的話寫死的扣款日會隨實際日期進出「9 日前」的範圍
   vm.runInContext(H_SRC, ctx);
   vm.runInContext(tryRead('js/legal-text.js'), ctx);
   if (o.snapshots) ctx.LEGAL = Object.freeze(Object.assign({}, ctx.LEGAL, { snapshots: o.snapshots }));

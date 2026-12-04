@@ -721,7 +721,7 @@ T['App 外殼:daily.html 有頁名、歸在首頁那一格'] = () => {
 };
 T['版面檢查與學習記錄頁都認得每日練習'] = () => {
   const cl = read('tools/check_layout.js'), hs = read('js/history-core.js');
-  return { ok: /daily\.html/.test(cl) && /\bed: fz\(\{ label: '聽寫'/.test(hs) };
+  return { ok: /daily\.html/.test(cl) && /\bed: [^\n]*label: '聽寫'/.test(hs) };
 };
 T['首頁有每日練習的區塊,載入 daily.js'] = () => {
   const html = read('index.html');

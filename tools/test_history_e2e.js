@@ -32,7 +32,7 @@ const MIN = 60 * 1000;
 function dayAt(back, hh, mm) { const d = new Date(); d.setDate(d.getDate() - back); d.setHours(hh, mm, 0, 0); return d.getTime(); }
 const BASE0 = Math.max(dayAt(0, 0, 5), Date.now() - 4 * 60 * MIN);
 const Y = dayAt(1, 20, 0), D2 = dayAt(2, 15, 0);
-const MOCK_T = dayAt(1, 21, 0);
+const MOCK_T = dayAt(1, 21, 0), MOCK_T2 = dayAt(2, 18, 0);
 function data() {
   const hist = [];
   const add = (m, t, id, c, ok, extra) => hist.push(Object.assign({ m, id, c, ok, t }, extra || {}));
@@ -53,8 +53,11 @@ function data() {
   const placement = { v: 1, runs: [{ at: new Date(D2).toISOString(), end: new Date(D2 + 25 * MIN).toISOString(), sec: 'LR', tm: {}, res: {},
     items: [['L', 'l2-01', 0, 1, 9], ['L', 'l3-11:0', 1, 0, 20], ['L', 'l3-11:1', 2, 1, 18], ['R', 'p5-b1-05', 2, 1, 30], ['R', 'p5-b1-06', 1, 0, 25], ['R', 'p6-b1-1:1', 2, 1, 40]] }] };
   const tests = { t1: { pre: { form: 'interim_half', at: Math.floor((D2 + 60 * MIN) / 1000), parts: {}, items: [['p5-b1-07', 0, 1, true], ['p5-b1-08', 0, 2, false], ['l2-03', 0, 2, true], ['p7-b1-1', 1, 2, true]] } } };
-  const mock = [{ d: new Date(MOCK_T).toISOString(), size: 'quick', lRaw: 9, lTotal: 12, rRaw: 14, rTotal: 18, lScore: 330, rScore: 300 }];
-  const mockWrong = { 'p5-b1-06': { c: 0, ok: false, t: MOCK_T }, 'l2-01': { c: 1, ok: false, t: MOCK_T }, 'p5-b1-02': { c: 0, ok: true, t: MOCK_T } };
+  /* 第一場錯 7 題、對得回的只有 2 題(不齊,只列成績);第二場錯 2 題、2 題都對得回(列出來) */
+  const mock = [{ d: new Date(MOCK_T2).toISOString(), size: 'quick', lRaw: 11, lTotal: 12, rRaw: 12, rTotal: 13, lScore: 400, rScore: 250 },
+    { d: new Date(MOCK_T).toISOString(), size: 'quick', lRaw: 9, lTotal: 12, rRaw: 14, rTotal: 18, lScore: 330, rScore: 300 }];
+  const mockWrong = { 'p5-b1-06': { c: 0, ok: false, t: MOCK_T }, 'l2-01': { c: 1, ok: false, t: MOCK_T }, 'p5-b1-02': { c: 0, ok: true, t: MOCK_T },
+    'l2-05': { c: 0, ok: false, t: MOCK_T2 }, 'p5-b1-10': { c: 1, ok: false, t: MOCK_T2 } };
   return { hist, placement_v1: placement, tests_v1: tests, mock_history: mock, mock_wrong: mockWrong };
 }
 
@@ -86,12 +89,12 @@ T['清單:一列是一次練習(類型加題數、對幾題),三天照日期分�
   const { p } = await open(c);
   const names = await texts(p, '.hist-sess-name');
   const want = ['單字考題', '記憶吐司' + SP + '4 題', 'Part 5' + SP + '5 題', '聽寫' + SP + '5 題', '模擬考' + SP + '30 題', '不規則動詞' + SP + '2 題', '文法' + SP + '3 題',
-    '聽力 P2' + SP + '3 題', '翻牌配對', '課程前測' + SP + '4 題', '程度檢測' + SP + '6 題'];
+    '聽力 P2' + SP + '3 題', '模擬考' + SP + '25 題', '翻牌配對', '課程前測' + SP + '4 題', '程度檢測' + SP + '6 題'];
   assert.deepStrictEqual(names, want, J(names));
   const vals = await texts(p, '.hist-sess .me-row-val');
-  assert.deepStrictEqual(vals, ['8 / 10', '對 4 題', '對 2 題', '對 4 題', '參考總分 630', '對 1 題', '對 2 題', '對 3 題', '14 步 · 52 秒', '對 3 題', '對 4 題'], J(vals));
+  assert.deepStrictEqual(vals, ['8 / 10', '對 4 題', '對 2 題', '對 4 題', '參考總分 630', '對 1 題', '對 2 題', '對 3 題', '參考總分 650', '14 步 · 52 秒', '對 3 題', '對 4 題'], J(vals));
   const wrong = await p.eval("[...document.querySelectorAll('.hist-list li')].map((li) => li.classList.contains('wrong'))");
-  assert.deepStrictEqual(wrong, [true, false, true, true, true, true, true, false, false, true, true], J(wrong));
+  assert.deepStrictEqual(wrong, [true, false, true, true, true, true, true, false, true, false, true, true], J(wrong));
   assert.strictEqual((await texts(p, '.hist-day-head')).length, 3);
   assert.ok(await p.eval("[...document.querySelectorAll('.hist-sess')].every((a) => a.tagName === 'A' && /^history\\.html\\?g=\\d+-/.test(a.getAttribute('href')))"), '整列是連結');
   assert.ok(await noHScroll(p), '375 橫向捲動');
@@ -159,14 +162,18 @@ T['點進 Part 5(有一題課程題):不向雲端取題,課程題寫「課程題
   noErrors(p, 'Part 5');
   return url;
 };
-T['點進模擬考:三格成績,答錯的題只列跟這一場同一毫秒、還是答錯的;點進程度檢測、課程前測照一般題'] = async () => {
+T['點進模擬考:三格成績;答錯的題對得齊才列(跟這一場同一毫秒、還是答錯的),不齊只列成績;點進程度檢測、課程前測照一般題'] = async () => {
   const c = cloud();
   const { p } = await open(c);
   await enterBy(p, '模擬考' + SP + '30 題');
   const st = await texts(p, '.hist-mock .stat');
   assert.deepStrictEqual(st, ['330聽力 9 / 12', '300閱讀 14 / 18', '630參考總分'], J(st));
+  assert.deepStrictEqual(await texts(p, '.hist-day-head'), [], '不齊不列答錯的題');
+  assert.strictEqual(await p.eval("document.querySelectorAll('.hist-qs .hist-row').length"), 0);
+  await backList(p);
+  await enterBy(p, '模擬考' + SP + '25 題');
   assert.deepStrictEqual(await texts(p, '.hist-day-head'), ['答錯的題']);
-  assert.strictEqual(await p.eval("document.querySelectorAll('.hist-qs .hist-row').length"), 2);
+  assert.strictEqual(await p.eval("document.querySelectorAll('.hist-qs .hist-row.wrong').length"), 2);
   await shot(p, '04_模擬考');
   await backList(p);
   await enterBy(p, '程度檢測' + SP + '6 題');
@@ -184,7 +191,7 @@ T['只看錯的:清單只留有答錯的那幾次;點進去整次的題都列出
   await p.click('.hist-tab.wrong-only');
   await sleep(300);
   const names = await texts(p, '.hist-sess-name');
-  assert.strictEqual(names.length, 8, J(names));
+  assert.strictEqual(names.length, 9, J(names));
   assert.ok(await p.eval("[...document.querySelectorAll('.hist-list li')].every((li) => li.classList.contains('wrong'))"));
   await shot(p, '05_只看錯的');
   await enterBy(p, 'Part 5' + SP + '5 題');

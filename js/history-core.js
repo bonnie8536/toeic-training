@@ -10,7 +10,8 @@
      placement_v1 { v, runs: [{ at(ISO), end, items: [[科, 題目 key, 選項或 null, 對錯 1/0, 秒數]] }] }
      tests_v1     { t1: { pre: { at(秒), items: [[題 id, 小題, 選項(-1 沒作答), 對錯]] } } }
      mock_history [{ d(ISO), size, lRaw, lTotal, rRaw, rTotal, lScore, rScore }]
-     mock_wrong   { 題目 key: { c, ok, t } }:ok 是 false、t 跟那一場的 d 同一毫秒的,才算那一場答錯的題 */
+     mock_wrong   { 題目 key: { c, ok, t } }:ok 是 false、t 跟那一場的 d 同一毫秒的,才算那一場答錯的題;
+                  對得回的題數不等於那一場答錯的題數就整份不列(只列成績) */
 (function (root) {
   'use strict';
 
@@ -180,11 +181,13 @@
     list.forEach((r) => {
       const t = isPlain(r) && typeof r.d === 'string' ? Date.parse(r.d) : NaN;
       if (!fin(t)) return;
-      const recs = Object.keys(w).filter((k) => isPlain(w[k]) && w[k].ok === false && w[k].t === t && mOfKey(k))
-        .map((k) => ({ m: mOfKey(k), id: k, c: cOf(w[k].c), ok: false, t })).sort(byPart);
       const mock = {};
       MOCK_F.forEach((f) => { mock[f] = f === 'size' ? r.size : num(r[f]); });
       const n = mock.lTotal + mock.rTotal, ok = mock.lRaw + mock.rRaw;
+      const hit = Object.keys(w).filter((k) => isPlain(w[k]) && w[k].ok === false && w[k].t === t && mOfKey(k))
+        .map((k) => ({ m: mOfKey(k), id: k, c: cOf(w[k].c), ok: false, t })).sort(byPart);
+      /* 對得回的題數剛好等於答錯的題數才列;不齊(後來又錯、訂正過、沒作答、舊的場次)就只列成績 */
+      const recs = hit.length === n - ok ? hit : [];
       const s = session('mk', 'mk', t, recs, { mock, n, ok, wrong: ok < n });
       out.push(Object.assign(s, { title: s.label + SP + n + ' 題', val: '參考總分 ' + (mock.lScore + mock.rScore) }));
     });

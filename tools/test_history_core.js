@@ -172,11 +172,27 @@ T['模擬考:一場一列「模擬考　N 題」右邊參考總分;答錯的題�
   const ss = X.fromMock(hist, wrong);
   eq(ss.map((s) => [s.key, s.title, s.val, s.n, s.ok, s.wrong, s.group, s.src]), [
     [T0 + '-mk', '模擬考　30 題', '參考總分 750', 30, 25, true, 'drill', 'mk'], [T1 + '-mk', '模擬考　75 題', '參考總分 990', 75, 75, false, 'drill', 'mk']]);
-  eq(ss[0].recs.map((r) => [r.m, r.id, r.c, r.ok, r.t]), [['l3', 'l3-11:1', 0, false, T0], ['p5', 'p5-b1-01', 1, false, T0]]);
+  /* 這一場錯 5 題,對得回的只有 2 題:不齊就不列(只列成績) */
+  eq(ss[0].recs, []);
   eq(ss[0].mock, { size: 'quick', lRaw: 10, lTotal: 12, rRaw: 15, rTotal: 18, lScore: 400, rScore: 350 });
-  eq(ss[1].recs.map((r) => r.id), ['l2-01']);
+  eq(ss[1].recs, []);
   eq(X.fromMock(null, null), []);
   eq(X.fromMock(hist, 'x').map((s) => [s.recs.length, s.wrong]), [[0, true], [0, false]]);
+};
+T['模擬考答錯的題:對得回的題數剛好等於答錯的題數才列;後來又錯、訂正過、沒作答使得不齊時只列成績'] = () => {
+  const T1 = T0 + 864e5;
+  const one = (t) => ({ d: new Date(t).toISOString(), size: 'quick', lRaw: 1, lTotal: 2, rRaw: 1, rTotal: 2, lScore: 5, rScore: 5 });
+  const full = X.fromMock([one(T0)], { 'p5-b1-01': { c: 1, ok: false, t: T0 }, 'l3-11:1': { c: 0, ok: false, t: T0 } });
+  eq(full[0].recs.map((r) => [r.m, r.id, r.c, r.ok, r.t]), [['l3', 'l3-11:1', 0, false, T0], ['p5', 'p5-b1-01', 1, false, T0]]);
+  eq([full[0].n, full[0].ok, full[0].wrong], [4, 2, true]);
+  /* 同一題後來在另一場又錯:mock_wrong 只留新的那筆,前一場少一題 → 前一場不列,後一場也不齊(錯 2 對回 1) */
+  const later = X.fromMock([one(T0), one(T1)], { 'p5-b1-01': { c: 1, ok: false, t: T1 }, 'l3-11:1': { c: 0, ok: false, t: T0 } });
+  eq(later.map((s) => s.recs.length), [0, 0]);
+  /* 錯題本訂正過(ok 是 true、t 是後來) */
+  eq(X.fromMock([one(T0)], { 'p5-b1-01': { c: 1, ok: true, t: T1 }, 'l3-11:1': { c: 0, ok: false, t: T0 } })[0].recs, []);
+  /* 全對的那一場本來就沒有答錯的題 */
+  const allOk = Object.assign(one(T0), { lRaw: 2, rRaw: 2 });
+  eq(X.fromMock([allOk], { 'p5-b1-01': { c: 1, ok: false, t: T0 } })[0].recs, []);
 };
 T['合起來:新的在前;外來的歸在刷題;全部 key 不重複'] = () => {
   const data = { hist: [rec('p5', T0), rec('p5', T0 + MIN)], placement: { v: 1, runs: [{ at: new Date(T0 + 5 * MIN).toISOString(), items: [['R', 'p5-b1-01', 1, 1, 3]] }] },

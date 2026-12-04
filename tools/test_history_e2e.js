@@ -116,8 +116,8 @@ T['點進聽寫:標題、時間、每題的回答直接看得到,答錯的多一
   assert.strictEqual(await p.eval('location.search'), '?g=' + key);
   assert.ok(/對 4 題$/.test(await p.text('.hist-sess-meta')), await p.text('.hist-sess-meta'));
   const ans = await texts(p, '.hist-qs .hist-ans');
-  assert.deepStrictEqual(ans, ['你的答案：The meeting starts at nine.', '你的答案：Please sign the form.', '你的答案：Our office closed today.', '正解：Our office is closed today.',
-    '你的答案：The bus is late again.', '你的答案：Send me the file.'], J(ans));
+  assert.deepStrictEqual(ans, ['你的答案：✓ The meeting starts at nine.　5 / 5 字', '你的答案：✓ Please sign the form.　5 / 5 字', '你的答案：✗ Our office closed today.　3 / 5 字',
+    '正解：Our office is closed today.', '你的答案：✓ The bus is late again.　5 / 5 字', '你的答案：✓ Send me the file.　5 / 5 字'], J(ans));
   assert.strictEqual(await p.eval("document.querySelectorAll('.hist-qs .hist-row.wrong').length"), 1);
   assert.ok(await noHScroll(p));
   await p.metrics(...p.size); await sleep(300);
@@ -140,7 +140,7 @@ T['點進 Part 5(有一題課程題):不向雲端取題,課程題寫「課程題
   const stems = await texts(p, '.hist-qs .hist-stem');
   assert.strictEqual(stems[2], '課程題');
   const ans = await texts(p, '.hist-qs .hist-ans');
-  assert.ok(ans[0].indexOf('你的答案：(B) ') === 0 && ans.some((a) => a.indexOf('正解：(C) ') === 0) && ans.indexOf('你的答案：未作答') > -1, J(ans));
+  assert.ok(ans[0].indexOf('你的答案：✓ (B) ') === 0 && ans.some((a) => a.indexOf('正解：(C) ') === 0) && ans.indexOf('你的答案：✗ 未作答') > -1 && ans[2] === '你的答案：✗ B', J(ans));
   await p.eval("document.querySelectorAll('.hist-qs .hist-row-head')[1].click(); true");
   await p.wait("document.querySelectorAll('.hist-qs .hist-row')[1].querySelectorAll('.opt').length === 4", '展開第 2 題');
   assert.strictEqual(c.bank.callsOf(u.id).length, n0, '展開題庫題不取題');

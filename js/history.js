@@ -13,6 +13,7 @@
   const HC = window.HISTORY_CORE;
   const PAGE = 60;
   const isPlain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   /* 題目更正紀錄(data/corrections.json):背景讀一次,讀不到(離線、檔案壞掉)就當沒有,不影響學習記錄。
      已淘汰的題與被更正過的題旁邊加連結到 corrections.html?q=題號(整組淘汰的題組編號也對得到) */
@@ -50,7 +51,7 @@
   /* 這一筆是課程題的話回組(或單題)的題號 */
   const DB_M = { p5: 1, p6: 1, p7: 1, l1: 1, l2: 1, l3: 1, l4: 1 };
   function dbSid(rec) {
-    if (!BD || !isPlain(rec) || !DB_M[rec.m]) return null;
+    if (!BD || !isPlain(rec) || !own(DB_M, rec.m)) return null;
     const sid = String(rec.id).split(':')[0];
     return BD.isDb(sid) ? sid : null;
   }
@@ -126,14 +127,14 @@
     }
     if (m === 'tq') {
       const a = byId(T.articles, rec.id);
-      return { stem: '單字考題：' + (a ? a.titleZh : rec.id), score: rec.c, n: rec.n, link: a ? 'reading.html?id=' + a.id : null };
+      return { stem: '單字考題：' + (a ? a.titleZh : rec.id), score: rec.c, n: rec.n, link: a ? 'reading.html?id=' + a.id : null, pickedLabel: '成績：' };
     }
     if (m === 'ph') {
       const p = byId(T.phrases, rec.id);
       return p && { stem: p.quiz.q, options: p.quiz.options, answer: p.quiz.answer, explanation: p.quiz.explanation, tag: p.phrase + ' ' + p.zh };
     }
     if (m === 'vq') {
-      return { stem: rec.q || rec.id, options: rec.o || null, answer: rec.a, explanation: null, picked: rec.x, tag: HC.VQ_G[rec.g] || '單字遊戲',
+      return { stem: rec.q || rec.id, options: rec.o || null, answer: rec.a, explanation: null, picked: rec.x, tag: own(HC.VQ_G, rec.g) ? HC.VQ_G[rec.g] : '單字遊戲',
         pickedLabel: rec.g === 'fall' || rec.g === 'pairs' ? '結果：' : null };
     }
     if (m === 'ed') {
@@ -343,9 +344,12 @@
 
   const none = (c) => c === -1 || c === undefined || c === null;
   const optText = (opts, i) => '(' + (LETTERS[i] || String(i + 1)) + ') ' + opts[i];
-  /* 「你的答案」那一行的字 */
+  /* 選擇題類:題目查不到時 c 還是選項,寫字母;其他的 c 不是選項(不規則動詞是對錯) */
+  const CHOICE = { p5: 1, p6: 1, p7: 1, l1: 1, l2: 1, l3: 1, l4: 1, g: 1, pn: 1, r: 1, ph: 1 };
+  /* 「你的答案」那一行的字;沒有可寫的回 null */
   function ansOf(rec, info) {
     const c = rec.c;
+    if (!info && !own(CHOICE, rec.m)) return typeof rec.x === 'string' && rec.x ? rec.x : null;
     if (!info) return none(c) ? '未作答' : Number.isInteger(c) && LETTERS[c] ? LETTERS[c] : String(c);
     if (info.score !== undefined) return info.score + (info.n !== undefined ? ' / ' + info.n : '');
     if (info.typed !== undefined) return info.typed || '未作答';
@@ -369,7 +373,10 @@
     const stem = stemText !== undefined ? stemText : info && info.typed === undefined ? String(info.stem) : null;
     if (stem !== null) main.append(h('p', { class: 'hist-stem' }, stem));
     const label = info && info.pickedLabel ? info.pickedLabel : '你的答案：';
-    main.append(h('p', { class: 'hist-ans' }, h('span', { class: 'hist-ans-k' }, label), ansOf(rec, info)));
+    const ans = ansOf(rec, info);
+    const verdict = h('span', { class: 'hist-verdict ' + (rec.ok ? 'ok' : 'bad') }, rec.ok ? '✓' : '✗');
+    main.append(h('p', { class: 'hist-ans' }, ans === null ? verdict : [h('span', { class: 'hist-ans-k' }, label), verdict, ' ' + ans],
+      info && info.short ? h('span', { class: 'hist-ans-n' }, '　' + info.short) : null));
     const key = keyOf(rec, info);
     if (key !== null) main.append(h('p', { class: 'hist-ans is-key' }, h('span', { class: 'hist-ans-k' }, '正解：'), key));
     return main;
@@ -479,12 +486,12 @@
     }
     if (info.explanation) {
       const ex = h('div', { class: 'explain' }, h('div', null, info.explanation));
-      if (window.REPORT && REPORTABLE[rec.m]) REPORT.attach(ex, { m: rec.m, id: rec.id, audio: /^l\d$/.test(rec.m) });
+      if (window.REPORT && own(REPORTABLE, rec.m)) REPORT.attach(ex, { m: rec.m, id: rec.id, audio: /^l\d$/.test(rec.m) });
       box.append(ex);
     }
     if (info.zh) box.append(h('div', { class: 'transcript-box' }, h('b', null, '逐字稿'), h('div', { class: 'tr-zh' }, info.zh)));
     if (info.link) box.append(h('div', { class: 'drill-nav-btns' }, h('a', { class: 'btn', href: info.link }, '回到出處')));
-    if (REPORTABLE[rec.m] && !dbSid(rec)) box.append(corrSlot(rec, '這題有更正紀錄'));
+    if (own(REPORTABLE, rec.m) && !dbSid(rec)) box.append(corrSlot(rec, '這題有更正紀錄'));
     return box;
   }
 

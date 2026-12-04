@@ -37,7 +37,7 @@ T['點進聽寫:每題直接列你的答案,答錯的多一行正解;沒作答�
   const H = await historyEnv(HIST);
   await H.enter(2);
   const ans = textsOf(H.root, 'hist-ans');
-  const want = ['你的答案：Send me the file.', '你的答案：The bus <b>late</b>', '正解：The bus is late.', '你的答案：未作答', '正解：Good morning.'];
+  const want = ['你的答案：✓ Send me the file.　4 / 4 字', '你的答案：✗ The bus <b>late</b>　2 / 4 字', '正解：The bus is late.', '你的答案：✗ 未作答　0 / 2 字', '正解：Good morning.'];
   const h1 = H.root.find((n) => n.tagName === 'H1')[0].textContent;
   return { ok: J(ans) === J(want) && h1 === '聽寫　3 題' && H.ctx.location.search.indexOf('?g=') === 0 && !H.root.find((n) => n._html).length, detail: J({ ans, h1, s: H.ctx.location.search }) };
 };
@@ -50,7 +50,7 @@ T['點進 Part 5:選擇題的答案寫選項字,答錯的寫正解;點一題展�
   const key = H.sessions().length ? null : H.ctx.location.search.slice(3);
   await H.back();
   const focused = H.dom.Node.focused && H.dom.Node.focused.getAttribute('data-g');
-  const ok = /^你的答案：\(B\) /.test(ans[0]) && /^你的答案：\(A\) /.test(ans[1]) && /^正解：\(C\) /.test(ans[2]) && opts === 4 && H.sessions().length === 3 && focused === decodeURIComponent(key) && H.ctx.location.search === '';
+  const ok = /^你的答案：✓ \(B\) /.test(ans[0]) && /^你的答案：✗ \(A\) /.test(ans[1]) && /^正解：\(C\) /.test(ans[2]) && opts === 4 && H.sessions().length === 3 && focused === decodeURIComponent(key) && H.ctx.location.search === '';
   return { ok, detail: J({ ans, opts, focused, key }) };
 };
 T['帶 ?g= 開頁:那一次還在就直接開;不在、格式不對就回清單並把參數拿掉;返回連結回清單'] = async () => {
@@ -111,6 +111,22 @@ T['壞資料不讓頁面壞掉:不是物件、缺 t、缺 m、不認得的 m 都
   const out = [];
   for (let i = 0; i < names.length; i++) { await H.openAt(i, 0); out.push(H.rows().length); }
   return { ok: names.indexOf('zz　1 題') > -1 && out.every((n) => n >= 1), detail: J({ names, out }) };
+};
+T['每題的你的答案帶對錯標示(✓ 綠、✗ 紅,不只靠左邊的紅線);單字考題寫成績;題目查不到時只有選擇題寫字母,其他寫打的字或不寫'] = async () => {
+  const hist = [{ m: 'tq', id: 'art-1a', c: 8, n: 10, ok: false, t: BASE + 40 * MIN },
+    { m: 'iv', id: 'iv-999', c: 1, ok: true, t: BASE + 80 * MIN, x: 'went / gone' }, { m: 'iv', id: 'iv-998', c: 0, ok: false, t: BASE + 81 * MIN },
+    { m: 'p5', id: 'p5-zz-999', c: 1, ok: false, t: BASE + 120 * MIN }, { m: 'zz', id: 'z', c: 2, ok: false, t: BASE + 160 * MIN }];
+  const H = await historyEnv(HIST.concat(hist));
+  const names = textsOf(H.root, 'hist-sess-name');
+  const at = async (name) => { if (!H.sessions().length) await H.back(); await H.enter(names.indexOf(name)); return { ans: textsOf(H.root, 'hist-ans'), v: H.root.find(cls('hist-verdict')).map((n) => n.className) }; };
+  const ed = await at('聽寫　3 題');
+  const tq = await at('單字考題');
+  const iv = await at('不規則動詞　2 題');
+  const p5 = await at('Part 5　1 題');
+  const zz = await at('zz　1 題');
+  const ok = J(ed.v) === J(['hist-verdict ok', 'hist-verdict bad', 'hist-verdict bad']) && J(tq.ans) === J(['成績：✗ 8 / 10'])
+    && J(iv.ans) === J(['你的答案：✓ went / gone', '✗']) && J(p5.ans) === J(['你的答案：✗ B']) && J(zz.ans) === J(['✗']);
+  return { ok, detail: J({ ed, tq, iv, p5, zz, names }) };
 };
 T['程式:不用 innerHTML 塞紀錄的字、沒有 console.log;每個檔 ≤800 行'] = () => {
   const bad = [];

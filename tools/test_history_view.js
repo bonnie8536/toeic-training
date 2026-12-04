@@ -160,6 +160,16 @@ T['點開一題只補摘要沒有的東西:題目、打的字、成績不再出�
   const ok = J(out) === J({ p5: [1, 4, 0], ed: [1, 1, false], tq: [1, 1], toast: [1, 4], solo: [[0, 0, 1], [0, 0, 1]] });
   return { ok, detail: J(out) };
 };
+T['在第二層重新整理:保留從清單點進來的記號(回學習記錄還是退一頁,不會多一個清單);清單頁不關掉瀏覽器自己的捲動復原'] = async () => {
+  const H0 = await historyEnv(HIST);
+  const listScroll = H0.ctx.history.scrollRestoration;
+  await H0.enter(0);
+  const st = H0.ctx.history.state;
+  const H = await historyEnv(HIST, { search: H0.ctx.location.search, state: st });
+  const kept = H.ctx.history.state;
+  const ok = listScroll !== 'manual' && H0.ctx.history.scrollRestoration === 'manual' && !!kept && kept.fromList === 1 && kept.hg === st.hg;
+  return { ok, detail: J({ listScroll, st, kept }) };
+};
 T['程式:不用 innerHTML 塞紀錄的字、沒有 console.log;每個檔 ≤800 行'] = () => {
   const bad = [];
   ['js/history.js', 'js/history-core.js'].forEach((f) => {

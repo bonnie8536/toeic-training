@@ -1,5 +1,6 @@
 /* 學習記錄頁(js/history-core.js + js/history.js)的假環境:真題庫 + 假 DOM + 假 store + 假的瀏覽歷史,tools/test_report.js 與 tools/test_corrections.js 共用。
-   record 是 hist 的紀錄 [{ m, id, c, ok, t }];opts.fetch 是假的 fetch(沒給就不給 fetch);opts.store 是其他要放的鍵;opts.search 是網址的 ?…。
+   record 是 hist 的紀錄 [{ m, id, c, ok, t }];opts.fetch 是假的 fetch(沒給就不給 fetch);opts.store 是其他要放的鍵;opts.search 是網址的 ?…;
+   opts.state 是開頁時這一頁的 history.state(重新整理時瀏覽器會留著);opts.bankDb 是假的 BANK_DB(課程題)。
    回傳 { root, sessions(), enter(i), back(), rows(), open(i), openAt(s, i), ctx }:
      sessions() 清單上的每一次(新的在前);enter(i) 點進第 i 次;back() 按瀏覽器的上一頁;
      rows() 現在這一次裡的每一題;open(i) 展開第 i 題,回那題的 body(不能展開的題回那一列);openAt(s, i) 回清單、點進第 s 次、展開第 i 題。 */
@@ -14,9 +15,9 @@ const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const H_SRC = (read('js/common.js').match(/function h\(tag[\s\S]*?\n}\r?\n/) || [''])[0];
 
 /* 假的瀏覽歷史:pushState 疊一層、back 退一層並發 popstate */
-function fakeHistory(ctx) {
+function fakeHistory(ctx, state) {
   const pops = [];
-  const stack = [{ state: null, search: ctx.location.search }];
+  const stack = [{ state: state === undefined ? null : state, search: ctx.location.search }];
   let at = 0;
   const setUrl = (url) => { const s = String(url || ''); const i = s.indexOf('?'); ctx.location.search = i > -1 ? s.slice(i) : ''; };
   ctx.addEventListener = (t, fn) => { if (t === 'popstate') pops.push(fn); };
@@ -42,7 +43,7 @@ async function historyEnv(records, opts) {
   const ctx = { console: { warn() {}, log() {}, error() {} }, document: dom.document, window: {}, setTimeout, clearTimeout, Promise, URLSearchParams,
     navigator: { onLine: true }, location: { pathname: '/history.html', search: o.search || '' }, Audio: function () { this.play = () => Promise.resolve(); this.pause = () => {}; } };
   ctx.window = ctx;
-  fakeHistory(ctx);
+  fakeHistory(ctx, o.state);
   vm.createContext(ctx);
   ['data/part5.js', 'data/part6.js', 'data/part7.js', 'data/listening.js', 'data/grammar.js', 'data/articles.js', 'data/phrases.js', 'data/phonics.js', 'data/verbs.js']
     .forEach((f) => { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { /* 缺一個檔就缺那個模組 */ } });

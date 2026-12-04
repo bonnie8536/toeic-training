@@ -189,12 +189,14 @@
   function replaceUrl(state, url) { if (HS) { try { HS.replaceState(state, '', url); } catch (e) { /* 換不了網址不影響畫面 */ } } }
   const scrollNow = () => (typeof window.scrollY === 'number' ? window.scrollY : 0);
   function scrollToY(y) { if (typeof window.scrollTo === 'function') { try { window.scrollTo(0, y); } catch (e) { /* 不能捲就算了 */ } } }
+  /* 捲動由這一頁自己管只限第二層那一筆(清單頁換到別頁再回來,照瀏覽器自己的捲動復原) */
+  function manualScroll() { if (HS) { try { HS.scrollRestoration = 'manual'; } catch (e) { /* 舊瀏覽器 */ } } }
   function focusEl(el) { if (el && typeof el.focus === 'function') { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } } }
 
   function enter(s) {
     const y = scrollNow();
     replaceUrl({ hl: 1, y, k: s.key }, 'history.html');
-    if (HS) { try { HS.pushState({ hg: s.key, fromList: 1 }, '', 'history.html?g=' + encodeURIComponent(s.key)); } catch (e) { /* 照樣進去 */ } }
+    if (HS) { try { HS.pushState({ hg: s.key, fromList: 1 }, '', 'history.html?g=' + encodeURIComponent(s.key)); manualScroll(); } catch (e) { /* 照樣進去 */ } }
     S.g = s.key;
     render();
     scrollToY(0);
@@ -219,11 +221,12 @@
   }
 
   function boot() {
-    if (HS) { try { HS.scrollRestoration = 'manual'; } catch (e) { /* 舊瀏覽器 */ } }
     const g = gParam();
     if (g) S.g = findSession(g) ? g : null;
     if (g !== null && !S.g) replaceUrl(null, 'history.html');
-    if (S.g) replaceUrl({ hg: S.g }, 'history.html?g=' + encodeURIComponent(S.g));
+    /* 重新整理時瀏覽器留著原本的 state:fromList 要留(回學習記錄才會退一頁,不會多一個清單) */
+    const prev = HS && isPlain(HS.state) && HS.state.hg === S.g ? HS.state : {};
+    if (S.g) { replaceUrl(Object.assign({}, prev, { hg: S.g }), 'history.html?g=' + encodeURIComponent(S.g)); manualScroll(); }
     render();
     if (typeof window.addEventListener === 'function') window.addEventListener('popstate', onPop);
     preloadCache();

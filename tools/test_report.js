@@ -320,16 +320,16 @@ T['學習記錄:展開的詳解有按鈕,題號是各模組自己的 id(P5、P6 
   const now = Date.now();
   const recs = list.map(([m, id], i) => ({ m, id, c: 0, ok: false, t: now - (list.length - i) * 1000 }));
   const H = await historyEnv(recs, { report: true });
-  const labels = [];
-  // 畫面新的在前:第 0 列是最後一筆(pn)
+  const labels = [], nSess = H.sessions().length;
+  // 清單新的在前:第 0 次是最後一筆(pn);每一筆種類不同,各自一次,點進去展開那一題
   for (let i = 0; i < recs.length; i++) {
-    const body = await H.open(i);
+    const body = await H.openAt(i, 0);
     const b = body.byClass('report-btn')[0];
     labels.push(b ? b.attrs['aria-label'] : null);
   }
   const want = list.slice(0, 8).reverse().map((x) => x[1]);
   const got = labels.slice(1).map((l) => (l ? l.split(' ').pop() : null));
-  return { ok: H.rows().length === 9 && labels[0] === null && J(got) === J(want), detail: J(labels) };
+  return { ok: nSess === 9 && H.rows().length === 1 && labels[0] === null && J(got) === J(want), detail: J(labels) };
 };
 
 K.run(T);

@@ -1439,6 +1439,29 @@ table.cat-table td.num { white-space: nowrap; }
 .hist-row-body { padding: 6px 14px 14px; border-top: 1px dashed var(--line); }
 .hist-row-body .q-text { margin-top: 10px; }
 .hist-tag { font-size: 12.5px; color: var(--ink-light); margin: 8px 0 2px; }
+/* 清單:一列是一次練習(沿用 .me-list / .me-row),答錯的那一列左邊一條紅線(同 .hist-row.wrong) */
+.hist-list { margin-bottom: 8px; }
+.hist-list li.wrong .me-row { box-shadow: inset 4px 0 0 var(--bad); }
+.hist-sess { gap: 10px; }
+.hist-sess .hist-time { font-size: 14px; }
+.hist-sess-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-sess .me-row-val { flex: none; padding-left: 0; white-space: nowrap; overflow-wrap: normal; }
+/* 點進去:返回、標題、時間與對幾題,下面每一題的摘要直接列出 */
+.hist-back { margin: 22px 0 0; }
+.hist-sess-head { margin-top: 10px; }
+.hist-sess-head h1:focus { outline: none; }
+.hist-sess-meta { margin: 0 0 14px; color: var(--ink-light); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.hist-stats.hist-mock { grid-template-columns: repeat(3, 1fr); }
+.hist-q .hist-row-head { align-items: flex-start; }
+.hist-q .hist-row-head:active { background: var(--bg-soft); }
+.hist-q .hist-row-head.is-static { cursor: default; }
+.hist-q .hist-row-head.is-static:hover { background: none; }
+.hist-q .hist-caret { margin-top: 3px; }
+.hist-q-main { flex: 1 1 0; min-width: 0; display: grid; gap: 4px; }
+.hist-q .hist-stem { order: 0; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; margin: 0; }
+.hist-ans { margin: 0; font-size: 13.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.hist-ans-k { color: var(--ink-light); }
+.hist-ans.is-key { color: var(--ok); }
 
 @media (max-width: 860px) {
   .mem-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }

@@ -273,9 +273,25 @@ async function main() {
 
   /* B1 學習記錄 */
   {
-    const p = await openPage({ page: 'history.html', rootId: 'history-root', scripts: DATA('part5', 'part6', 'part7', 'listening', 'phrases', 'grammar', 'phonics', 'verbs', 'articles').concat(['js/common.js', 'js/history.js']) });
-    const gone = (p.text.match(/題目已移除/g) || []).length;
-    check('B1 學習記錄:淘汰題的紀錄照列、寫「題目已移除」(7 個 Part 各一筆)、不能展開;其他照常、不丟錯', !p.errors.length && gone === 7 && p.text.includes('學習記錄'), '移除 ' + gone + ' 筆 ' + p.errors.join(' / '));
+    /* 清單上每個 Part 一次:一次一次點進去看,再按上一頁回清單 */
+    const pops = [], seen = { texts: [], sess: 0, openable: 0 };
+    const cls = (c) => (n) => String(n.className || '').split(' ').includes(c);
+    const p = await openPage({ page: 'history.html', rootId: 'history-root', scripts: DATA('part5', 'part6', 'part7', 'listening', 'phrases', 'grammar', 'phonics', 'verbs', 'articles').concat(['js/common.js', 'js/history-core.js', 'js/history.js']),
+      extra: () => ({ addEventListener: (t, f) => { if (t === 'popstate') pops.push(f); }, history: { replaceState() {}, pushState() {}, back() { pops.forEach((f) => f({ state: null })); } } }),
+      act: async (ctx, root) => {
+        seen.sess = root.find(cls('hist-sess')).length;
+        for (let i = 0; i < seen.sess; i++) {
+          await root.find(cls('hist-sess'))[i].click();
+          await settle();
+          seen.texts.push(root.textContent);
+          /* 淘汰題那一列不能展開:沒有可按的列頭 */
+          root.find(cls('hist-row')).filter((r) => /題目已移除/.test(r.textContent)).forEach((r) => { if (r.find((n) => n.getAttribute && n.getAttribute('role') === 'button').length) seen.openable++; });
+          ctx.history.back();
+          await settle();
+        }
+      } });
+    const gone = seen.texts.reduce((n, t) => n + (t.match(/題目已移除/g) || []).length, 0);
+    check('B1 學習記錄:淘汰題的紀錄照列、點進那一次寫「題目已移除」(7 個 Part 各一筆)、不能展開;其他照常、不丟錯', !p.errors.length && seen.sess === 7 && gone === 7 && !seen.openable && p.text.includes('學習記錄'), '次 ' + seen.sess + ',移除 ' + gone + ' 筆,可展開 ' + seen.openable + ' ' + p.errors.join(' / '));
   }
   /* B2 錯題本資料(js/wrongbook.js):每個 Part 的錯題、分組、一回、題組數、模擬考交卷收錯題 */
   {

@@ -1,31 +1,18 @@
-/* 學習記錄:每一次作答的流水帳(hist,雲端同步),按日期分組,
-   每筆可展開看題目、四個選項(標出正解與你選的)、解析。
+/* 學習記錄:兩層。
+   第一層是清單:按日期分組,每一列是「一次練習」(分法在 js/history-core.js),點進去是第二層。
+   第二層是那一次的每一題:題目、你的答案、答錯時的正解直接列出;點一題再展開四個選項(標出正解與你選的)、解析、重聽那些。
+   網址 history.html?g=<那一次的 key>(pushState);瀏覽器上一頁回清單、回到原本的捲動位置,焦點放回剛剛點的那一列。
+   清單另外接上程度檢測(placement_v1)、課程前測(tests_v1)、模擬考(mock_history、mock_wrong),都只讀。
    紀錄本身只存 {m,id,c,ok,t},題目內容在這裡依 id 從題庫查回來。
-   課程題(題目在雲端,js/bank-db.js):這台的快取有就照題庫題一樣顯示(開頁只讀快取、讀到再重畫);沒有的那一列寫「課程題」,
-   學生自己點開才取(自動展開的最新一筆不取);取不到寫原因,已下架寫「題目已移除」,兩種都不放題目更正紀錄。 */
+   課程題(題目在雲端,js/bank-db.js):這台的快取有就照題庫題一樣顯示(開頁只讀快取、讀到再重畫);沒有的那一題寫「課程題」,
+   學生自己點開那一題才取(點進某一次不取);取不到寫原因,已下架寫「題目已移除」,兩種都不放題目更正紀錄。 */
 (function () {
   const root = $('#history-root');
   const T = window.TOEIC || {};
   const LD = T.listening || {};
-
-  const MOD = {
-    p5: { label: 'Part 5', group: 'drill' },
-    p6: { label: 'Part 6', group: 'drill' },
-    p7: { label: 'Part 7', group: 'drill' },
-    l1: { label: '聽力 P1', group: 'listen' },
-    l2: { label: '聽力 P2', group: 'listen' },
-    l3: { label: '聽力 P3', group: 'listen' },
-    l4: { label: '聽力 P4', group: 'listen' },
-    g: { label: '文法', group: 'grammar' },
-    iv: { label: '不規則動詞', group: 'grammar' },
-    pn: { label: '自然發音', group: 'listen' },
-    r: { label: '文章題', group: 'read' },
-    tq: { label: '單字考題', group: 'read' },
-    ph: { label: '片語', group: 'vocab' },
-    vq: { label: '單字遊戲', group: 'vocab' },
-    ed: { label: '聽寫', group: 'listen' },
-  };
-  const GROUPS = [['all', '全部'], ['drill', '刷題'], ['listen', '聽力'], ['grammar', '文法'], ['read', '閱讀'], ['vocab', '單字片語']];
+  const HC = window.HISTORY_CORE;
+  const PAGE = 60;
+  const isPlain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 
   /* 題目更正紀錄(data/corrections.json):背景讀一次,讀不到(離線、檔案壞掉)就當沒有,不影響學習記錄。
      已淘汰的題與被更正過的題旁邊加連結到 corrections.html?q=題號(整組淘汰的題組編號也對得到) */
@@ -63,7 +50,7 @@
   /* 這一筆是課程題的話回組(或單題)的題號 */
   const DB_M = { p5: 1, p6: 1, p7: 1, l1: 1, l2: 1, l3: 1, l4: 1 };
   function dbSid(rec) {
-    if (!BD || !DB_M[rec.m]) return null;
+    if (!BD || !isPlain(rec) || !DB_M[rec.m]) return null;
     const sid = String(rec.id).split(':')[0];
     return BD.isDb(sid) ? sid : null;
   }
@@ -79,6 +66,7 @@
 
   /* 把一筆紀錄解析成 {stem, options, answer, explanation, extra} */
   function resolve(rec) {
+    if (!isPlain(rec)) return null;
     const m = rec.m;
     if (m === 'p5') {
       const q = byId(T.part5, rec.id);
@@ -145,7 +133,7 @@
       return p && { stem: p.quiz.q, options: p.quiz.options, answer: p.quiz.answer, explanation: p.quiz.explanation, tag: p.phrase + ' ' + p.zh };
     }
     if (m === 'vq') {
-      return { stem: rec.q || rec.id, options: rec.o || null, answer: rec.a, explanation: rec.x !== undefined ? null : null, picked: rec.x, tag: ({ toast: '記憶吐司', pairs: '翻牌配對', mcq: '單字選擇題', fall: '掉落消除' })[rec.g] || '單字遊戲',
+      return { stem: rec.q || rec.id, options: rec.o || null, answer: rec.a, explanation: null, picked: rec.x, tag: HC.VQ_G[rec.g] || '單字遊戲',
         pickedLabel: rec.g === 'fall' || rec.g === 'pairs' ? '結果：' : null };
     }
     if (m === 'ed') {
@@ -161,12 +149,8 @@
     const d = new Date(t);
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
-  function dayKey(t) {
-    const d = new Date(t);
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  }
   function dayLabel(key) {
-    const today = dayKey(Date.now()), yest = dayKey(Date.now() - 864e5);
+    const today = HC.dayKey(Date.now()), yest = HC.dayKey(Date.now() - 864e5);
     if (key === today) return '今天 ' + key;
     if (key === yest) return '昨天 ' + key;
     return key;
@@ -182,140 +166,255 @@
     if (window.UI && typeof UI.doodle === 'function') UI.doodle(root);
   }
 
-  let filter = 'all';
-  let wrongOnly = false;
-  let shown = 150;
-  render();
+  /* ---------- 狀態、網址 ---------- */
+  const S = { filter: 'all', wrongOnly: false, shown: PAGE, g: null, rowEls: new Map() };
+  const HS = window.history && typeof window.history.pushState === 'function' ? window.history : null;
+  const read = (k, fb) => { try { const v = store.get(k, fb); return v === null || v === undefined ? fb : v; } catch (e) { return fb; } };
+  function sessions() {
+    try {
+      return HC.all({ hist: read('hist', []), placement: read('placement_v1', null), tests: read('tests_v1', null), mock: read('mock_history', []), mockWrong: read('mock_wrong', null) });
+    } catch (e) { return []; }
+  }
+  const findSession = (key) => sessions().find(s => s.key === key) || null;
+  /* 網址的 g:沒有回 null;格式不對回空字串 */
+  function gParam() {
+    let v = null;
+    try { v = new URLSearchParams(location.search || '').get('g'); } catch (e) { v = null; }
+    if (v === null) return null;
+    return HC.keyOk(v) ? v : '';
+  }
+  function replaceUrl(state, url) { if (HS) { try { HS.replaceState(state, '', url); } catch (e) { /* 換不了網址不影響畫面 */ } } }
+  const scrollNow = () => (typeof window.scrollY === 'number' ? window.scrollY : 0);
+  function scrollToY(y) { if (typeof window.scrollTo === 'function') { try { window.scrollTo(0, y); } catch (e) { /* 不能捲就算了 */ } } }
+  function focusEl(el) { if (el && typeof el.focus === 'function') { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } } }
+
+  function enter(s) {
+    const y = scrollNow();
+    replaceUrl({ hl: 1, y, k: s.key }, 'history.html');
+    if (HS) { try { HS.pushState({ hg: s.key, fromList: 1 }, '', 'history.html?g=' + encodeURIComponent(s.key)); } catch (e) { /* 照樣進去 */ } }
+    S.g = s.key;
+    render();
+    scrollToY(0);
+  }
+  /* 回清單:從清單點進來的就退一頁(跟瀏覽器的上一頁一樣);直接帶網址進來的就換掉網址、從頭顯示清單 */
+  function toList() {
+    if (HS && isPlain(HS.state) && HS.state.fromList) { HS.back(); return; }
+    replaceUrl(null, 'history.html');
+    S.g = null;
+    render();
+    scrollToY(0);
+  }
+  function onPop(e) {
+    const g = gParam();
+    const st = e && isPlain(e.state) ? e.state : null;
+    S.g = g && findSession(g) ? g : null;
+    if (g !== null && !S.g) replaceUrl(null, 'history.html');
+    render();
+    if (S.g) { scrollToY(0); return; }
+    if (st && typeof st.y === 'number') scrollToY(st.y);
+    if (st && typeof st.k === 'string') focusEl(S.rowEls.get(st.k));
+  }
+
+  boot();
+  function boot() {
+    if (HS) { try { HS.scrollRestoration = 'manual'; } catch (e) { /* 舊瀏覽器 */ } }
+    const g = gParam();
+    if (g) S.g = findSession(g) ? g : null;
+    if (g !== null && !S.g) replaceUrl(null, 'history.html');
+    if (S.g) replaceUrl({ hg: S.g }, 'history.html?g=' + encodeURIComponent(S.g));
+    render();
+    if (typeof window.addEventListener === 'function') window.addEventListener('popstate', onPop);
+    preloadCache();
+  }
   /* 課程題:這台的快取有的接上再重畫一次(不向雲端取) */
-  (() => {
+  function preloadCache() {
+    if (!BD) return;
     const ids = [];
-    (store.get('hist', []) || []).forEach(r => { const s = r && dbSid(r); if (s && ids.indexOf(s) < 0) ids.push(s); });
+    sessions().forEach(s => s.recs.forEach(r => { const sid = dbSid(r); if (sid && ids.indexOf(sid) < 0) ids.push(sid); }));
     if (ids.length) BD.prepare(ids, { cacheOnly: true }).then(() => { const n = DBQ.size; keepDb(ids); if (DBQ.size > n) render(); }, () => {});
-  })();
+  }
 
   function render() {
     document.title = '學習記錄 - 衝衝英文';
-    root.innerHTML = '';
-    const all = store.get('hist', []).slice().reverse();   // 新的在前
+    root.replaceChildren();
+    const s = S.g ? findSession(S.g) : null;
+    if (s) renderSession(s); else { S.g = null; renderList(); }
+  }
+
+  /* ---------- 第一層:清單 ---------- */
+  function statsBox() {
+    const hist = read('hist', []);
+    const all = (Array.isArray(hist) ? hist : []).filter(r => isPlain(r) && typeof r.t === 'number');
+    const now = Date.now();
+    const sum = (list) => ({ n: list.length, ok: list.filter(r => r.ok).length });
+    const today = sum(all.filter(r => HC.dayKey(r.t) === HC.dayKey(now)));
+    const week = sum(all.filter(r => now - r.t < 7 * 864e5));
+    const pct = s => s.n ? Math.round(s.ok / s.n * 100) + '%' : '—';
+    return h('div', { class: 'hist-stats' },
+      h('div', { class: 'stat' }, h('b', null, String(today.n)), h('span', null, '今天作答')),
+      h('div', { class: 'stat' }, h('b', null, pct(today)), h('span', null, '今天正確率')),
+      h('div', { class: 'stat' }, h('b', null, String(week.n)), h('span', null, '近 7 天作答')),
+      h('div', { class: 'stat' }, h('b', null, pct(week)), h('span', null, '近 7 天正確率')));
+  }
+  function tabsBox() {
+    const tabs = h('div', { class: 'hist-tabs' });
+    HC.GROUPS.forEach(([k, label]) => {
+      tabs.append(h('button', {
+        class: 'hist-tab' + (S.filter === k ? ' on' : ''), type: 'button',
+        onclick: () => { S.filter = k; S.shown = PAGE; render(); },
+      }, label));
+    });
+    tabs.append(h('button', {
+      class: 'hist-tab wrong-only' + (S.wrongOnly ? ' on' : ''), type: 'button',
+      'aria-pressed': S.wrongOnly ? 'true' : 'false',
+      onclick: () => { S.wrongOnly = !S.wrongOnly; S.shown = PAGE; render(); },
+    }, '只看錯的'));
+    return tabs;
+  }
+  function renderList() {
+    S.rowEls = new Map();
     root.append(h('div', { class: 'page-head' },
       h('canvas', { class: 'hub-art', 'data-doodle': 'history', 'data-size': '40', 'aria-hidden': 'true' }),
       h('h1', null, '學習記錄')));
     paintIcons();
-
+    const all = sessions();
     if (!all.length) {
       root.append(emptyState({ pose: 'gaze', text: '還沒有作答紀錄', action: { label: '去刷題', href: 'practice.html' } }));
       return;
     }
-
-    /* 今日與近 7 天摘要 */
-    const now = Date.now();
-    const sum = (list) => ({ n: list.length, ok: list.filter(r => r.ok).length });
-    const today = sum(all.filter(r => dayKey(r.t) === dayKey(now)));
-    const week = sum(all.filter(r => now - r.t < 7 * 864e5));
-    const pct = s => s.n ? Math.round(s.ok / s.n * 100) + '%' : '—';
-    root.append(h('div', { class: 'hist-stats' },
-      h('div', { class: 'stat' }, h('b', null, String(today.n)), h('span', null, '今天作答')),
-      h('div', { class: 'stat' }, h('b', null, pct(today)), h('span', null, '今天正確率')),
-      h('div', { class: 'stat' }, h('b', null, String(week.n)), h('span', null, '近 7 天作答')),
-      h('div', { class: 'stat' }, h('b', null, pct(week)), h('span', null, '近 7 天正確率'))));
-
-    /* 篩選 */
-    const tabs = h('div', { class: 'hist-tabs' });
-    GROUPS.forEach(([k, label]) => {
-      tabs.append(h('button', {
-        class: 'hist-tab' + (filter === k ? ' on' : ''), type: 'button',
-        onclick: () => { filter = k; shown = 150; render(); },
-      }, label));
-    });
-    tabs.append(h('button', {
-      class: 'hist-tab wrong-only' + (wrongOnly ? ' on' : ''), type: 'button',
-      'aria-pressed': wrongOnly ? 'true' : 'false',
-      onclick: () => { wrongOnly = !wrongOnly; shown = 150; render(); },
-    }, '只看錯的'));
-    root.append(tabs);
-
-    const list = all.filter(r => (filter === 'all' || (MOD[r.m] || {}).group === filter) && (!wrongOnly || !r.ok));
+    root.append(statsBox(), tabsBox());
+    const list = all.filter(s => (S.filter === 'all' || s.group === S.filter) && (!S.wrongOnly || s.wrong));
     if (!list.length) {
-      root.append(emptyState(wrongOnly
+      root.append(emptyState(S.wrongOnly
         ? { pose: 'sleep', text: '沒有答錯的紀錄' }
         : { pose: 'gaze', text: '還沒有紀錄', action: { label: '去刷題', href: 'practice.html' } }));
       return;
     }
-
     /* 按日分組 */
-    let curDay = null, dayBox = null, idx = 0;
-    list.slice(0, shown).forEach(rec => {
-      const dk = dayKey(rec.t);
+    let curDay = null, ul = null;
+    list.slice(0, S.shown).forEach(s => {
+      const dk = HC.dayKey(s.t);
       if (dk !== curDay) {
         curDay = dk;
-        dayBox = h('div', { class: 'hist-day' }, h('div', { class: 'hist-day-head' }, dayLabel(dk)));
-        root.append(dayBox);
+        ul = h('ul', { class: 'me-list hist-list' });
+        root.append(h('div', { class: 'hist-day' }, h('div', { class: 'hist-day-head' }, dayLabel(dk)), ul));
       }
-      dayBox.append(row(rec, idx === 0));
-      idx++;
+      ul.append(sessionRow(s));
     });
-    if (list.length > shown) {
+    if (list.length > S.shown) {
       root.append(h('div', { class: 'drill-nav-btns' },
-        h('button', { class: 'btn', onclick: () => { shown += 150; render(); } }, '載入更早的紀錄 · 還有 ' + (list.length - shown) + ' 筆')));
+        h('button', { class: 'btn', type: 'button', onclick: () => { S.shown += PAGE; render(); } }, '載入更早的紀錄 · 還有 ' + (list.length - S.shown) + ' 次')));
     }
     root.append(h('div', { style: 'height:30px' }));
   }
+  function sessionRow(s) {
+    const a = h('a', {
+      class: 'me-row hist-sess', href: 'history.html?g=' + encodeURIComponent(s.key), 'data-g': s.key,
+      onclick: (e) => {
+        if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (e.button !== undefined && e.button !== 0))) return;
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        enter(s);
+      },
+    }, h('span', { class: 'hist-time' }, fmtTime(s.t)), h('span', { class: 'hist-sess-name' }, s.title), h('span', { class: 'me-row-val' }, s.val));
+    S.rowEls.set(s.key, a);
+    return h('li', s.wrong ? { class: 'wrong' } : null, a);
+  }
 
-  function row(rec, openNow) {
-    const mod = MOD[rec.m] || { label: rec.m };
-    const info = resolve(rec);
-    const sid = info ? null : dbSid(rec);
-    if (sid && !BD.gone(sid)) return dbRow(rec, mod, sid);
-    const stem = info ? info.stem : '題目已移除';
-    const isScore = info && info.score !== undefined;
-    const pickedText = !info ? '' : info.short !== undefined ? info.short : isScore ? info.score + ' / ' + info.n
-      : info.options ? (rec.c === -1 || rec.c === undefined ? '未作答' : (rec.c >= 0 && info.options[rec.c] !== undefined ? LETTERS[rec.c] : String(info.picked || rec.c)))
-      : String(info.picked !== undefined ? info.picked : rec.c);
-    const head = h('div', { class: 'hist-row-head', style: info ? null : 'cursor:default' },
-      h('span', { class: 'hist-time' }, fmtTime(rec.t)),
-      h('span', { class: 'badge cat', style: 'flex:none' }, mod.label),
-      h('span', { class: 'hist-stem' }, String(stem).length > 90 ? String(stem).slice(0, 90) + '…' : stem),
-      h('span', { class: 'hist-verdict ' + (rec.ok ? 'ok' : 'bad') }, (rec.ok ? '✓ ' : '✗ ') + pickedText),
-      info ? h('span', { class: 'hist-caret', 'aria-hidden': 'true' }, '▾') : null);
-    const body = h('div', { class: 'hist-row-body', style: 'display:none' });
-    const wrap = h('div', { class: 'hist-row' + (rec.ok ? '' : ' wrong') }, head, body);
-    if (!info && !sid) wrap.append(corrSlot(rec, '題目更正紀錄'));
-    if (info) {
-      /* 用 role/tabindex 讓它跟一般的可展開列一樣能用鍵盤操作 */
-      head.setAttribute('role', 'button');
-      head.setAttribute('tabindex', '0');
-      const toggle = () => {
-        const open = body.style.display === 'none';
-        if (open && !body.childNodes.length) body.append(detail(rec, info));
-        body.style.display = open ? '' : 'none';
-        wrap.classList.toggle('open', open);
-        head.setAttribute('aria-expanded', open ? 'true' : 'false');
-      };
-      head.setAttribute('aria-expanded', 'false');
-      head.addEventListener('click', toggle);
-      head.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-      });
-      if (openNow) toggle();   // 最新一筆先打開,不然看不出每列還能展開
+  /* ---------- 第二層:那一次的每一題 ---------- */
+  function renderSession(s) {
+    const head = h('h1', { tabindex: '-1' }, s.title);
+    const back = h('a', { class: 'unit-back', href: 'history.html', onclick: (e) => { if (e && typeof e.preventDefault === 'function') e.preventDefault(); toList(); } }, '← 回學習記錄');
+    root.append(h('div', { class: 'hist-back' }, back), h('div', { class: 'page-head hist-sess-head' }, head),
+      h('p', { class: 'hist-sess-meta' }, HC.dayKey(s.t) + ' ' + fmtTime(s.t) + '　' + (s.mock ? '對 ' + s.ok + ' 題' : s.val)));
+    if (s.mock) {
+      const m = s.mock;
+      root.append(h('div', { class: 'hist-stats hist-mock' },
+        h('div', { class: 'stat' }, h('b', null, String(m.lScore)), h('span', null, '聽力 ' + m.lRaw + ' / ' + m.lTotal)),
+        h('div', { class: 'stat' }, h('b', null, String(m.rScore)), h('span', null, '閱讀 ' + m.rRaw + ' / ' + m.rTotal)),
+        h('div', { class: 'stat' }, h('b', null, String(m.lScore + m.rScore)), h('span', null, '參考總分'))));
+      if (s.recs.length) root.append(h('div', { class: 'hist-day-head' }, '答錯的題'));
     }
+    const box = h('div', { class: 'hist-qs' });
+    s.recs.forEach(rec => box.append(qRow(rec)));
+    root.append(box, h('div', { style: 'height:30px' }));
+    focusEl(head);
+  }
+
+  const none = (c) => c === -1 || c === undefined || c === null;
+  const optText = (opts, i) => '(' + (LETTERS[i] || String(i + 1)) + ') ' + opts[i];
+  /* 「你的答案」那一行的字 */
+  function ansOf(rec, info) {
+    const c = rec.c;
+    if (!info) return none(c) ? '未作答' : Number.isInteger(c) && LETTERS[c] ? LETTERS[c] : String(c);
+    if (info.score !== undefined) return info.score + (info.n !== undefined ? ' / ' + info.n : '');
+    if (info.typed !== undefined) return info.typed || '未作答';
+    if (info.options) {
+      if (none(c)) return '未作答';
+      return Number.isInteger(c) && info.options[c] !== undefined ? optText(info.options, c) : String(info.picked !== undefined ? info.picked : c);
+    }
+    if (info.picked !== undefined && info.picked !== null && info.picked !== '') return String(info.picked);
+    return none(c) ? '未作答' : String(c);
+  }
+  /* 答錯時「正解」那一行的字;沒有正解可寫(單字考題、遊戲的結果、找不到題目)回 null */
+  function keyOf(rec, info) {
+    if (!info || rec.ok || info.score !== undefined || info.pickedLabel) return null;
+    if (info.typed !== undefined) return String(info.stem);
+    if (info.options) return Number.isInteger(info.answer) && info.options[info.answer] !== undefined ? optText(info.options, info.answer) : null;
+    return info.answer !== undefined && info.answer !== null ? String(info.answer) : null;
+  }
+  /* 一題的摘要:題目(聽寫不放,原句就是正解)、你的答案、答錯時的正解。stemText 給了就用它(題目已移除、課程題) */
+  function summary(rec, info, stemText) {
+    const main = h('div', { class: 'hist-q-main' });
+    const stem = stemText !== undefined ? stemText : info && info.typed === undefined ? String(info.stem) : null;
+    if (stem !== null) main.append(h('p', { class: 'hist-stem' }, stem));
+    const label = info && info.pickedLabel ? info.pickedLabel : '你的答案：';
+    main.append(h('p', { class: 'hist-ans' }, h('span', { class: 'hist-ans-k' }, label), ansOf(rec, info)));
+    const key = keyOf(rec, info);
+    if (key !== null) main.append(h('p', { class: 'hist-ans is-key' }, h('span', { class: 'hist-ans-k' }, '正解：'), key));
+    return main;
+  }
+  /* 可展開的一題:整個摘要是按鈕;onOpen 回要放進 body 的東西(或自己放),onClose 收合時呼叫 */
+  function expandable(wrap, main, onOpen, onClose) {
+    const head = h('div', { class: 'hist-row-head', role: 'button', tabindex: '0', 'aria-expanded': 'false' },
+      main, h('span', { class: 'hist-caret', 'aria-hidden': 'true' }, '▾'));
+    const body = h('div', { class: 'hist-row-body', style: 'display:none' });
+    wrap.append(head, body);
+    const toggle = () => {
+      const open = body.style.display === 'none';
+      if (!open && onClose) onClose(body);
+      if (open && !body.childNodes.length) { const x = onOpen(body); if (x) body.append(x); }
+      body.style.display = open ? '' : 'none';
+      wrap.classList.toggle('open', open);
+      head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    head.addEventListener('click', toggle);
+    head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    return head;
+  }
+  function qRow(rec) {
+    const r = isPlain(rec) ? rec : { c: undefined, ok: false };
+    const info = resolve(r);
+    const sid = info ? null : dbSid(r);
+    if (sid && !BD.gone(sid)) return dbRow(r, sid);
+    const wrap = h('div', { class: 'hist-row hist-q' + (r.ok ? '' : ' wrong') });
+    if (!info) {
+      wrap.append(h('div', { class: 'hist-row-head is-static' }, summary(r, null, '題目已移除')));
+      if (isPlain(rec)) wrap.append(corrSlot(r, '題目更正紀錄'));
+      return wrap;
+    }
+    expandable(wrap, summary(r, info), () => detail(r, info));
     return wrap;
   }
 
-  /* 課程題、這台沒有快取:列上寫「課程題」;點開才取這一題(題組整組),取到了換成一般的內容 */
+  /* 課程題、這台沒有快取:摘要寫「課程題」;點開才取這一題(題組整組),取到了換成一般的內容 */
   /* 取不到的那一句;retry 是會自己好的(斷線、暫停、逾時、回應不對),後面放「再試一次」。收合再展開會重取 */
   const DB_FAIL = { day_limit: '今天的課程題已到上限，明天再看', hour_limit: '這一小時的課程題已到上限，一小時後再看',
     login: '登入已失效，重新整理後再登入', reload: '連不上網路，重新整理後再看', account: '這個帳號已經在別的分頁登出，重新整理這一頁' };
   const DB_RETRY = { offline: '這一題要連線才看得到', other: '課程題暫時取不到，稍後再看' };
-  function dbRow(rec, mod, sid) {
-    const picked = rec.c === -1 || rec.c === undefined ? '未作答' : Number.isInteger(rec.c) && rec.c >= 0 ? LETTERS[rec.c] : String(rec.c);
-    const stem = h('span', { class: 'hist-stem' }, '課程題');
-    const head = h('div', { class: 'hist-row-head', role: 'button', tabindex: '0', 'aria-expanded': 'false' },
-      h('span', { class: 'hist-time' }, fmtTime(rec.t)), h('span', { class: 'badge cat', style: 'flex:none' }, mod.label), stem,
-      h('span', { class: 'hist-verdict ' + (rec.ok ? 'ok' : 'bad') }, (rec.ok ? '✓ ' : '✗ ') + picked),
-      h('span', { class: 'hist-caret', 'aria-hidden': 'true' }, '▾'));
-    const body = h('div', { class: 'hist-row-body', style: 'display:none' });
-    const wrap = h('div', { class: 'hist-row' + (rec.ok ? '' : ' wrong') }, head, body);
-    let busy = false, failed = false;
+  function dbRow(rec, sid) {
+    const wrap = h('div', { class: 'hist-row hist-q' + (rec.ok ? '' : ' wrong') });
+    let main = summary(rec, null, '課程題');
+    let busy = false, failed = false, body = null;
     const load = () => {
       if (busy) return;
       busy = true;
@@ -325,7 +424,7 @@
         busy = false;
         keepDb([sid]);
         const info = resolve(rec);
-        if (info) { stem.textContent = String(info.stem).length > 90 ? String(info.stem).slice(0, 90) + '…' : info.stem; body.replaceChildren(detail(rec, info)); return; }
+        if (info) { const next = summary(rec, info); main.replaceWith(next); main = next; body.replaceChildren(detail(rec, info)); return; }
         if (BD.gone(sid)) { body.replaceChildren(h('p', { class: 'result-note' }, '題目已移除')); return; }
         const code = r && r.error;
         const fixed = DB_FAIL[code];
@@ -334,16 +433,7 @@
           fixed ? null : h('button', { class: 'btn-text hist-retry', type: 'button', onclick: load }, '再試一次')));
       }, () => { busy = false; });
     };
-    const toggle = () => {
-      const open = body.style.display === 'none';
-      if (!open && failed && !busy) { failed = false; body.replaceChildren(); }   // 上次沒取到:收合時清掉,下次展開再取
-      if (open && !body.childNodes.length) load();
-      body.style.display = open ? '' : 'none';
-      wrap.classList.toggle('open', open);
-      head.setAttribute('aria-expanded', open ? 'true' : 'false');
-    };
-    head.addEventListener('click', toggle);
-    head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    expandable(wrap, main, (b) => { body = b; load(); }, (b) => { if (failed && !busy) { failed = false; b.replaceChildren(); } });   // 上次沒取到:收合時清掉,下次展開再取
     return wrap;
   }
 

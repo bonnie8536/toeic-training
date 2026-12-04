@@ -49,6 +49,15 @@ const calls = (c, u) => c.bank.callsOf(u.id);
 /* 每一頁載入前照 sessionStorage 決定要不要斷線(換頁之後還是斷線) */
 const OFF = "window.__cloudOff = sessionStorage.getItem('__off') === '1';";
 const texts = (p, sel) => p.eval('[...document.querySelectorAll(' + J(sel) + ')].map((e) => e.textContent.trim())');
+/* 學習記錄:清單上第 i 次點進去(每一題列在 .hist-qs);瀏覽器上一頁回清單 */
+async function enterSess(p, i) {
+  await p.eval("document.querySelectorAll('.hist-sess')[" + i + '].click(); true');
+  await p.wait("!!document.querySelector('.hist-qs .hist-row')", '點進第 ' + i + ' 次');
+}
+async function backList(p) {
+  await p.eval('history.back(); true');
+  await p.wait("!!document.querySelector('.hist-sess') && !document.querySelector('.hist-qs')", '回清單');
+}
 
 const T = {};
 T['錯題本清單:課程題照題庫題一樣列在各組,這台沒有快取時寫「課程題」、不寫答案,不向雲端取;題數含課程題'] = async () => {
@@ -122,15 +131,17 @@ T['每日複習:待複習數含課程題;按開始先取這一輪的課程題,�
   noErrors(p, '每日複習');
   return t1;
 };
-T['學習記錄:課程題沒有快取時寫「課程題」,最新一筆不自動取;點開才取;斷線寫要連線、有再試一次;每天上限寫明天再看;不放題目更正紀錄'] = async () => {
+T['學習記錄:課程題沒有快取時寫「課程題」,點進那一次不取;點開那一題才取;斷線寫要連線、有再試一次;每天上限寫明天再看;不放題目更正紀錄'] = async () => {
   const c = cloud();
   const u = learner(c, 74);
   const p = await tab(u, { url: 'history.html', mobile: true });
-  await p.wait("document.querySelector('.hist-row')", '學習記錄');
+  await p.wait("document.querySelector('.hist-sess')", '學習記錄');
   await sleep(600);
-  const stems = await texts(p, '.hist-stem');
-  assert.deepStrictEqual(stems.slice(0, 2), ['課程題', '課程題'], J(stems));
-  assert.strictEqual(calls(c, u).length, 0, '自動展開不取題');
+  const stems = [];
+  for (const i of [0, 1]) { await enterSess(p, i); stems.push(...(await texts(p, '.hist-stem'))); await backList(p); }
+  assert.deepStrictEqual(stems, ['課程題', '課程題'], J(stems));
+  assert.strictEqual(calls(c, u).length, 0, '點進那一次不取題');
+  await enterSess(p, 0);
   await p.eval('window.__cloudOff = true; true');
   await p.click('.hist-row .hist-row-head');
   await p.wait("/要連線/.test((document.querySelector('.hist-row-body') || {}).textContent || '')", '斷線');
@@ -142,13 +153,15 @@ T['學習記錄:課程題沒有快取時寫「課程題」,最新一筆不自動
   assert.ok(/^測試題一/.test((await texts(p, '.hist-stem'))[0]), '列上換成題目');
   assert.ok(!(await p.eval("!!document.querySelector('.hist-row .hist-corr a')")), '不放更正紀錄');
   c.bank.mode = 'day_limit';
-  const rows = await p.eval("document.querySelectorAll('.hist-row').length");
-  await p.eval("document.querySelectorAll('.hist-row .hist-row-head')[1].click(); true");
-  await p.wait("/明天再看/.test((document.querySelectorAll('.hist-row-body')[1] || {}).textContent || '')", '每天上限');
+  await backList(p);
+  const rows = await p.eval("document.querySelectorAll('.hist-sess').length");
+  await enterSess(p, 1);
+  await p.eval("document.querySelectorAll('.hist-row .hist-row-head')[0].click(); true");
+  await p.wait("/明天再看/.test((document.querySelectorAll('.hist-row-body')[0] || {}).textContent || '')", '每天上限');
   await shot(p, '課程題_學習記錄_上限');
   c.bank.mode = 'ok';
   noErrors(p, '學習記錄');
-  return rows + ' 筆';
+  return rows + ' 次';
 };
 T['取不到的原因照實寫:暫停、回應不對寫暫時取不到(學習記錄留再試一次),只有斷線才寫要連線;每小時上限用學生的說法;失敗句會被朗讀;收合再展開會重取'] = async () => {
   const c = cloud();
@@ -166,8 +179,9 @@ T['取不到的原因照實寫:暫停、回應不對寫暫時取不到(學習記
   }
   const hs = {};
   const p = await tab(u2, { url: 'history.html', mobile: true });
-  await p.wait("document.querySelector('.hist-row')", '學習記錄');
+  await p.wait("document.querySelector('.hist-sess')", '學習記錄');
   await sleep(600);
+  await enterSess(p, 0);
   const body0 = "document.querySelectorAll('.hist-row-body')[0]";
   const head0 = "document.querySelectorAll('.hist-row .hist-row-head')[0]";
   for (const [mode, want, retry] of [['closed', '課程題暫時取不到，稍後再看', true], ['failed', '課程題暫時取不到，稍後再看', true], ['hour_limit', '這一小時的課程題已到上限，一小時後再看', false]]) {
@@ -196,9 +210,9 @@ T['學習記錄頁:IndexedDB 打不開、網頁進得了上一頁快取時,展�
   SV.htmlCache = true;
   try {
     const p = await tab(u, { url: 'history.html', mobile: true, init: "IDBFactory.prototype.open = function () { throw new Error('測試:打不開'); };" });
-    await p.wait("document.querySelector('.hist-row')", '學習記錄');
+    await p.wait("document.querySelector('.hist-sess')", '學習記錄');
     await sleep(600);
-    await p.eval("document.querySelectorAll('.hist-row .hist-row-head')[0].getAttribute('aria-expanded') === 'true' || document.querySelectorAll('.hist-row .hist-row-head')[0].click(); true");
+    await enterSess(p, 0);
     await p.eval("[...document.querySelectorAll('.hist-row .hist-row-head')].forEach((h) => { if (h.getAttribute('aria-expanded') !== 'true') h.click(); }); true");
     await p.wait("/測試題一/.test(document.body.textContent)", '展開課程題');
     await p.eval('window.__keep = true; true');

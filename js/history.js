@@ -215,7 +215,6 @@
     if (st && typeof st.k === 'string') focusEl(S.rowEls.get(st.k));
   }
 
-  boot();
   function boot() {
     if (HS) { try { HS.scrollRestoration = 'manual'; } catch (e) { /* 舊瀏覽器 */ } }
     const g = gParam();
@@ -486,4 +485,6 @@
     if (REPORTABLE[rec.m] && !dbSid(rec)) box.append(corrSlot(rec, '這題有更正紀錄'));
     return box;
   }
+
+  boot();   // 放最後:上面的常數(DB_FAIL 那些)都準備好了才畫
 })();

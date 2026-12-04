@@ -134,12 +134,12 @@
       return p && { stem: p.quiz.q, options: p.quiz.options, answer: p.quiz.answer, explanation: p.quiz.explanation, tag: p.phrase + ' ' + p.zh };
     }
     if (m === 'vq') {
-      return { stem: rec.q || rec.id, options: rec.o || null, answer: rec.a, explanation: null, picked: rec.x, tag: own(HC.VQ_G, rec.g) ? HC.VQ_G[rec.g] : '單字遊戲',
-        pickedLabel: rec.g === 'fall' || rec.g === 'pairs' ? '結果：' : null };
+      return { stem: rec.q || rec.id, options: rec.o || null, answer: rec.a, explanation: null, picked: rec.x,
+        pickedLabel: rec.g === 'fall' || rec.g === 'pairs' ? '結果：' : null, flat: rec.g === 'fall' || rec.g === 'pairs' };
     }
     if (m === 'ed') {
       /* 每日練習的句子聽寫:紀錄帶原句 q、打的字 x、對了幾個字 c、總字數 w。
-         展開後原句只出現一次,下面一行是打的字(不走共用的「你的答案 · 正解」那一行) */
+         摘要不放題目那一行(原句就是正解);展開只補重聽 */
       return { stem: rec.q || rec.id, typed: rec.x || '', audio: rec.id,
         short: rec.w ? rec.c + ' / ' + rec.w + ' 字' : undefined };
     }
@@ -410,6 +410,8 @@
       if (isPlain(rec)) wrap.append(corrSlot(r, '題目更正紀錄'));
       return wrap;
     }
+    /* 翻牌配對、掉落消除:摘要就是全部,不能點開 */
+    if (info.flat) { wrap.append(h('div', { class: 'hist-row-head is-static' }, summary(r, info))); return wrap; }
     expandable(wrap, summary(r, info), () => detail(r, info));
     return wrap;
   }
@@ -445,6 +447,7 @@
     return wrap;
   }
 
+  /* 展開的內容:只補摘要沒有的(選項、解析、重聽、照片、逐字稿、出處、更正紀錄);題目、你的答案、正解、成績都在摘要 */
   function detail(rec, info) {
     const box = h('div', null);
     if (info.tag) box.append(h('div', { class: 'hist-tag' }, info.tag));
@@ -464,11 +467,9 @@
         }, '▶ 重聽')));
     }
     if (info.score !== undefined) {
-      box.append(h('p', { class: 'result-note' }, '成績 ' + info.score + ' / ' + info.n),
-        info.link ? h('a', { class: 'btn', href: info.link }, '再做一次') : null);
+      if (info.link) box.append(h('div', { class: 'drill-nav-btns' }, h('a', { class: 'btn', href: info.link }, '再做一次')));
       return box;
     }
-    box.append(h('div', { class: 'q-text', style: 'white-space:pre-line' }, info.stem));
     if (info.options) {
       const opts = h('div', { class: 'opts' });
       info.options.forEach((opt, oi) => {
@@ -478,11 +479,6 @@
         opts.append(h('button', { class: cls, disabled: '' }, h('span', { class: 'letter' }, LETTERS[oi]), h('span', null, opt)));
       });
       box.append(opts);
-    } else if (info.typed !== undefined) {
-      box.append(h('p', { class: 'result-note' }, info.typed ? '你打的是 ' + info.typed : '這句沒有作答'));
-    } else if (info.picked !== undefined) {
-      box.append(h('p', { class: 'result-note' }, (info.pickedLabel || '你的答案：') + info.picked +
-        (rec.ok || info.answer === undefined || info.answer === null ? '' : ' · 正解：' + info.answer)));
     }
     if (info.explanation) {
       const ex = h('div', { class: 'explain' }, h('div', null, info.explanation));

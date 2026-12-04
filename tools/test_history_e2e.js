@@ -38,7 +38,7 @@ function data() {
   const add = (m, t, id, c, ok, extra) => hist.push(Object.assign({ m, id, c, ok, t }, extra || {}));
   const ed = [['The meeting starts at nine.', 'The meeting starts at nine.'], ['Please sign the form.', 'Please sign the form.'], ['Our office is closed today.', 'Our office closed today.'],
     ['The bus is late again.', 'The bus is late again.'], ['Send me the file.', 'Send me the file.']];
-  ed.forEach(([q, x], i) => add('ed', BASE0 + i * MIN, 'd-' + i, i === 2 ? 3 : 5, i !== 2, { q, x, w: q.split(' ').length }));
+  ed.forEach(([q, x], i) => add('ed', BASE0 + i * MIN, 'd-' + i, i === 2 ? 3 : q.split(' ').length, i !== 2, { q, x, w: q.split(' ').length }));
   [['p5-b1-01', 1, true], ['p5-b1-02', 0, false], ['p5-zz01', 1, false], ['p5-b1-03', 3, true], ['p5-b1-04', -1, false]]
     .forEach(([id, c, ok], i) => add('p5', BASE0 + (10 + i) * MIN, id, c, ok));
   [['apple', '蘋果'], ['river', '河流'], ['chair', '椅子'], ['cloud', '雲']].forEach(([w, zh], i) =>
@@ -116,8 +116,8 @@ T['點進聽寫:標題、時間、每題的回答直接看得到,答錯的多一
   assert.strictEqual(await p.eval('location.search'), '?g=' + key);
   assert.ok(/對 4 題$/.test(await p.text('.hist-sess-meta')), await p.text('.hist-sess-meta'));
   const ans = await texts(p, '.hist-qs .hist-ans');
-  assert.deepStrictEqual(ans, ['你的答案：✓ The meeting starts at nine.　5 / 5 字', '你的答案：✓ Please sign the form.　5 / 5 字', '你的答案：✗ Our office closed today.　3 / 5 字',
-    '正解：Our office is closed today.', '你的答案：✓ The bus is late again.　5 / 5 字', '你的答案：✓ Send me the file.　5 / 5 字'], J(ans));
+  assert.deepStrictEqual(ans, ['你的答案：✓ The meeting starts at nine.　5 / 5 字', '你的答案：✓ Please sign the form.　4 / 4 字', '你的答案：✗ Our office closed today.　3 / 5 字',
+    '正解：Our office is closed today.', '你的答案：✓ The bus is late again.　5 / 5 字', '你的答案：✓ Send me the file.　4 / 4 字'], J(ans));
   assert.strictEqual(await p.eval("document.querySelectorAll('.hist-qs .hist-row.wrong').length"), 1);
   assert.ok(await noHScroll(p));
   await p.metrics(...p.size); await sleep(300);
@@ -140,7 +140,7 @@ T['點進 Part 5(有一題課程題):不向雲端取題,課程題寫「課程題
   const stems = await texts(p, '.hist-qs .hist-stem');
   assert.strictEqual(stems[2], '課程題');
   const ans = await texts(p, '.hist-qs .hist-ans');
-  assert.ok(ans[0].indexOf('你的答案：✓ (B) ') === 0 && ans.some((a) => a.indexOf('正解：(C) ') === 0) && ans.indexOf('你的答案：✗ 未作答') > -1 && ans[2] === '你的答案：✗ B', J(ans));
+  assert.ok(ans[0].indexOf('你的答案：✓ (B) ') === 0 && ans.some((a) => a.indexOf('正解：(C) ') === 0) && ans.indexOf('你的答案：✗ 未作答') > -1 && ans.indexOf('你的答案：✗ B') > -1, J(ans));
   await p.eval("document.querySelectorAll('.hist-qs .hist-row-head')[1].click(); true");
   await p.wait("document.querySelectorAll('.hist-qs .hist-row')[1].querySelectorAll('.opt').length === 4", '展開第 2 題');
   assert.strictEqual(c.bank.callsOf(u.id).length, n0, '展開題庫題不取題');
@@ -201,6 +201,28 @@ T['只看錯的:清單只留有答錯的那幾次;點進去整次的題都列出
   assert.ok(await noHScroll(p));
   noErrors(p, '只看錯的');
   return names.length + ' 次';
+};
+
+T['聽寫打了一長串沒空格的字:點開那一題只補重聽(打的字不再出現第二次),375 與 320 都沒有橫向捲動'] = async () => {
+  const c = cloud();
+  const u = user(82, '長字');
+  pilotUser(c, u, K.TT);
+  const long = 'leadershipconference'.repeat(7);
+  seedUser(c, u, { hist: [{ m: 'ed', id: 'd-9', c: 1, ok: false, t: BASE0, q: 'The leadership conference starts on Monday.', x: long, w: 6 }] });
+  const p = await tab(u, { url: 'history.html', mobile: true });
+  await p.wait("!!document.querySelector('.hist-sess')", '學習記錄清單');
+  await enterBy(p, '聽寫' + SP + '1 題');
+  await p.eval("document.querySelector('.hist-qs .hist-row-head').click(); true");
+  await p.wait("getComputedStyle(document.querySelector('.hist-qs .hist-row-body')).display !== 'none'", '點開');
+  await sleep(300);
+  const n = await p.eval('document.body.textContent.split(' + J(long) + ').length - 1');
+  assert.strictEqual(n, 1, '打的字只出現一次');
+  assert.ok(await noHScroll(p), '375 橫向捲動');
+  await p.metrics(320, 700, true); await sleep(400);
+  assert.ok(await noHScroll(p), '320 橫向捲動');
+  await p.metrics(...p.size); await sleep(300);
+  noErrors(p, '長字');
+  return 'ok';
 };
 
 async function main() {

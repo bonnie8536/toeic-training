@@ -128,6 +128,38 @@ T['每題的你的答案帶對錯標示(✓ 綠、✗ 紅,不只靠左邊的紅�
     && J(iv.ans) === J(['你的答案：✓ went / gone', '✗']) && J(p5.ans) === J(['你的答案：✗ B']) && J(zz.ans) === J(['✗']);
   return { ok, detail: J({ ed, tq, iv, p5, zz, names }) };
 };
+T['點開一題只補摘要沒有的東西:題目、打的字、成績不再出現第二次;翻牌配對、掉落消除沒有可補的,不能點開'] = async () => {
+  const hist = [{ m: 'tq', id: 'art-1a', c: 8, n: 10, ok: false, t: BASE + 40 * MIN },
+    { m: 'vq', id: 'pairs', g: 'pairs', c: 14, ok: true, t: BASE + 80 * MIN, q: '翻牌配對 自訂：6 對', x: '14 步 · 52 秒' },
+    { m: 'vq', id: 'fall', g: 'fall', c: 300, ok: false, t: BASE + 120 * MIN, q: '掉落消除', x: '完成 12 / 40 · 300 分' },
+    { m: 'vq', id: 'apple', g: 'toast', c: 1, ok: false, t: BASE + 160 * MIN, q: 'apple', o: ['蘋果', '香蕉', '橘子', '葡萄'], a: 0 }];
+  const H = await historyEnv(HIST.concat(hist));
+  const names = textsOf(H.root, 'hist-sess-name');
+  const count = (hay, needle) => hay.split(needle).length - 1;
+  const go = async (name) => { if (!H.sessions().length) await H.back(); await H.enter(names.indexOf(name)); };
+  const out = {};
+  await go('Part 5　2 題');
+  const stem = H.rows()[1].find(cls('hist-stem'))[0].textContent;
+  let body = await H.open(1);
+  out.p5 = [count(H.rows()[1].textContent, stem.slice(0, 20)), body.find(cls('opt')).length, body.find(cls('q-text')).length];
+  await go('聽寫　3 題');
+  body = await H.open(1);
+  out.ed = [count(H.rows()[1].textContent, 'The bus is late.'), count(H.rows()[1].textContent, 'The bus <b>late</b>'), /你打的是/.test(body.textContent)];
+  await go('單字考題');
+  body = await H.open(0);
+  out.tq = [count(H.rows()[0].textContent, '8 / 10'), body.find((n) => n.tagName === 'A').length];
+  await go('記憶吐司　1 題');
+  body = await H.open(0);
+  out.toast = [count(H.rows()[0].textContent, 'apple'), body.find(cls('opt')).length];
+  out.solo = [];
+  for (const n of ['翻牌配對', '掉落消除']) {
+    await go(n);
+    const r = H.rows()[0];
+    out.solo.push([r.byClass('hist-row-body').length, r.byClass('hist-caret').length, r.byClass('is-static').length]);
+  }
+  const ok = J(out) === J({ p5: [1, 4, 0], ed: [1, 1, false], tq: [1, 1], toast: [1, 4], solo: [[0, 0, 1], [0, 0, 1]] });
+  return { ok, detail: J(out) };
+};
 T['程式:不用 innerHTML 塞紀錄的字、沒有 console.log;每個檔 ≤800 行'] = () => {
   const bad = [];
   ['js/history.js', 'js/history-core.js'].forEach((f) => {

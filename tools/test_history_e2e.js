@@ -57,7 +57,7 @@ function data() {
   const mock = [{ d: new Date(MOCK_T2).toISOString(), size: 'quick', lRaw: 11, lTotal: 12, rRaw: 12, rTotal: 13, lScore: 400, rScore: 250 },
     { d: new Date(MOCK_T).toISOString(), size: 'quick', lRaw: 9, lTotal: 12, rRaw: 14, rTotal: 18, lScore: 330, rScore: 300 }];
   const mockWrong = { 'p5-b1-06': { c: 0, ok: false, t: MOCK_T }, 'l2-01': { c: 1, ok: false, t: MOCK_T }, 'p5-b1-02': { c: 0, ok: true, t: MOCK_T },
-    'l2-05': { c: 0, ok: false, t: MOCK_T2 }, 'p5-b1-10': { c: 1, ok: false, t: MOCK_T2 } };
+    'l2-05': { c: 0, ok: false, t: MOCK_T2 }, 'p5-b1-10': { c: 0, ok: false, t: MOCK_T2 } };
   return { hist, placement_v1: placement, tests_v1: tests, mock_history: mock, mock_wrong: mockWrong };
 }
 

@@ -50,14 +50,15 @@
     const d = new Date(fin(t) ? t : 0);
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
-  /* 種類:壞資料(不是物件、沒有 m)是 '_' */
+  /* 種類:壞資料(不是物件、沒有 m)是 '_';MOD 表沒有的 m 前面加 ?(名稱寫代號,不會跟認得的種類、外來的三種撞) */
   function kindOf(r) {
     if (!isPlain(r) || r.m === undefined || r.m === null || r.m === '') return '_';
     const m = String(r.m);
     if (m === 'vq') return typeof r.g === 'string' && own(VQ_G, r.g) ? 'vq.' + r.g : 'vq';
-    return m;
+    return own(MOD, m) ? m : '?' + m;
   }
   function labelOf(kind) {
+    if (kind.charAt(0) === '?') return kind.slice(1);
     if (own(OUTSIDE, kind)) return OUTSIDE[kind];
     if (kind.indexOf('vq.') === 0) return VQ_G[kind.slice(3)];
     if (own(MOD, kind)) return MOD[kind].label;
@@ -70,8 +71,8 @@
   }
   /* key 裡的種類:認得的照寫;認不得的 m 只留英數字、前面加 x(不跟認得的撞) */
   function keyKind(kind) {
-    if (kind === '_' || own(OUTSIDE, kind) || own(MOD, kind) || kind.indexOf('vq.') === 0) return kind;
-    return 'x' + (kind.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 7) || '_');
+    if (kind.charAt(0) === '?') return 'x' + (kind.slice(1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 7) || '_');
+    return kind;
   }
   const KEY_RE = /^\d{1,15}-[a-z0-9_]{1,8}(\.[a-z]{1,8})?(-[1-9]\d{0,3})?$/;
   function keyOk(s) { return typeof s === 'string' && KEY_RE.test(s); }
@@ -90,7 +91,7 @@
     return typeof r.x === 'string' && r.x ? r.x : String(r.c);
   }
   function session(kind, src, t, recs, extra) {
-    const solo = !!SOLO[kind];
+    const solo = own(SOLO, kind);
     const ok = recs.filter((r) => isPlain(r) && r.ok === true).length;
     const label = labelOf(kind);
     return Object.assign({
@@ -109,7 +110,7 @@
     const out = [];
     let cur = null;
     list.forEach((x) => {
-      const join = cur && !SOLO[x.k] && cur.k === x.k && x.t - cur.last <= GAP_MS && dayKey(x.t) === dayKey(cur.last);
+      const join = cur && !own(SOLO, x.k) && cur.k === x.k && x.t - cur.last <= GAP_MS && dayKey(x.t) === dayKey(cur.last);
       if (join) { cur.recs.push(x.r); cur.last = x.t; return; }
       cur = { k: x.k, t: x.t, last: x.t, recs: [x.r] };
       out.push(cur);

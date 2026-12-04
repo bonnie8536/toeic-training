@@ -194,6 +194,18 @@ T['模擬考答錯的題:對得回的題數剛好等於答錯的題數才列;後
   const allOk = Object.assign(one(T0), { lRaw: 2, rRaw: 2 });
   eq(X.fromMock([allOk], { 'p5-b1-01': { c: 1, ok: false, t: T0 } })[0].recs, []);
 };
+T['認不得的 m 不會跟認得的種類撞:pl、vq.toast 這種字串、__proto__、constructor 都當代號'] = () => {
+  const data = { hist: [rec('pl', T0), rec('mk', T0 + MIN)], placement: { v: 1, runs: [{ at: new Date(T0).toISOString(), items: [['R', 'p5-b1-01', 1, 1, 3]] }] },
+    mock: [{ d: new Date(T0 + MIN).toISOString(), lRaw: 1, lTotal: 2, rRaw: 1, rTotal: 2, lScore: 5, rScore: 5 }] };
+  const ss = X.all(data);
+  assert.strictEqual(new Set(ss.map((s) => s.key)).size, ss.length, J(ss.map((s) => s.key)));
+  eq(ss.filter((s) => s.src === 'hist').map((s) => [s.label, s.title]), [['mk', 'mk　1 題'], ['pl', 'pl　1 題']]);
+  const vq = X.fromHist([rec('vq.toast', T0), rec('vq', T0 + MIN, { g: 'toast' }), rec('vq.xyz', T0 + 2 * MIN)]);
+  eq(vq.map((s) => [s.label, s.title, s.recs.length]), [['vq.toast', 'vq.toast　1 題', 1], ['記憶吐司', '記憶吐司　1 題', 1], ['vq.xyz', 'vq.xyz　1 題', 1]]);
+  const odd = X.fromHist(['__proto__', 'constructor', 'toString', 'hasOwnProperty'].map((m, i) => rec(m, T0 + i * 31 * MIN)));
+  eq(odd.map((s) => [s.label, s.solo, s.val, s.group]), [['__proto__', false, '對 1 題', null], ['constructor', false, '對 1 題', null], ['toString', false, '對 1 題', null], ['hasOwnProperty', false, '對 1 題', null]]);
+  odd.concat(vq, ss).forEach((s) => assert.ok(X.keyOk(s.key), s.key));
+};
 T['合起來:新的在前;外來的歸在刷題;全部 key 不重複'] = () => {
   const data = { hist: [rec('p5', T0), rec('p5', T0 + MIN)], placement: { v: 1, runs: [{ at: new Date(T0 + 5 * MIN).toISOString(), items: [['R', 'p5-b1-01', 1, 1, 3]] }] },
     tests: { t1: { pre: { at: Math.floor((T0 + 10 * MIN) / 1000), items: [['p5-b1-01', 0, 1, true]] } } }, mock: [{ d: new Date(T0 + 20 * MIN).toISOString(), lRaw: 1, lTotal: 2, rRaw: 1, rTotal: 2, lScore: 5, rScore: 5 }], mockWrong: {} };
